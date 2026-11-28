@@ -322,3 +322,47 @@ def valid_overrides(values):
         if not _approved(kind, value):
             raise ValueError("Invalid page-copy value or URL")
     return values
+
+
+# The builder accepts typed, bounded values, never arbitrary CSS or HTML.
+STYLE_KEYS = {key for key,spec in FIELD_BY_KEY.items() if spec[4] in ('text','textarea','cta_label')}
+STYLE_ENUMS = {'font_weight':{'400','500','600','700'},'text_align':{'left','center','right'},'font_family':{'Poppins','inherit'}}
+STYLE_NUMBERS = {'font_size':(12,72),'letter_spacing':(-2,5),'margin_top':(0,80),'margin_bottom':(0,80)}
+STYLE_COLORS = {'color','background_color'}
+
+def valid_styles(values):
+    if not isinstance(values,dict) or len(values)>len(STYLE_KEYS):
+        raise ValueError('Invalid visual style map')
+    result={}
+    for key,style in values.items():
+        if key not in STYLE_KEYS or not isinstance(style,dict):
+            raise ValueError('Unknown visual layer')
+        cleaned={}
+        for prop,value in style.items():
+            if prop in STYLE_ENUMS and isinstance(value,str) and value in STYLE_ENUMS[prop]:
+                cleaned[prop]=value
+            elif prop in STYLE_NUMBERS and type(value) in (int,float) and STYLE_NUMBERS[prop][0]<=value<=STYLE_NUMBERS[prop][1]:
+                cleaned[prop]=value
+            elif prop in STYLE_COLORS and isinstance(value,str) and re.fullmatch(r'#[0-9a-fA-F]{6}',value):
+                cleaned[prop]=value
+            else:
+                raise ValueError('Unsupported visual style value')
+        if cleaned:result[key]=cleaned
+    return result
+
+def apply_visual_styles(soup,values,preview=False):
+    try:values=valid_styles(values or {})
+    except ValueError:values={}
+    for field,node,spec in _structured_fields(soup):
+        key=field['key']
+        if preview:
+            # Multiple fields may map to one DOM node (e.g. link and label).
+            current=node.get('data-ac-layer','').split()
+            node['data-ac-layer']=' '.join(dict.fromkeys(current+[key]))
+        style=values.get(key)
+        if not style:continue
+        rules=[]
+        for prop,value in style.items():
+            unit='px' if prop in STYLE_NUMBERS else ''
+            rules.append(prop.replace('_','-')+':'+str(value)+unit)
+        node['style']=str(node.get('style','')).rstrip(';')+';'+';'.join(rules)+';'

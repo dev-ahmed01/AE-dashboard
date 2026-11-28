@@ -7,7 +7,7 @@ the original DOM; we do not recreate a lookalike page.
 from pathlib import Path
 from bs4 import BeautifulSoup
 from urllib.parse import quote
-from page_content import apply_overrides
+from page_content import apply_overrides, apply_visual_styles
 import json
 import re
 
@@ -331,6 +331,7 @@ def render_property(p, payload, public_site_url, preview=False):
     # Finally apply text, link, alt and image fields against the approved DOM.
     # This never replaces markup or modifies the source master template.
     apply_overrides(soup, getattr(p, 'content_overrides', {}))
+    apply_visual_styles(soup,getattr(p,'visual_styles',{}),preview)
 
     # These inline styles extend only absent-content/repeater states.
     style = soup.new_tag("style")

@@ -2,6 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react'
 import {ArrowRight,Check,ChevronDown,ChevronLeft,ChevronRight,Compass,Heart,Home,Image as ImageIcon,LayoutDashboard,MapPin,Menu,Search,ShieldCheck,SlidersHorizontal,Sparkles,Users,Wallet,Upload,X} from 'lucide-react'
 import {Archive,Building2,FileText,Globe,LayoutTemplate,LogOut,Eye,EyeOff,Layers,ClipboardList,Download,Settings,GripVertical,ArrowUp,ArrowDown,Copy,Trash2} from 'lucide-react'
 import RepeatableField from './RepeatableField'
+import VisualLayerPanel,{type VisualStyles} from './VisualLayerPanel'
 import TenancyEditor, {type Tenancy} from './TenancyEditor'
 
 type Room={id:number;property_id:number;name:string;room_type:string;details:string;size_sqm:number|null;kitchen:string;bathroom:string;price:number|null;currency:string;price_period:string;available_from:string|null;availability:string;rate_checked_at:string|null;source_url:string;image_url:string;image_alt?:string;image_layout?:'regular'|'large';edit_version:number;active:boolean;tenancies?:Tenancy[]}
@@ -10,7 +11,7 @@ type Landmark={name:string;detail:string}
 type Media={url:string;alt:string;category?:string;layout?:'regular'|'large'}
 type MasterField={key:string;section:string;kind:'text'|'textarea'|'cta_label'|'cta_link'|'image'|'image_alt';label:string;group:string;value:string}
 type MasterSection={id:string;title:string;fields:MasterField[]}
-type Property={id:number;name:string;slug:string;city:string;country:string;address:string;postcode:string;university:string;description:string;gallery:Media[];content_overrides?:Record<string,string>;published:boolean;archived:boolean;is_demo?:boolean;edit_version:number;price_note?:string;verified_at:string|null;from_price:number|null;currency:string;price_period:string;highlights?:string[];highlight_descriptions?:string[];amenities?:string[];policies?:Pair[];faq?:Pair[];landmarks?:Landmark[];floorplans?:Media[];tour_url?:string;offers?:{title:string;description:string;valid_until?:string}[];reviews?:{name:string;quote:string;source_url:string}[];review_source_url?:string;review_score?:number|null;review_count?:number|null;seo_title?:string;meta_description?:string;noindex?:boolean;nofollow?:boolean;noarchive?:boolean;noimageindex?:boolean;nosnippet?:boolean;static_sections?:string[];canonical_override?:string;rooms?:Room[]}
+type Property={id:number;name:string;slug:string;city:string;country:string;address:string;postcode:string;university:string;description:string;gallery:Media[];content_overrides?:Record<string,string>;visual_styles?:VisualStyles;published:boolean;archived:boolean;is_demo?:boolean;edit_version:number;price_note?:string;verified_at:string|null;from_price:number|null;currency:string;price_period:string;highlights?:string[];highlight_descriptions?:string[];amenities?:string[];policies?:Pair[];faq?:Pair[];landmarks?:Landmark[];floorplans?:Media[];tour_url?:string;offers?:{title:string;description:string;valid_until?:string}[];reviews?:{name:string;quote:string;source_url:string}[];review_source_url?:string;review_score?:number|null;review_count?:number|null;seo_title?:string;meta_description?:string;noindex?:boolean;nofollow?:boolean;noarchive?:boolean;noimageindex?:boolean;nosnippet?:boolean;static_sections?:string[];canonical_override?:string;rooms?:Room[]}
 type User={id:number;name:string;email:string;role:string}
 type LoginResult={token:string;user:User}
 type Enquiry={id:number;property:string;property_id:number;room_id:number|null;name:string;email:string;phone:string;university:string;move_in_date:string|null;message:string;status:string;assigned_to_id:number|null;created_at:string}
@@ -36,7 +37,7 @@ const fmt=(d?:string|null)=>d?new Date(d).toLocaleDateString('en-GB',{day:'numer
 const readPath=()=>window.location.pathname
 type Offer={title:string;description:string;valid_until?:string}
 type Review={name:string;quote:string;source_url:string}
-const defaults={name:'',slug:'',is_demo:false,city:'',country:'United Kingdom',address:'',postcode:'',university:'',description:'',content_overrides:{} as Record<string,string>,published:false,noindex:false,nofollow:false,noarchive:false,noimageindex:false,nosnippet:false,static_sections:[] as string[],canonical_override:'',seo_title:'',meta_description:'',gallery:[] as Media[],amenities:[] as string[],highlights:[] as string[],highlight_descriptions:[] as string[],policies:[] as Pair[],faq:[] as Pair[],landmarks:[] as Landmark[],floorplans:[] as Media[],tour_url:'',offers:[] as Offer[],reviews:[] as Review[],review_source_url:'',review_score:null as number|null,review_count:null as number|null}
+const defaults={name:'',slug:'',is_demo:false,city:'',country:'United Kingdom',address:'',postcode:'',university:'',description:'',content_overrides:{} as Record<string,string>,visual_styles:{} as VisualStyles,published:false,noindex:false,nofollow:false,noarchive:false,noimageindex:false,nosnippet:false,static_sections:[] as string[],canonical_override:'',seo_title:'',meta_description:'',gallery:[] as Media[],amenities:[] as string[],highlights:[] as string[],highlight_descriptions:[] as string[],policies:[] as Pair[],faq:[] as Pair[],landmarks:[] as Landmark[],floorplans:[] as Media[],tour_url:'',offers:[] as Offer[],reviews:[] as Review[],review_source_url:'',review_score:null as number|null,review_count:null as number|null}
 const blankRoom={name:'',room_type:'En suite',details:'',size_sqm:null as number|null,kitchen:'Shared',bathroom:'Private',price:null as number|null,currency:'GBP',price_period:'week',available_from:null as string|null,availability:'enquire',rate_checked_at:null as string|null,source_url:'',image_url:'',image_alt:'',image_layout:'regular' as 'regular'|'large',active:true,tenancies:[] as Tenancy[]}
 
 function Logo(){return <span className="brand"><span className="brand-icon">a<span>.</span></span><span className="brand-text">accom<small>BY EMLEN</small></span></span>}
@@ -410,7 +411,16 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  const [previewHtml,setPreviewHtml]=useState('')
  const [previewLoading,setPreviewLoading]=useState(false)
  const [previewError,setPreviewError]=useState('')
- const [previewMode,setPreviewMode]=useState<'desktop'|'mobile'>('desktop')
+ const [previewMode,setPreviewMode]=useState<'desktop'|'tablet'|'mobile'>('desktop')
+ const [canvasMode,setCanvasMode]=useState(false)
+ const [selectedLayer,setSelectedLayer]=useState('')
+ const [zoom,setZoom]=useState(100)
+ const [history,setHistory]=useState<{past:(typeof form)[];future:(typeof form)[]}>({past:[],future:[]})
+ const formRef=useRef(form);formRef.current=form
+ const historyRef=useRef(history);historyRef.current=history
+ const commitForm=(next:typeof form)=>{const previous=formRef.current;if(JSON.stringify(previous)===JSON.stringify(next))return;const h={past:[...historyRef.current.past.slice(-39),previous],future:[]};historyRef.current=h;setHistory(h);formRef.current=next;setForm(next)}
+ const undo=()=>{const h=historyRef.current;if(!h.past.length)return;const next=h.past[h.past.length-1];const changed={past:h.past.slice(0,-1),future:[formRef.current,...h.future]};historyRef.current=changed;setHistory(changed);formRef.current=next;setForm(next)}
+ const redo=()=>{const h=historyRef.current;if(!h.future.length)return;const next=h.future[0];const changed={past:[...h.past,formRef.current],future:h.future.slice(1)};historyRef.current=changed;setHistory(changed);formRef.current=next;setForm(next)}
  const [sourceReference,setSourceReference]=useState(false)
  const [sourceSection,setSourceSection]=useState('top')
  const [previewScale,setPreviewScale]=useState(.4)
@@ -420,7 +430,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  const [saveNotice,setSaveNotice]=useState('')
  const dirty=JSON.stringify({...defaults,...(source||{}),...form})!==original
  const safeClose=()=>{if(!dirty||window.confirm('Discard your unsaved changes?'))close()}
- function set<K extends keyof typeof defaults>(key:K,value:(typeof defaults)[K]){setForm(f=>({...f,[key]:value}));setSaveNotice('')}
+ function set<K extends keyof typeof defaults>(key:K,value:(typeof defaults)[K]){commitForm({...formRef.current,[key]:value});setSaveNotice('')}
  const media=(item:Media,change:(v:Media)=>void,group:string)=> <div className="repeater-photo-fields">
    <label>Image URL<input placeholder="https://example.com/photo.webp or upload below" value={item.url} onChange={e=>change({...item,url:e.target.value})}/></label><label>Or upload a photo (JPG, PNG, WebP)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={async e=>{const f=e.target.files?.[0];if(!f)return;try{const url=await uploadPhoto(f);change({...item,url})}catch(err){setError((err as Error).message)}}}/></label>
    <label>Alt text<input placeholder="Describe the actual image" value={item.alt||''} onChange={e=>change({...item,alt:e.target.value})}/></label>
@@ -525,7 +535,9 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
    }).catch(e=>{if(alive)setContentError((e as Error).message)})
   return()=>{alive=false}
  },[source?.id])
- const updateCopy=(key:string,value:string)=>setForm(f=>({...f,content_overrides:{...(f.content_overrides||{}),[key]:value}}))
+ const updateCopy=(key:string,value:string)=>{const field=contentSections.flatMap(s=>s.fields).find(f=>f.key===key);if(field&&formRef.current.static_sections.includes(field.section))return;commitForm({...formRef.current,content_overrides:{...formRef.current.content_overrides,[key]:value}})}
+ const updateStyle=(key:string,value:VisualStyles[string])=>{const field=contentSections.flatMap(s=>s.fields).find(f=>f.key===key);if(!field||formRef.current.static_sections.includes(field.section))return;const styles={...formRef.current.visual_styles};if(Object.keys(value).length)styles[key]=value;else delete styles[key];set('visual_styles',styles)}
+ const selectLayer=(key:string)=>{const field=contentSections.flatMap(s=>s.fields).find(f=>f.key===key);if(!field)return;setSelectedLayer(key);setActiveSection(field.section)}
  const copyEditor=(<>
        {copyFields.length>0&&<div className="accom-copy-panel">
         <div className="accom-copy-panel-heading"><div><strong>Section content</strong><p>Only the fields belonging to this section. Existing values are already loaded.</p></div><span>{copyFields.length} fields</span></div>
@@ -579,14 +591,14 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
   const node=previewContainerRef.current
   if(!node)return
   const resize=()=>{
-   const width=previewMode==='desktop'?1280:390
-   setPreviewScale(Math.max(.15,Math.min(1,(node.clientWidth-20)/width)))
+   const width=previewMode==='desktop'?1280:previewMode==='tablet'?768:390
+   setPreviewScale(Math.max(.1,Math.min(1,(node.clientWidth-20)/width)*(canvasMode?zoom/100:1)))
   }
   resize()
   const obs=new ResizeObserver(resize)
   obs.observe(node)
   return()=>obs.disconnect()
- },[previewMode,rightTab])
+ },[previewMode,rightTab,canvasMode,zoom])
  useEffect(()=>{
   if(!previewHtml)return
   const frame=previewFrameRef.current
@@ -596,6 +608,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
    frame.contentDocument?.querySelector(selector)?.scrollIntoView({block:'start',behavior:'instant'})
   }catch{ /* A browser can restrict frame access; the preview still renders. */ }
  },[activeSection,previewHtml])
+ useEffect(()=>{if(!canvasMode||sourceReference||rightTab!=='preview')return;const frame=previewFrameRef.current;if(!frame)return;let doc:Document|null=null;let style:HTMLStyleElement|null=null;const clear=()=>{doc?.removeEventListener('click',click,true);style?.remove();doc=null;style=null};const click=(e:MouseEvent)=>{const node=(e.target as Element|null)?.closest?.('[data-ac-layer]');if(!node)return;e.preventDefault();e.stopImmediatePropagation();const keys=(node.getAttribute('data-ac-layer')||'').split(' ');if(keys[0])selectLayer(keys.includes(selectedLayer)?selectedLayer:keys[0])};const attach=()=>{clear();try{doc=frame.contentDocument;if(!doc?.head)return;style=doc.createElement('style');style.textContent='[data-ac-layer]{cursor:crosshair!important}[data-ac-layer]:hover{outline:2px solid #ed2024!important;outline-offset:3px}'+(selectedLayer?'[data-ac-layer~="'+selectedLayer.replace(/[^a-zA-Z0-9_.]/g,'')+'"]{outline:3px solid #ed2024!important;outline-offset:4px}':'');doc.head.append(style);doc.addEventListener('click',click,true)}catch{}};attach();frame.addEventListener('load',attach);return()=>{frame.removeEventListener('load',attach);clear()}},[canvasMode,sourceReference,rightTab,previewHtml,selectedLayer,contentSections])
  const openFullPreview=()=>{
   if(sourceReference){
    window.open('/accom-live/index.html','_blank','noopener')
@@ -610,7 +623,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  const seoPreviewTitle=form.seo_title.trim()||form.name.trim()||'Accommodation listing'
  const seoPreviewDescription=form.meta_description.trim()||form.description.trim().slice(0,155)||'Add a meta description to preview this result.'
  const seoPreviewUrl=form.canonical_override.trim()||window.location.origin+'/property/'+encodeURIComponent(form.slug||'new-page')
- const previewWidth=previewMode==='desktop'?1280:390
+ const previewWidth=previewMode==='desktop'?1280:previewMode==='tablet'?768:390
  
  return <div className="drawer-shade accom-editor-overlay" role="presentation">
   <div className="accom-editor-shell" role="region" aria-label="Accom Category page editor">
@@ -633,6 +646,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
     </div>
     <div className="accom-editor-head-actions">
       <span className={'accom-editor-saving-state '+(dirty?'unsaved':'')}>{busy?'Saving…':dirty?'Unsaved changes':'Saved'}</span>
+      <button type="button" className="outline" aria-pressed={canvasMode} onClick={()=>{setCanvasMode(v=>!v);setRightTab('preview');setSourceReference(false)}}><Layers size={15}/> Visual editor</button>
       <button type="button" className="outline" onClick={()=>setRightTab("seo")}><Search size={15}/> SEO settings</button>
       <button type="button" className="outline" onClick={openFullPreview} disabled={!sourceReference&&!previewHtml}> <ImageIcon size={15}/> Preview</button><button type="button" className="outline" disabled={!previewHtml||previewLoading} onClick={downloadDraft}><Download size={15}/> HTML</button>
       <button type="submit" form="accom-property-edit-form" className="primary" disabled={busy}><Check size={15}/>{busy?'Saving…':'Save draft'}</button>
@@ -761,10 +775,11 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
           <button type="button" className={!sourceReference?'active':''} aria-pressed={!sourceReference} onClick={()=>setSourceReference(false)}>Draft</button>
           <button type="button" className={sourceReference?'active':''} aria-pressed={sourceReference} onClick={()=>setSourceReference(true)}>Original</button>
          </div>
-         <div className="accom-editor-device-toggle" aria-label="Preview viewport"><button type="button" aria-pressed={previewMode==='desktop'} className={previewMode==='desktop'?'active':''} onClick={()=>setPreviewMode('desktop')}>Desktop</button><button type="button" aria-pressed={previewMode==='mobile'} className={previewMode==='mobile'?'active':''} onClick={()=>setPreviewMode('mobile')}>Mobile</button></div>
+         <div className="accom-editor-device-toggle" aria-label="Preview viewport"><button type="button" aria-pressed={previewMode==='desktop'} className={previewMode==='desktop'?'active':''} onClick={()=>setPreviewMode('desktop')}>Desktop</button><button type="button" aria-pressed={previewMode==='tablet'} className={previewMode==='tablet'?'active':''} onClick={()=>setPreviewMode('tablet')}>Tablet</button><button type="button" aria-pressed={previewMode==='mobile'} className={previewMode==='mobile'?'active':''} onClick={()=>setPreviewMode('mobile')}>Mobile</button></div>
          <button type="button" className="accom-editor-expand-preview" onClick={openFullPreview} disabled={!sourceReference&&!previewHtml} aria-label="Expand full preview" title="Open full page"><ArrowRight size={15}/></button>
         </div>
        </div>
+       {canvasMode&&!sourceReference&&<VisualLayerPanel sections={contentSections} selected={selectedLayer} onSelect={selectLayer} activeSection={activeSection} lockedSections={form.static_sections} values={form.content_overrides} styles={form.visual_styles} onCopy={updateCopy} onStyle={updateStyle} undo={undo} redo={redo} canUndo={history.past.length>0} canRedo={history.future.length>0} zoom={zoom} onZoom={setZoom}/>}
        {sourceReference&&<div className="accom-original-section-picker"><label>Jump to section <select value={sourceSection} aria-label="Jump to page section" onChange={e=>jumpSource(e.target.value)}>{sourceSections.map(section=><option key={section.id} value={section.id}>{section.name}</option>)}</select></label></div>}
       <div className="accom-editor-preview-viewport" ref={previewContainerRef}>
        {(sourceReference||previewHtml)?<div className={'accom-editor-preview-paper '+(previewMode==='mobile'?'mobile':'desktop')} style={{width:previewWidth*previewScale,height:1550*previewScale}}>

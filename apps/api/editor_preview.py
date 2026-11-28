@@ -6,6 +6,7 @@ used by the trusted built-in template are copied from an editor draft.
 from types import SimpleNamespace
 import re
 from original_runtime import render_property
+from page_content import valid_styles
 
 TEXT_FIELDS = {
     'name', 'city', 'country', 'address', 'postcode', 'university',
@@ -58,7 +59,7 @@ def _draft_list(key, value):
 def render_draft(property_record, changes, snapshot, public_site_url):
     if not isinstance(changes, dict):
         changes = {}
-    fields = (TEXT_FIELDS | COLLECTIONS | {'slug', 'noindex', 'nofollow', 'noarchive', 'noimageindex', 'nosnippet', 'is_demo', 'review_score', 'review_count', 'content_overrides'})
+    fields = (TEXT_FIELDS | COLLECTIONS | {'slug', 'noindex', 'nofollow', 'noarchive', 'noimageindex', 'nosnippet', 'is_demo', 'review_score', 'review_count', 'content_overrides', 'visual_styles'})
     transient = SimpleNamespace(**{key: getattr(property_record, key, None) for key in fields})
     for key in TEXT_FIELDS:
         value = changes.get(key)
@@ -69,6 +70,9 @@ def render_draft(property_record, changes, snapshot, public_site_url):
             setattr(transient, key, _draft_list(key, changes[key]))
     if isinstance(changes.get('content_overrides'), dict):
         transient.content_overrides = dict(list(changes['content_overrides'].items())[:600])
+    if 'visual_styles' in changes:
+        try:transient.visual_styles=valid_styles(changes['visual_styles'])
+        except ValueError:pass
     if isinstance(changes.get('is_demo'), bool):
         transient.is_demo = changes['is_demo']
     if isinstance(changes.get('noindex'), bool):
