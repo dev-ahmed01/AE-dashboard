@@ -516,6 +516,7 @@ class AmbassadorInput(BaseModel):
 class LandmarkInput(BaseModel):
     name: str = Field(min_length=2,max_length=200)
     detail: str = Field(default='',max_length=240)
+    category: str = Field(default='Other',max_length=100)
 class OfferInput(BaseModel):
     title: str = Field(min_length=2,max_length=200)
     description: str = Field(min_length=2,max_length=2500)
