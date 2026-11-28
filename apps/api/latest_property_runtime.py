@@ -2,6 +2,7 @@
 from pathlib import Path
 from functools import lru_cache
 from datetime import date,timedelta
+from decimal import Decimal
 from urllib.parse import quote
 import json
 from bs4 import BeautifulSoup
@@ -33,7 +34,7 @@ def image(soup,parent,record,**attrs):
 
 def rate(amount,currency='GBP',period='week'):
     if amount is None:return 'Price on request'
-    return {'GBP':'£','USD':'$','EUR':'€'}.get(currency,currency+' ')+format(amount,'.2f').rstrip('0').rstrip('.')+' / '+period
+    return {'GBP':'£','USD':'$','EUR':'€'}.get(currency,currency+' ')+format(Decimal(str(amount)),'.2f').rstrip('0').rstrip('.')+' / '+period
 
 def clear(soup,selector):
     el=soup.select_one(selector)
