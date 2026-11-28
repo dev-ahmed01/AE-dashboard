@@ -32,7 +32,7 @@ DYNAMIC_GROUPS = frozenset(("amenity-groups", "overview-facts", "disclosure-list
                              "review-example-grid", "accom-master-offers", "accom-master-floorplans",
                              "room-card", "room-list", "photo-category-grid", "rail-nearby-list"))
 SKIP_PARENTS = frozenset(("script", "style", "svg", "noscript", "template", "textarea", "select", "option"))
-IMAGE_URL = re.compile(r"^(https://[^\s<>\"']+|/(?:api/media/[0-9]+|accom-template/assets/[a-zA-Z0-9_-]+\.(?:webp|jpg|jpeg|png)))$")
+IMAGE_URL = re.compile(r"^(https://[^\s<>\"']+|/(?:api/media/[0-9]+|api/template-assets/listing2/[1-5]|accom-template/assets/[a-zA-Z0-9_-]+\.(?:webp|jpg|jpeg|png)))$")
 LINK_URL = re.compile(r"^(https://[^\s<>\"']+|/(?!/)[^\s<>\"']*|#[^\s<>\"']*|mailto:[^\s<>\"']+|tel:[+0-9 ()-]+)$", re.I)
 
 
