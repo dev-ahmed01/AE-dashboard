@@ -19,7 +19,7 @@ COLLECTIONS = {
     'gallery', 'floorplans', 'offers', 'reviews',
 }
 WEB_IMAGE = re.compile(r'^https://[^\s<>"\']+$', re.I)
-LOCAL_IMAGE = re.compile(r'^/(?:api/media/[1-9][0-9]*|accom-template/assets/[a-z0-9_-]+\.(?:webp|jpg|png))$', re.I)
+LOCAL_IMAGE = re.compile(r'^/(?:api/media/[1-9][0-9]*|api/template-assets/listing2/[1-5]|accom-template/assets/[a-z0-9_-]+\.(?:webp|jpg|png))$', re.I)
 
 
 def _draft_list(key, value):
@@ -49,7 +49,7 @@ def _draft_list(key, value):
             'payment_policies': ('question', 'answer'),
             'ambassadors': ('title', 'description', 'image_url', 'image_alt'),
             'faq': ('question', 'answer'),
-            'landmarks': ('name', 'detail'),
+            'landmarks': ('name', 'detail', 'category'),
             'offers': ('title', 'description', 'valid_until'),
             'reviews': ('name', 'quote', 'source_url'),
         }.get(key, ())

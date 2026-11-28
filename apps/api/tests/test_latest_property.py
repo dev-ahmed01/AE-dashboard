@@ -65,3 +65,97 @@ def test_shared_location_updates_all_listing_surfaces(client):
     assert '20 Unsaved Road' in draft_soup.select_one('.ae-location-address').get_text()
     assert not draft_soup.select('iframe')
     assert '10 Example Road' in client.get('/property-v2/'+p['slug']).text
+
+
+def test_prefill_untouched_listing_from_exact_reference(client):
+    auth=sign_in(client)
+    p=client.post('/api/admin/properties/draft',headers=auth,json={'name':'page 3'}).json()
+    path=f"/api/admin/properties/{p['id']}"
+    response=client.get(path+'/content-map?layout=listing2',headers=auth)
+    assert response.status_code==200,response.text[:300]
+    mapping=response.json()
+    assert mapping['auto_prefill_listing2'] is True
+    sample=mapping['listing2_sample']
+    assert sample['address']=='15 Wood Street'
+    assert sample['city']=='Kingston upon Thames'
+    assert sample['postcode']=='KT1 1TY'
+    assert 'Explore iQ Kingston' in sample['description']
+    assert len(sample['gallery'])==5
+    assert len(sample['amenities'])>=10 and len(sample['landmarks'])>=3
+    assert len(sample['offers'])==4 and len(sample['payment_policies'])==4
+    assert len(sample['faq'])>=5
+    for photo in sample['gallery']:
+        asset=client.get(photo['url'])
+        assert asset.status_code==200 and asset.headers['content-type']=='image/webp'
+        assert asset.content[:4]==b'RIFF'
+    assert client.get('/api/template-assets/listing2/6').status_code==404
+    preview=client.post(path+'/latest-preview',headers=auth,json={**sample,'is_demo':True})
+    assert preview.status_code==200,preview.text[:300]
+    soup=BeautifulSoup(preview.text,'html.parser')
+    assert len(soup.select('#weGalGrid img'))==5
+    assert 'Kingston upon Thames' in soup.select_one('.property-address').get_text()
+    assert not soup.select('#tours,#floorplan,#neighbourhood')
+    assert soup.select_one('#aeV2Form button[type=submit]').has_attr('disabled')
+    # Loading and previewing original values must not write to the DB.
+    stored=next(x for x in client.get('/api/admin/properties',headers=auth).json() if x['id']==p['id'])
+    assert stored['city']==''
+    saved=client.patch(path,headers=auth,json={**p,**sample,'is_demo':True})
+    assert saved.status_code==200,saved.text[:300]
+    assert client.get(path+'/content-map?layout=listing2',headers=auth).json()['auto_prefill_listing2'] is False
+    publish=client.post(path+'/publish',headers=auth)
+    assert publish.status_code==422 and 'template photos' in publish.text
+
+def test_existing_partial_draft_is_not_automatically_prefilled(client):
+    auth=sign_in(client)
+    p=draft(client,auth,name='Real listing',city='Birmingham')
+    response=client.get(f"/api/admin/properties/{p['id']}/content-map?layout=listing2",headers=auth)
+    assert response.status_code==200
+    assert response.json()['auto_prefill_listing2'] is False
+
+
+def test_add_page_clones_original_room_records_as_draft(client):
+    auth=sign_in(client)
+    response=client.post('/api/admin/properties/draft',headers=auth,json={'name':'New template page','use_listing2_template':True})
+    assert response.status_code==201,response.text[:500]
+    p=response.json()
+    assert p['is_demo'] and not p['published'] and p['noindex']
+    assert p['address']=='15 Wood Street' and len(p['gallery'])==5
+    assert [r['name'] for r in p['rooms']]==['Saver En Suite','Silver En Suite','Gold En Suite','Platinum En Suite','Silver Studio']
+    assert [r['price'] for r in p['rooms']]==[315,325,345,365,395]
+    assert all(r['tenancies'][0]['illustrative'] for r in p['rooms'])
+    html=client.get(f"/api/admin/properties/{p['id']}/latest-preview",headers=auth)
+    assert html.status_code==200,html.text[:300]
+    soup=BeautifulSoup(html.text,'html.parser')
+    assert '£315' in soup.select_one('#railPrice').get_text()
+    assert len(soup.select('#roomList [data-room-id]'))==5
+    assert client.post(f"/api/admin/properties/{p['id']}/publish",headers=auth).status_code==422
+
+
+def test_linked_price_and_popup_payload(client):
+    import json
+    from datetime import date,timedelta
+    from pricing_binding import starting_rate
+    auth=sign_in(client)
+    p=client.post('/api/admin/properties/draft',headers=auth,json={'name':'Linked data test','use_listing2_template':True}).json()
+    room=p['rooms'][0]
+    result=client.patch('/api/admin/rooms/'+str(room['id']),headers=auth,json={**room,'price':299,'parent_edit_version':p['edit_version']})
+    assert result.status_code==200,result.text
+    preview=client.get('/api/admin/properties/'+str(p['id'])+'/latest-preview',headers=auth)
+    assert preview.status_code==200,preview.text[:300]
+    soup=BeautifulSoup(preview.text,'html.parser')
+    assert '£299' in soup.select_one('#railPrice').get_text()
+    assert '£299' in soup.select_one('#mobilePrice').get_text()
+    assert '£299' in soup.select_one('#aeV2EnquiryPrice').get_text()
+    cfg=json.loads(soup.select_one('#aeV2Data').string)
+    assert '£299' in cfg['rooms'][0]['price']
+    assert '£299' in cfg['rooms'][0]['tenancies'][0]
+    assert '£13156' in cfg['rooms'][0]['tenancies'][0]
+    for ident in ['aeV2RoomDetails','aeV2Compare','aeV2Gallery','aeV2About','aeV2Amenities','aeV2Faqs','aeV2Landmarks','aeV2Enquiry']:
+        assert soup.select_one('#'+ident),ident
+    assert len(soup.select('[data-room-details]'))==5
+    assert soup.select_one('#aeV2Form button[type=submit]').has_attr('disabled')
+    available={'active':True,'availability':'available','price':299,'currency':'GBP','price_period':'week'}
+    assert starting_rate([available])[0]==299
+    assert starting_rate([{**available,'availability':'unavailable'}])[0] is None
+    assert starting_rate([{**available,'rate_checked_at':str(date.today()-timedelta(days=31))}])[0] is None
+    assert starting_rate([available,{**available,'currency':'USD'}])[0] is None

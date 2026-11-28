@@ -42,8 +42,9 @@ from page_content import describe, valid_overrides, SECTIONS, FIELD_BY_KEY, vali
 from custom_canvas import valid_blocks
 from archive_runtime import render_archive, city_slug
 from latest_property_runtime import render_latest
+from pricing_binding import starting_rate
 from native_layout import ORDER as NATIVE_LAYOUT_ORDER,validate_layout
-from template_sample import template_sample, should_autofill_template
+from template_sample import template_sample, should_autofill_template, listing2_sample, should_prefill_listing2, listing2_photo, listing2_room_samples
 from editor_preview import render_draft, draft_values
 from demo_seed import seed_kingston
 from project_inspector import inspect_project, extract_html_from_zip
@@ -420,13 +421,7 @@ def _public_rooms(p):
     return [r for r in p.rooms if r.active and r.availability != 'unavailable']
 
 def _headline_rate(p):
-    rated = [r for r in _public_rooms(p) if r.availability == 'available' and r.price is not None
-             and (not r.rate_checked_at or r.rate_checked_at >= date.today()-timedelta(days=30))]
-    groups = {(r.currency, r.price_period) for r in rated}
-    if not rated or len(groups) != 1:
-        return (None, 'GBP', 'week', 'Rates vary by currency or period' if len(groups)>1 else 'Ask about current rates')
-    cheapest = min(rated, key=lambda r:r.price)
-    return (float(cheapest.price), cheapest.currency, cheapest.price_period, '')
+    return starting_rate(_public_rooms(p))
 
 # Snapshot approved content and inventory. Operational room withdrawals are
 # always honoured immediately, even while a newer draft awaits publication.
@@ -498,7 +493,7 @@ class MediaInput(BaseModel):
     @field_validator('url')
     @classmethod
     def valid_web_image(cls, value: str):
-        if not (re.fullmatch(r'https://[^\s]+', value) or re.fullmatch(r'/api/media/[1-9][0-9]*',value) or re.fullmatch(r'/accom-template/assets/[a-z0-9_-]+\.(?:webp|png|jpg)',value)):
+        if not (re.fullmatch(r'https://[^\s]+', value) or re.fullmatch(r'/api/media/[1-9][0-9]*',value) or re.fullmatch(r'/api/template-assets/listing2/[1-5]',value) or re.fullmatch(r'/accom-template/assets/[a-z0-9_-]+\.(?:webp|png|jpg)',value)):
             raise ValueError('Use an HTTPS image URL or an image from the Accom media library')
         return value
 
@@ -520,7 +515,8 @@ class AmbassadorInput(BaseModel):
 
 class LandmarkInput(BaseModel):
     name: str = Field(min_length=2,max_length=200)
-    detail: str = Field(min_length=2,max_length=240)
+    detail: str = Field(default='',max_length=240)
+    category: str = Field(default='Other',max_length=100)
 class OfferInput(BaseModel):
     title: str = Field(min_length=2,max_length=200)
     description: str = Field(min_length=2,max_length=2500)
@@ -671,6 +667,8 @@ def _require_publish_ready(p, db):
     if not p.description or len(p.description.strip())<25:errors.append('Description (at least 25 characters)')
     if not p.gallery:errors.append('At least one approved property photo')
     if p.is_demo:errors.append('Convert demonstration listing to verified property before publishing')
+    if any(str(photo.get('url','')).startswith('/api/template-assets/listing2/') for photo in (p.gallery or [])+(p.floorplans or [])):errors.append('Replace original template photos with approved property photos')
+    if any(str(r.image_url or '').startswith('/api/template-assets/listing2/') for r in p.rooms):errors.append('Replace original template room photos with approved property photos')
     if any(t.get('illustrative') for r in p.rooms for t in (r.tenancies or [])):
         errors.append('Illustrative tenancy prices cannot be published')
     rooms=db.scalars(select(Room).where(Room.property_id==p.id,Room.active.is_(True))).all()
@@ -1055,6 +1053,12 @@ REFERENCE_LAYOUTS={
 }
 REFERENCE_CSP="default-src 'none'; img-src data: https:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; script-src 'none'"
 
+@app.get('/api/template-assets/listing2/{index}')
+def approved_listing2_photo(index:int):
+    try:raw=listing2_photo(index)
+    except (ValueError,IndexError):raise HTTPException(404,'Template photo not found')
+    return Response(raw,media_type='image/webp',headers={'Cache-Control':'public,max-age=3600','X-Content-Type-Options':'nosniff'})
+
 @app.get('/api/admin/cms/reference-layouts')
 def reference_layouts(_:User=Depends(require_admin)):
     return [{'id':key,'name':item['name'],'source_sha':item['source_sha'],'sections':item['sections']}
@@ -1084,6 +1088,7 @@ def reference_layout(kind:str,_:User=Depends(require_admin)):
 
 class NewPropertyDraft(BaseModel):
     name: str = Field(min_length=3, max_length=220)
+    use_listing2_template: bool = False
 
 @app.post('/api/admin/properties/draft',status_code=201)
 def create_property_draft(data:NewPropertyDraft,user:User=Depends(require_admin),db:Session=Depends(get_db)):
@@ -1102,7 +1107,14 @@ def create_property_draft(data:NewPropertyDraft,user:User=Depends(require_admin)
     page=Property(name=name,slug=candidate,city='',country='United Kingdom',
                   description='',published=False,archived=False,noindex=True,
                   static_sections=config['static_sections'],content_overrides=config['shared_copy'],section_order=config['section_order'])
-    db.add(page);db.flush();log(db,user,'property.draft.create',str(page.id));db.commit();db.refresh(page)
+    if data.use_listing2_template:
+        for key,value in listing2_sample().items():setattr(page,key,value)
+        page.is_demo=True
+    db.add(page);db.flush()
+    if data.use_listing2_template:
+        for sample in listing2_room_samples():
+            db.add(Room(property_id=page.id,**_as_db(RoomInput(**sample))))
+    log(db,user,'property.draft.create',str(page.id));db.commit();db.refresh(page)
     return prop_json(page,True,staff=True)
 
 @app.post('/api/admin/properties',status_code=201)
@@ -1328,11 +1340,11 @@ def _seo_page_html(p,preview=False):
     return render_property(p,prop_json(p,detail=True,staff=preview),PUBLIC_SITE_URL,preview=preview)
 
 @app.get('/api/admin/properties/{id}/content-map')
-def property_content_map(id:int, user:User=Depends(require_admin), db:Session=Depends(get_db)):
+def property_content_map(id:int, layout:str='', user:User=Depends(require_admin), db:Session=Depends(get_db)):
     """Prefill all thirteen visual sections from the actual rendered master."""
     p=db.get(Property,id)
     if not p:raise HTTPException(404,'Page not found')
-    html=render_property(p,prop_json(p,detail=True,staff=True),PUBLIC_SITE_URL,preview=True)
+    html=(render_latest(p,prop_json(p,detail=True,staff=True),[],PUBLIC_SITE_URL,preview=True) if layout=='listing2' else render_property(p,prop_json(p,detail=True,staff=True),PUBLIC_SITE_URL,preview=True))
     is_unpublished=not p.published
     return {
         'sections': describe(html),
@@ -1343,6 +1355,8 @@ def property_content_map(id:int, user:User=Depends(require_admin), db:Session=De
         'template_sample': template_sample() if is_unpublished else None,
         'auto_prefill_template': should_autofill_template(p) if is_unpublished else False,
         'template_sample_unverified': True,
+        'listing2_sample': listing2_sample() if is_unpublished else None,
+        'auto_prefill_listing2': should_prefill_listing2(p),
     }
 
 
