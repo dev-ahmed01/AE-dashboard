@@ -246,6 +246,15 @@ try {
   await editor.waitFor({state:'hidden',timeout:20000});
   // Creating a draft with illustrative values must never publish it.
   await page.getByText('Demo_11',{exact:true}).first().waitFor({timeout:15000});
+  const removable=page.locator('.category-page-row').filter({hasText:'Demo_11'});
+  await removable.locator('summary[aria-label="Actions"]').click();
+  page.once('dialog',dialog=>dialog.accept());
+  await removable.getByRole('button',{name:'Delete page',exact:true}).click();
+  await removable.waitFor({state:'detached',timeout:15000});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('.category-table-header').waitFor({state:'visible'});
+  assert.equal(await page.getByText('Demo_11',{exact:true}).count(),0,'Deleted draft must stay gone after reload');
+
   await page.getByRole('button',{name:'Archive Listing',exact:true}).click();
   await page.getByRole('tab',{name:'Edit Template'}).click();
   await page.locator('.category-upload-drop input[type=file]').setInputFiles({
