@@ -511,7 +511,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
   {id:'enquiry',title:'Enquiry & CTA panel',desc:'Sticky side panel and enquiry buttons',index:'15',icon:ArrowRight},
   {id:'ambassadors',title:'Ambassador programme',desc:'Optional verified student support programme',index:'16',icon:Heart},
  ]
- const copyFields=contentSections.find(section=>section.id===activeSection)?.fields||[]
+ const copyFields=(contentSections.find(section=>section.id===activeSection)?.fields||[]).filter(field=>field.key!=='location.cta_link')
  const copyGroups=[...new Set(copyFields.map(field=>field.group))].map(name=>({name,fields:copyFields.filter(field=>field.group===name)}))
  const applyTemplateSample=(sample:Record<string,unknown>)=>{
   setForm(previous=>{
@@ -763,6 +763,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
         <RepeatableField title="Frequently asked questions" items={form.faq} create={()=>({question:'',answer:''})} onChange={v=>set('faq',v)} describe={v=>v.question||'New FAQ'} render={(v,change)=><><label>Question<input value={v.question} onChange={e=>change({...v,question:e.target.value})}/></label><label>Answer<textarea rows={2} value={v.answer} onChange={e=>change({...v,answer:e.target.value})}/></label></>}/>
        </div>}
        {activeSection==='location'&&<div className="accom-fields-group">
+        <div className="ae-linked-location"><label>Property address<input readOnly value={[form.address,form.city,form.postcode,form.country].filter(Boolean).join(', ')}/></label><button type="button" className="outline tiny" onClick={()=>setActiveSection('top')}>Edit property address <ArrowRight size={14}/></button><small>Linked to Property identity. The address and map links update from the same record. Landmarks below are shared with the enquiry sidebar.</small></div>
         <RepeatableField title="Nearby landmarks" items={form.landmarks} create={()=>({name:'',detail:''})} onChange={v=>set('landmarks',v)} describe={v=>v.name||'New landmark'} render={(v,change)=><><label>Landmark<input value={v.name} onChange={e=>change({...v,name:e.target.value})}/></label><label>Distance / description<input value={v.detail} onChange={e=>change({...v,detail:e.target.value})}/></label></>}/>
        </div>}
        {activeSection==='reviews'&&<div className="accom-fields-group">
