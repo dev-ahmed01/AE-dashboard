@@ -111,3 +111,21 @@ def test_existing_partial_draft_is_not_automatically_prefilled(client):
     response=client.get(f"/api/admin/properties/{p['id']}/content-map?layout=listing2",headers=auth)
     assert response.status_code==200
     assert response.json()['auto_prefill_listing2'] is False
+
+
+def test_add_page_clones_original_room_records_as_draft(client):
+    auth=sign_in(client)
+    response=client.post('/api/admin/properties/draft',headers=auth,json={'name':'New template page','use_listing2_template':True})
+    assert response.status_code==201,response.text[:500]
+    p=response.json()
+    assert p['is_demo'] and not p['published'] and p['noindex']
+    assert p['address']=='15 Wood Street' and len(p['gallery'])==5
+    assert [r['name'] for r in p['rooms']]==['Saver En Suite','Silver En Suite','Gold En Suite','Platinum En Suite','Silver Studio']
+    assert [r['price'] for r in p['rooms']]==[315,325,345,365,395]
+    assert all(r['tenancies'][0]['illustrative'] for r in p['rooms'])
+    html=client.get(f"/api/admin/properties/{p['id']}/latest-preview",headers=auth)
+    assert html.status_code==200,html.text[:300]
+    soup=BeautifulSoup(html.text,'html.parser')
+    assert '£315' in soup.select_one('#railPrice').get_text()
+    assert len(soup.select('#roomList [data-room-id]'))==5
+    assert client.post(f"/api/admin/properties/{p['id']}/publish",headers=auth).status_code==422
