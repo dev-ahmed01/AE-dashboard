@@ -137,3 +137,22 @@ def listing2_photo(index):
     raw=base64.b64decode(src[len(prefix):],validate=True)
     if len(raw)>2_000_000 or raw[:4]!=b'RIFF' or raw[8:12]!=b'WEBP':raise ValueError('Invalid template image')
     return raw
+
+
+def listing2_room_samples():
+    """Literal room examples from listing-page-2.html (d3356db8).
+    The source explicitly marks its prices and dates illustrative.
+    """
+    rows=[
+        ('Saver En Suite','En suite','12 m² (approx.)','Shared kitchen',315,44,'15/07/28',1),
+        ('Silver En Suite','En suite','14–16 m² (approx.)','Shared kitchen',325,44,'15/07/28',None),
+        ('Gold En Suite','En suite','14–16 m² (approx.)','Shared kitchen',345,44,'15/07/28',None),
+        ('Platinum En Suite','En suite','18 m² (approx.)','Shared kitchen',365,51,'02/09/28',None),
+        ('Silver Studio','Studio','14–16 m² (approx.)','Private kitchen',395,51,'02/09/28',3),
+    ]
+    return [{'name':name,'room_type':kind,'details':size,'kitchen':kitchen,'bathroom':'Private bathroom',
+        'price':price,'currency':'GBP','price_period':'week','availability':'enquire',
+        'image_url':f'/api/template-assets/listing2/{photo}' if photo else '',
+        'image_alt':'Original illustrative template room' if photo else '',
+        'tenancies':[{'weeks':weeks,'start':'11/09/27','end':end,'weekly':price,'availability':'Confirm availability','illustrative':True}]}
+        for name,kind,size,kitchen,price,weeks,end,photo in rows]
