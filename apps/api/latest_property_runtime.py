@@ -143,7 +143,20 @@ def render_latest(p,data,related,public_url,preview=False):
         node(s,row,'strong',item.get('name',''))
         node(s,row,'span',item.get('detail',''))
     if not p.landmarks:empty(s,landmarks,'Ask our team about nearby transport and universities.')
-    remove(s,'#aeLocationViewAll')
+    view_all=s.select_one('#aeLocationViewAll')
+    if view_all and p.landmarks:
+        view_all['data-open-dialog']='aeV2Landmarks'
+        view_all['aria-controls']='aeV2Landmarks'
+        dialog=node(s,s.body,'dialog',id='aeV2Landmarks',**{'class':'ae-v2-dialog'})
+        node(s,dialog,'button','×',type='button',**{'data-dialog-close':'','class':'ae-v2-close','aria-label':'Close landmarks'})
+        node(s,dialog,'h2','Nearby landmarks')
+        node(s,dialog,'p',address)
+        for item in p.landmarks:
+            destination=', '.join(x for x in [item.get('name',''),p.city,p.country] if x)
+            row=node(s,dialog,'div',**{'class':'ae-v2-landmark'})
+            node(s,row,'a',item.get('name',''),href=map_directions(address,destination),target='_blank',rel='noopener noreferrer') if address else node(s,row,'strong',item.get('name',''))
+            node(s,row,'span',item.get('detail',''))
+    elif view_all:view_all.decompose()
     rail=clear(s,'.rail-nearby-list');put(s,'.rail-nearby-header strong','Nearby landmarks');put(s,'.rail-nearby-header span','')
     for item in (p.landmarks or [])[:3]:
         row=node(s,rail,'div',**{'class':'ae-v2-landmark'});node(s,row,'span',item.get('name',''));node(s,row,'strong',item.get('detail',''))
