@@ -8,6 +8,7 @@ from pathlib import Path
 from bs4 import BeautifulSoup
 from urllib.parse import quote
 from page_content import apply_overrides, apply_visual_styles
+from location_binding import property_address
 from custom_canvas import render_blocks
 import json
 import re
@@ -157,8 +158,7 @@ def render_property(p, payload, public_site_url, preview=False):
     soup = BeautifulSoup(html, "html.parser")
     name = _text(getattr(p, "name", "")) or "Untitled property"
     city = _text(getattr(p, "city", ""))
-    address = ", ".join(x for x in (_text(getattr(p, "address", "")),
-                                    _text(getattr(p, "postcode", "")), city) if x)
+    address = property_address(p)
     demo = bool(getattr(p, "is_demo", False))
     desc = _text(getattr(p, "description", "")) or "Contact Accom to confirm the latest property details."
     amenities = [_text(x) for x in _list(getattr(p, "amenities", [])) if _text(x)]
