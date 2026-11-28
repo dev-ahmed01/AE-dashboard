@@ -283,3 +283,5 @@
 .category-shell .category-filters button.selected{background:#fff5f5;color:#ed2024;border:1px solid #ed2024}
 .category-shell .category-tabs button.active:after{display:none}
 .ae-bulk-actions{display:flex;gap:10px;align-items:center;background:white;padding:10px;border-bottom:1px solid #eee}
+
+.category-row-action-dropdown .ae-delete-page{color:#c91b20;display:flex;align-items:center;gap:8px}.category-row-action-dropdown .ae-delete-page:hover{background:#fff0f0;color:#a91015}
