@@ -1,13 +1,13 @@
 """Add versioned native CMS defaults.
 
 Revision ID: 0005_cms_defaults
-Revises: 0004_page_content
+Revises: 0006_right_panel
 """
 from alembic import op
 import sqlalchemy as sa
 
 revision = '0005_cms_defaults'
-down_revision = '0004_page_content'
+down_revision = '0006_right_panel'
 branch_labels = None
 depends_on = None
 
