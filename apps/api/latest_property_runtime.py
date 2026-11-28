@@ -9,6 +9,7 @@ from page_content import IMAGE_URL,LINK_URL,apply_overrides,apply_visual_styles
 from custom_canvas import render_blocks
 from native_layout import apply_layout
 from location_binding import property_address,map_search,map_directions
+from pricing_binding import effective_room_rate,starting_rate,contract_total
 
 @lru_cache(maxsize=1)
 def source():
@@ -176,6 +177,7 @@ def render_latest(p,data,related,public_url,preview=False):
     roomlist=clear(s,'#roomList');rooms=[r for r in data.get('rooms',[]) if r.get('active') and r.get('availability')!='unavailable']
     filters=clear(s,'.room-filter')
     for value in ['all']+sorted({r['room_type'] for r in rooms}):node(s,filters,'button','All rooms' if value=='all' else value,type='button',**{'data-room-filter':value,'class':'selected' if value=='all' else '','aria-pressed':'true' if value=='all' else 'false'})
+    room_details=[]
     for r in rooms:
         card=node(s,roomlist,'article',**{'class':'ae-v2-room','data-room-type':r['room_type'],'data-room-id':str(r['id'])})
         media=node(s,card,'div',**{'class':'ae-v2-room-photo'})
@@ -184,16 +186,25 @@ def render_latest(p,data,related,public_url,preview=False):
         node(s,body,'h3',r['name']);node(s,body,'p',r.get('details') or r['room_type'])
         features=' · '.join(str(v) for v in [r.get('room_type'),r.get('kitchen'),r.get('bathroom'),f"{r['size_sqm']} m²" if r.get('size_sqm') is not None else ''] if v)
         node(s,body,'small',features)
-        checked=r.get('rate_checked_at')
-        fresh=not checked or checked>=str(date.today()-timedelta(days=30))
         illustrative=preview and bool(p.is_demo) and any(t.get('illustrative') for t in r.get('tenancies',[]))
-        amount=r.get('price') if illustrative or (fresh and r.get('availability')=='available') else None
+        amount=effective_room_rate(r,preview and bool(p.is_demo))
+        detail={'id':r['id'],'name':r['name'],'type':r['room_type'],'details':r.get('details') or '', 'features':features,'price':rate(amount,r['currency'],r['price_period']),'image':r.get('image_url') if IMAGE_URL.fullmatch(str(r.get('image_url') or '')) else '', 'tenancies':[]}
+        room_details.append(detail)
         node(s,body,'strong',rate(amount,r['currency'],r['price_period']),**{'class':'ae-v2-rate'})
         for t in r.get('tenancies',[]):
             if t.get('illustrative') and not illustrative:continue
             line=' · '.join(str(v) for v in [str(t['weeks'])+' weeks' if t.get('weeks') else '',t.get('start'),t.get('end')] if v)
-            if line:node(s,body,'p',line,**{'class':'ae-v2-tenancy'})
-        node(s,body,'button','Enquire',type='button',**{'class':'primary-button','data-enquire':'','data-room':str(r['id'])})
+            if t.get('weekly') is not None and (amount is not None or illustrative):
+                line+=' · '+rate(t['weekly'],r['currency'],'week')
+                total=contract_total(t,r['currency'],r['price_period'])
+                if total is not None:line+=' · '+rate(total,r['currency'],'contract').replace(' / contract',' total')
+            if line:
+                detail['tenancies'].append(line)
+                node(s,body,'p',line,**{'class':'ae-v2-tenancy'})
+        actions=node(s,body,'div',**{'class':'ae-v2-room-actions'})
+        node(s,actions,'button','View details',type='button',**{'class':'outline-button','data-room-details':str(r['id'])})
+        node(s,actions,'button','Compare',type='button',**{'class':'outline-button','data-compare':str(r['id']),'aria-pressed':'false'})
+        node(s,actions,'button','Enquire',type='button',**{'class':'primary-button','data-enquire':'','data-room':str(r['id'])})
     if not rooms:empty(s,roomlist,'Contact our team for available room options.')
     rules=clear(s,'#rules .rules-stack');payments=clear(s,'#payments .rules-stack')
     faq(s,rules,p.policies or [])
@@ -232,10 +243,11 @@ def render_latest(p,data,related,public_url,preview=False):
             node(s,card,'h3',r['name']);node(s,card,'p',r['city']);node(s,card,'strong',rate(r.get('from_price'),r['currency'],r['price_period']))
             node(s,card,'a','View property',href='/property/'+quote(r['slug'],safe=''))
     if not comparable and not near:remove(s,'#similar-properties,a[href="#similar-properties"]')
-    sample_rates=[r['price'] for r in rooms if r.get('price') is not None and any(t.get('illustrative') for t in r.get('tenancies',[]))] if preview and p.is_demo else []
-    price=rate(min(sample_rates) if sample_rates else data.get('from_price'),data.get('currency') or 'GBP',data.get('price_period') or 'week')
+    amount,currency,period,_=starting_rate(rooms,preview and bool(p.is_demo))
+    price=rate(amount,currency,period)
     put(s,'#railPrice',price);put(s,'#railPriceUnit','');put(s,'#mobilePrice',price)
-    remove(s,'[data-compare-open],.compare-count')
+    for el in s.select('[data-compare-open]'):el['type']='button'
+    if rooms:node(s,s.select_one('#rooms'),'button','Compare selected rooms',type='button',**{'class':'outline-button','data-compare-open':''})
     for link in s.select('a[href="listing-archive.html"]'):link['href']='/listings'
     # Remove remaining sample-only subcomponents and replace all enquiry actions.
     for el in s.select('[data-enquire]'):
@@ -251,6 +263,9 @@ def render_latest(p,data,related,public_url,preview=False):
     dlg=node(s,s.body,'dialog',**{'id':'aeV2Enquiry','class':'ae-v2-dialog'})
     node(s,dlg,'button','×',type='button',**{'data-dialog-close':'','aria-label':'Close enquiry','class':'ae-v2-close'})
     node(s,dlg,'h2','Ask about '+name)
+    node(s,dlg,'p',address)
+    node(s,dlg,'p',price,id='aeV2EnquiryPrice')
+    node(s,dlg,'p','',id='aeV2EnquiryContext')
     form=node(s,dlg,'form',id='aeV2Form')
     for label,key,typ,req in [('Your name','name','text',True),('Email','email','email',True),('Phone (optional)','phone','tel',False),('University (optional)','university','text',False),('Move-in date (optional)','move_in_date','date',False),('Your question','message','text',False)]:
         lab=node(s,form,'label',label);inp=node(s,lab,'input',name=key,type=typ)
@@ -264,10 +279,19 @@ def render_latest(p,data,related,public_url,preview=False):
     node(s,gal,'img',id='aeV2Image',alt='')
     controls=node(s,gal,'div',**{'class':'ae-v2-gallery-controls'})
     node(s,controls,'button','Previous',type='button',id='aeV2Prev');node(s,controls,'span','',id='aeV2Counter');node(s,controls,'button','Next',type='button',id='aeV2Next')
+    details=node(s,s.body,'dialog',id='aeV2RoomDetails',**{'class':'ae-v2-dialog'})
+    node(s,details,'button','×',type='button',**{'data-dialog-close':'','aria-label':'Close room details','class':'ae-v2-close'})
+    node(s,details,'h2','Room details',id='aeV2RoomTitle')
+    node(s,details,'div',id='aeV2RoomBody')
+    node(s,details,'button','Enquire',type='button',id='aeV2RoomEnquire',**{'data-enquire':'','class':'primary-button'})
+    compare=node(s,s.body,'dialog',id='aeV2Compare',**{'class':'ae-v2-dialog'})
+    node(s,compare,'button','×',type='button',**{'data-dialog-close':'','aria-label':'Close comparison','class':'ae-v2-close'})
+    node(s,compare,'h2','Compare rooms')
+    node(s,compare,'div',id='aeV2CompareBody')
     cfg=node(s,s.body,'script',type='application/json',id='aeV2Data')
-    cfg.string=json.dumps({'id':p.id,'preview':preview,'photos':photos},ensure_ascii=False).replace('<','\\u003c')
+    cfg.string=json.dumps({'id':p.id,'preview':preview,'photos':photos,'rooms':room_details,'starting_price':price},ensure_ascii=False).replace('<','\\u003c')
     s.body.append(s.new_tag('script',attrs={'src':'/archive-assets/property-v2.js','defer':''}))
     style=s.new_tag('style')
-    style.string='[hidden]{display:none!important}.ae-v2-room{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:1rem;border:1px solid #e6e6e6;border-radius:1rem;padding:1rem;margin:0 0 1rem;background:white}.ae-v2-room-photo{min-height:10rem;border-radius:.75rem;overflow:hidden;background:#f5f5f5}.ae-v2-room-photo img{width:100%;height:100%;object-fit:cover}.ae-v2-room-body{display:grid;gap:.6rem;align-content:start}.ae-v2-room-body .primary-button{justify-self:start}.ae-v2-rate{font-size:1.5rem}.ae-v2-landmark{display:flex;justify-content:space-between;gap:.5rem;padding:.6rem 0;border-bottom:1px solid #eee}.ae-data-empty,.ae-v2-answer{padding:.8rem;color:#666}.ae-v2-dialog{width:min(92vw,36rem);max-height:88vh;overflow:auto;border:0;border-radius:1rem;padding:1.5rem}.ae-v2-map{width:100%;height:15rem;border:0;border-radius:.75rem;margin:.75rem 0}.ae-v2-dialog::backdrop{background:#16161699}.ae-v2-dialog form{display:grid;gap:.65rem;margin-top:1rem}.ae-v2-dialog label{display:grid;gap:.25rem;font-size:.85rem}.ae-v2-dialog input:not([type=checkbox]){border:1px solid #ddd;border-radius:.5rem;padding:.6rem;width:100%}.ae-v2-close{float:right;font-size:1.5rem}.ae-v2-gallery{width:min(92vw,70rem)}.ae-v2-gallery img{width:100%;max-height:70vh;object-fit:contain}.ae-v2-gallery-controls{display:flex;justify-content:space-between;padding:.75rem}.ae-v2-preview{padding:.75rem;background:#fff3c4;color:#161616}.ae-sim-media img{width:100%;height:100%;object-fit:cover}.offer-ribbon-row,.amx-item,.ae-review-card,.rule-card,.ae-sim-card{opacity:1!important;transform:none!important}@media(max-width:600px){.ae-v2-room{grid-template-columns:1fr}}'
+    style.string='[hidden]{display:none!important}.ae-v2-room{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:1rem;border:1px solid #e6e6e6;border-radius:1rem;padding:1rem;margin:0 0 1rem;background:white}.ae-v2-room-photo{min-height:10rem;border-radius:.75rem;overflow:hidden;background:#f5f5f5}.ae-v2-room-photo img{width:100%;height:100%;object-fit:cover}.ae-v2-room-body{display:grid;gap:.6rem;align-content:start}.ae-v2-room-body .primary-button{justify-self:start}.ae-v2-room-actions{display:flex;flex-wrap:wrap;gap:.5rem}.ae-v2-room-actions button{font:inherit}.ae-v2-dialog .ae-v2-close{position:sticky;top:0;z-index:4;background:#fff;border:1px solid #ddd;border-radius:8px;min-width:40px;min-height:40px}.ae-v2-dialog:not([open]){display:none!important}.ae-v2-room-detail-photo{width:100%;max-height:240px;object-fit:cover;border-radius:12px}.ae-v2-compare-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ae-v2-rate{font-size:1.5rem}.ae-v2-landmark{display:flex;justify-content:space-between;gap:.5rem;padding:.6rem 0;border-bottom:1px solid #eee}.ae-data-empty,.ae-v2-answer{padding:.8rem;color:#666}.ae-v2-dialog{width:min(92vw,36rem);max-height:88vh;overflow:auto;border:0;border-radius:1rem;padding:1.5rem}.ae-v2-map{width:100%;height:15rem;border:0;border-radius:.75rem;margin:.75rem 0}.ae-v2-dialog::backdrop{background:#16161699}.ae-v2-dialog form{display:grid;gap:.65rem;margin-top:1rem}.ae-v2-dialog label{display:grid;gap:.25rem;font-size:.85rem}.ae-v2-dialog input:not([type=checkbox]){border:1px solid #ddd;border-radius:.5rem;padding:.6rem;width:100%}.ae-v2-close{float:right;font-size:1.5rem}.ae-v2-gallery{width:min(92vw,70rem)}.ae-v2-gallery img{width:100%;max-height:70vh;object-fit:contain}.ae-v2-gallery-controls{display:flex;justify-content:space-between;padding:.75rem}.ae-v2-preview{padding:.75rem;background:#fff3c4;color:#161616}.ae-sim-media img{width:100%;height:100%;object-fit:cover}.offer-ribbon-row,.amx-item,.ae-review-card,.rule-card,.ae-sim-card{opacity:1!important;transform:none!important}@media(max-width:600px){.ae-v2-room{grid-template-columns:1fr}}'
     s.head.append(style)
     return str(s)
