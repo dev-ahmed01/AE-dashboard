@@ -348,7 +348,7 @@ def render_property(p, payload, public_site_url, preview=False):
 
     # Finally apply text, link, alt and image fields against the approved DOM.
     # This never replaces markup or modifies the source master template.
-    apply_overrides(soup, getattr(p, 'content_overrides', {}))
+    apply_overrides(soup, {k:v for k,v in (getattr(p, 'content_overrides', {}) or {}).items() if k!='location.cta_link'})
     apply_visual_styles(soup,getattr(p,'visual_styles',{}),preview)
     render_blocks(soup,getattr(p,'custom_layers',[]),preview)
 
