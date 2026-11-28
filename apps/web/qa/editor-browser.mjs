@@ -261,6 +261,14 @@ try {
   assert(await inspection.getByText('Student living in Kingston').count()>0,'Source heading must be detected');
   assert(await inspection.getByText('Build/export required for visual editing.').isVisible(),'Dynamic component cannot be represented as pixel-perfect HTML without build');
   await page.screenshot({path:'qa/evidence/category-source-inspection.png'});
+  const catalogue=await browser.newPage();
+  await catalogue.goto(base+'/listings',{waitUntil:'domcontentloaded'});
+  assert(await catalogue.locator('#archiveHeading').isVisible(),'Database-backed public archive should use the actual archive shell');
+  assert.equal(await catalogue.locator('#cards .property').count(),0,'Unpublished or demonstration QA properties must not appear publicly');
+  await catalogue.locator('#query').fill('Nonexistent residence');
+  await catalogue.locator('#reset').click();
+  assert.equal(await catalogue.locator('#query').inputValue(),'');
+  await catalogue.close();
   assert.deepEqual(errors,[],'Unexpected uncaught page exceptions');
   console.log('PASS: stacked sections with right Preview/SEO/Static tabs, robots options, lock fields, saved draft, mobile and project inspection');
 } finally {

@@ -233,6 +233,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
     {error&&<div className="error admin-message" role="alert">{error}<button onClick={()=>setError('')} aria-label="Dismiss error">×</button></div>}
   {notice&&<div className="notice admin-message" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Dismiss message">×</button></div>}
   {tab==='All Pages'&&module!=='Team Access'&&module!=='Operations'&&module!=='Media Library'&&module!=='Settings'&&module!=='Shared Content'&&<>
+    {module==='Category'&&<CityCataloguePanel/>}
     <div className="category-list-toolbar" role="search">
       <div className="category-filters" role="group" aria-label="Page publishing status">{((module==='Saved Drafts'?['Draft']:module==='Published'?['Published']:module==='Archived'?['Archived']:['All','Published','Draft']) as typeof filter[]).map(t=><button key={t} type="button" aria-pressed={filter===t} className={filter===t?'selected':''} onClick={()=>setFilter(t)}>{t}<small>{t==='All'?moduleRecords.filter(p=>!p.archived).length:t==='Published'?moduleRecords.filter(p=>p.published&&!p.archived).length:t==='Archived'?moduleRecords.filter(p=>p.archived).length:moduleRecords.filter(p=>!p.published&&!p.archived).length}</small></button>)}</div>
       <div className="category-search"><Search size={16}/><input aria-label="Search pages" type="search" placeholder="Search pages…" value={search} onChange={e=>setSearch(e.target.value)}/></div>
@@ -377,6 +378,14 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
 async function apiText(path:string):Promise<string>{const response=await fetch(path,{headers:token?{Authorization:'Bearer '+token}:{}});if(!response.ok)throw new Error('Preview unavailable ('+response.status+')');return response.text()}
 
 type CmsDefaultsData={version:number;static_sections:string[];shared_copy:Record<string,string>;sections:{id:string;title:string}[];shared_fields:{key:string;section:string;label:string}[]}
+function CityCataloguePanel(){
+ const [cities,setCities]=useState<{slug:string;city:string;published:number;drafts:number}[]>([])
+ const [error,setError]=useState('')
+ const load=()=>{setError('');api<typeof cities>('/api/admin/cms/cities').then(setCities).catch(e=>setError(e.message))}
+ useEffect(load,[])
+ return <section className="ae-city-catalogue"><div className="ae-city-catalogue-head"><strong>City categories</strong><a className="outline tiny" href="/listings" target="_blank" rel="noopener noreferrer">Open catalogue <ArrowRight size={14}/></a></div>{error&&<p role="alert">{error}</p>}{cities.length?<div className="ae-city-catalogue-list">{cities.map(c=><article key={c.slug}><div><strong>{c.city}</strong><small>{c.published} published · {c.drafts} drafts</small></div>{c.published>0?<a href={'/listings/'+encodeURIComponent(c.slug)} target="_blank" rel="noopener noreferrer">View page <ArrowRight size={13}/></a>:<small>Not published</small>}</article>)}</div>:<small>City categories are generated from your property inventory.</small>}</section>
+}
+
 function CmsDefaultsPanel({admin,mode}:{admin:boolean;mode:'copy'|'sections'}){
  const [data,setData]=useState<CmsDefaultsData|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const load=()=>{setError('');setNotice('');api<CmsDefaultsData>('/api/admin/cms/defaults').then(setData).catch(e=>setError(e.message))}
