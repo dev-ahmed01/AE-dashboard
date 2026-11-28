@@ -33,10 +33,11 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field, field_validator, ConfigDict
 from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, create_engine, func, or_, select, text, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 from sqlalchemy.pool import StaticPool
 from original_runtime import render_property
-from page_content import describe, valid_overrides, SECTIONS
+from page_content import describe, valid_overrides, SECTIONS, FIELD_BY_KEY
 from template_sample import template_sample, should_autofill_template
 from editor_preview import render_draft
 from demo_seed import seed_kingston
@@ -242,6 +243,13 @@ class EditorialPage(Base):
     published:Mapped[bool]=mapped_column(Boolean,default=False)
     archived:Mapped[bool]=mapped_column(Boolean,default=False)
     edit_version:Mapped[int]=mapped_column(Integer,default=1,nullable=False)
+
+class CmsDefaults(Base):
+    __tablename__='cms_defaults'
+    id:Mapped[int]=mapped_column(primary_key=True)
+    version:Mapped[int]=mapped_column(Integer,nullable=False,default=1)
+    static_sections:Mapped[list]=mapped_column(JSON,nullable=False,default=list)
+    shared_copy:Mapped[dict]=mapped_column(JSON,nullable=False,default=dict)
 
 class Audit(Base):
     __tablename__ = 'audit_logs'
@@ -788,6 +796,68 @@ def _as_db(model):
     if isinstance(model,RoomInput):data['tenancies']=[t.model_dump(mode='json') for t in model.tenancies]
     return data
 
+
+# These are safe, site-wide headings and CTA labels, never property facts,
+# pricing, verification claims, or property-specific descriptions.
+SHARED_COPY_KEYS={
+    'hero.room_cta','hero.enquiry_cta','overview.title','about.room_guide_title',
+    'about.rooms_cta_label','tours.title','amenities.title','rooms.title',
+    'rules.title','payments.title','floorplan.title','floorplan.card_title',
+    'floorplan.cta_label','neighbourhood.title','neighbourhood.cta_label',
+    'faqs.title','location.title','location.cta_label','reviews.title',
+}
+
+class CmsDefaultsInput(BaseModel):
+    version:int=Field(ge=0)
+    static_sections:list[str]=Field(default_factory=list,max_length=15)
+    shared_copy:dict[str,str]=Field(default_factory=dict)
+
+    @field_validator('static_sections')
+    @classmethod
+    def validate_sections(cls,value):
+        allowed={key for key,_ in SECTIONS}
+        if len(set(value))!=len(value) or not set(value)<=allowed:
+            raise ValueError('Invalid or duplicate sections')
+        return value
+
+    @field_validator('shared_copy')
+    @classmethod
+    def validate_shared_copy(cls,value):
+        if not set(value)<=SHARED_COPY_KEYS:
+            raise ValueError('Only approved shared headings and action labels may be configured')
+        if any(not v.strip() or len(v)>120 for v in value.values()):
+            raise ValueError('Shared labels must contain 1–120 characters')
+        return valid_overrides(value)
+
+def _cms_defaults(db):
+    record=db.get(CmsDefaults,1)
+    return {'version':record.version if record else 0,
+            'static_sections':list(record.static_sections) if record else [],
+            'shared_copy':dict(record.shared_copy) if record else {}}
+
+@app.get('/api/admin/cms/defaults')
+def get_cms_defaults(_:User=Depends(require_admin),db:Session=Depends(get_db)):
+    return {**_cms_defaults(db),
+            'sections':[{'id':key,'title':title} for key,title in SECTIONS],
+            'shared_fields':[{'key':key,'section':FIELD_BY_KEY[key][0],
+                             'label':FIELD_BY_KEY[key][2]} for key in sorted(SHARED_COPY_KEYS)]}
+
+@app.patch('/api/admin/cms/defaults')
+def save_cms_defaults(data:CmsDefaultsInput,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    record=db.get(CmsDefaults,1)
+    payload={'static_sections':data.static_sections,'shared_copy':data.shared_copy,'version':data.version+1}
+    if record is None and data.version==0:
+        db.add(CmsDefaults(id=1,**payload))
+    else:
+        changed=db.execute(update(CmsDefaults).where(CmsDefaults.id==1,CmsDefaults.version==data.version).values(**payload))
+        if not changed.rowcount:raise HTTPException(409,'Defaults changed. Reload before saving.')
+    log(db,user,'cms.defaults.update','1')
+    try:db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409,'Defaults changed. Reload before saving.')
+    return get_cms_defaults(user,db)
+
 class NewPropertyDraft(BaseModel):
     name: str = Field(min_length=3, max_length=220)
 
@@ -804,8 +874,10 @@ def create_property_draft(data:NewPropertyDraft,user:User=Depends(require_admin)
         candidate=base[:213]+'-'+str(suffix)
         suffix+=1
         if suffix>9999:raise HTTPException(409,'Too many pages with this name')
+    config=_cms_defaults(db)
     page=Property(name=name,slug=candidate,city='',country='United Kingdom',
-                  description='',published=False,archived=False,noindex=True)
+                  description='',published=False,archived=False,noindex=True,
+                  static_sections=config['static_sections'],content_overrides=config['shared_copy'])
     db.add(page);db.flush();log(db,user,'property.draft.create',str(page.id));db.commit();db.refresh(page)
     return prop_json(page,True,staff=True)
 
@@ -815,6 +887,9 @@ def add_property(data:PropertyInput,user:User=Depends(require_admin),db:Session=
     d=_as_db(data);d['slug']=slugify(d['slug'] or d['name'])
     if not d['slug']:raise HTTPException(422,'Invalid slug')
     if db.scalar(select(Property).where(Property.slug==d['slug'])):raise HTTPException(409,'Slug already in use')
+    config=_cms_defaults(db)
+    if 'static_sections' not in data.model_fields_set:d['static_sections']=config['static_sections']
+    d['content_overrides']={**config['shared_copy'],**d['content_overrides']}
     p=Property(**d);db.add(p);db.flush();log(db,user,'property.create',str(p.id));db.commit();db.refresh(p)
     return prop_json(p,True,staff=True)
 
