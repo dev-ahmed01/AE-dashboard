@@ -436,6 +436,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  useEffect(()=>{let alive=true;apiText('/api/admin/cms/reference-layouts/property').then(html=>{if(alive)setOriginalHtml(html)}).catch(()=>{});return()=>{alive=false}},[])
  const [sourceSection,setSourceSection]=useState('top')
  const [previewScale,setPreviewScale]=useState(.4)
+ const [previewHeight,setPreviewHeight]=useState(700)
  const previewContainerRef=useRef<HTMLDivElement|null>(null)
  const previewFrameRef=useRef<HTMLIFrameElement|null>(null)
  const original=JSON.stringify({...defaults,...(source||{})})
@@ -623,7 +624,9 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
   if(!node)return
   const resize=()=>{
    const width=previewMode==='desktop'?1280:previewMode==='tablet'?768:390
-   setPreviewScale(Math.max(.1,Math.min(1,(node.clientWidth-20)/width)*(canvasMode?zoom/100:1)))
+   const scale=Math.max(.1,Math.min(1,(node.clientWidth-20)/width)*(canvasMode?zoom/100:1))
+   setPreviewScale(scale)
+   setPreviewHeight(Math.max(240,Math.floor((node.clientHeight-20)/scale)))
   }
   resize()
   const obs=new ResizeObserver(resize)
@@ -829,8 +832,8 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
        {sourceReference&&<div className="accom-original-section-picker"><label>Jump to section <select value={sourceSection} aria-label="Jump to page section" onChange={e=>jumpSource(e.target.value)}>{sourceSections.map(section=><option key={section.id} value={section.id}>{section.name}</option>)}</select></label></div>}
       <div className="ae-popup-inspector"><label>Preview popup<select aria-label="Preview popup" value={popupChoice} onChange={e=>inspectPopup(e.target.value)}><option value="">Select popup</option>{popupControls.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></label></div>
       <div className="accom-editor-preview-viewport" ref={previewContainerRef}>
-       {(sourceReference||previewHtml)?<div className={'accom-editor-preview-paper '+(previewMode==='mobile'?'mobile':'desktop')} style={{width:previewWidth*previewScale,height:1550*previewScale}}>
-         <iframe key={sourceReference?'source':'draft'} ref={previewFrameRef} title={sourceReference?'Complete original Accom source page':'Live property page visual preview'} sandbox={sourceReference?'allow-same-origin':'allow-scripts allow-same-origin'} srcDoc={sourceReference?originalHtml:previewHtml} className={sourceReference?'accom-source-frame':''} style={{width:previewWidth,height:1550,transform:'scale('+previewScale+')',transformOrigin:'top left'}} onLoad={e=>{if(sourceReference){try{e.currentTarget.contentDocument?.querySelector(MASTER_PREVIEW_SELECTOR[sourceSection])?.scrollIntoView({block:'start'})}catch{}return}try{const target=MASTER_PREVIEW_SELECTOR[activeSection];e.currentTarget.contentDocument?.querySelector(target)?.scrollIntoView({block:'start',behavior:'instant'})}catch{}}}/>
+       {(sourceReference||previewHtml)?<div className={'accom-editor-preview-paper '+(previewMode==='mobile'?'mobile':'desktop')} style={{width:previewWidth*previewScale,height:previewHeight*previewScale}}>
+         <iframe key={sourceReference?'source':'draft'} ref={previewFrameRef} title={sourceReference?'Complete original Accom source page':'Live property page visual preview'} sandbox={sourceReference?'allow-same-origin':'allow-scripts allow-same-origin'} srcDoc={sourceReference?originalHtml:previewHtml} className={sourceReference?'accom-source-frame':''} style={{width:previewWidth,height:previewHeight,transform:'scale('+previewScale+')',transformOrigin:'top left'}} onLoad={e=>{if(sourceReference){try{e.currentTarget.contentDocument?.querySelector(MASTER_PREVIEW_SELECTOR[sourceSection])?.scrollIntoView({block:'start'})}catch{}return}try{const target=MASTER_PREVIEW_SELECTOR[activeSection];e.currentTarget.contentDocument?.querySelector(target)?.scrollIntoView({block:'start',behavior:'instant'})}catch{}}}/>
         </div>:<div className="accom-editor-preview-empty"><ImageIcon size={30}/><strong>{source?'Preparing draft preview':'Save a draft to preview its data'}</strong></div>}
       </div>
       <div className="accom-editor-preview-foot"><span>{sourceReference?'Original template · select Draft to see edits.':previewLoading?'Updating preview…':previewError||'Preview only · Changes are not published'}</span></div>
