@@ -401,10 +401,10 @@ function EditorialEditor({page,templates,close,onSaved}:{page:Editorial;template
 }
 
 const MASTER_PREVIEW_SELECTOR:Record<string,string> = {
- top:'#top', gallery:'section.gallery', overview:'#overview', about:'#about', tours:'#tours',
+ top:'#property-identity', gallery:'#weGal', overview:'#overview', about:'#about', tours:'#tours',
  amenities:'#amenities', rooms:'#rooms', rules:'#rules', payments:'#payments', ambassadors:'#ambassadors',
  floorplan:'#floorplan', neighbourhood:'#neighbourhood', faqs:'#faqs',
- location:'#location', reviews:'#reviews', enquiry:'.cta-aside',
+ location:'#location', reviews:'#reviews', enquiry:'.booking-card',
 }
 
 function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;close:()=>void;saved:()=>void;editRoom:(room:Room|null)=>void}){
@@ -419,7 +419,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  const [previewHtml,setPreviewHtml]=useState('')
  const [previewLoading,setPreviewLoading]=useState(false)
  const [previewError,setPreviewError]=useState('')
- const [previewMode,setPreviewMode]=useState<'desktop'|'tablet'|'mobile'>('desktop')
+ const [previewMode,setPreviewMode]=useState<'desktop'|'tablet'|'mobile'>('mobile')
  const [canvasMode,setCanvasMode]=useState(false)
  const [selectedLayer,setSelectedLayer]=useState('')
  const [zoom,setZoom]=useState(100)
@@ -430,6 +430,8 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  const undo=()=>{const h=historyRef.current;if(!h.past.length)return;const next=h.past[h.past.length-1];const changed={past:h.past.slice(0,-1),future:[formRef.current,...h.future]};historyRef.current=changed;setHistory(changed);formRef.current=next;setForm(next)}
  const redo=()=>{const h=historyRef.current;if(!h.future.length)return;const next=h.future[0];const changed={past:[...h.past,formRef.current],future:h.future.slice(1)};historyRef.current=changed;setHistory(changed);formRef.current=next;setForm(next)}
  const [sourceReference,setSourceReference]=useState(false)
+ const [originalHtml,setOriginalHtml]=useState('')
+ useEffect(()=>{let alive=true;apiText('/api/admin/cms/reference-layouts/property').then(html=>{if(alive)setOriginalHtml(html)}).catch(()=>{});return()=>{alive=false}},[])
  const [sourceSection,setSourceSection]=useState('top')
  const [previewScale,setPreviewScale]=useState(.4)
  const previewContainerRef=useRef<HTMLDivElement|null>(null)
@@ -493,7 +495,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  ]
  const jumpSource=(id:string)=>{
   setSourceSection(id)
-  previewFrameRef.current?.contentWindow?.postMessage({type:'accom-open-section',id},'*')
+  try{previewFrameRef.current?.contentDocument?.querySelector(MASTER_PREVIEW_SELECTOR[id])?.scrollIntoView({block:'start'})}catch{}
  }
  const sections=[
   {id:'top',title:'Property identity',desc:'Property name, address and university',index:'01',icon:Home},
@@ -518,7 +520,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  const applyTemplateSample=(sample:Record<string,unknown>)=>{
   setForm(previous=>{
    const updated={...previous}
-   for(const key of ['city','country','postcode','university','address','description','gallery','highlights','highlight_descriptions','amenities','policies','faq','landmarks'] as const){
+   for(const key of ['city','country','postcode','university','address','description','gallery','highlights','highlight_descriptions','amenities','policies','payment_policies','offers','faq','landmarks'] as const){
     const current=updated[key]
     const next=sample[key]
     if((typeof current==='string'&&!current.trim()&&typeof next==='string'&&next.trim()) ||
@@ -535,12 +537,12 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
   if(!source?.id)return
   let alive=true
   setContentError('')
-  api<{sections:MasterSection[];template_sample:Record<string,unknown>|null;auto_prefill_template:boolean}>('/api/admin/properties/'+source.id+'/content-map')
+  api<{sections:MasterSection[];template_sample:Record<string,unknown>|null;auto_prefill_template:boolean;listing2_sample:Record<string,unknown>|null;auto_prefill_listing2:boolean}>('/api/admin/properties/'+source.id+'/content-map')
    .then(data=>{
     if(!alive)return
     setContentSections(data.sections)
-    setTemplateSample(data.template_sample)
-    if(data.auto_prefill_template && data.template_sample)applyTemplateSample(data.template_sample)
+    setTemplateSample(data.listing2_sample)
+    if(data.auto_prefill_listing2 && data.listing2_sample)applyTemplateSample(data.listing2_sample)
    }).catch(e=>{if(alive)setContentError((e as Error).message)})
   return()=>{alive=false}
  },[source?.id])
@@ -584,7 +586,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
   const timer=window.setTimeout(async()=>{
    setPreviewLoading(true);setPreviewError('')
    try{
-    const response=await fetch('/api/admin/properties/'+source.id+'/preview-draft',{
+    const response=await fetch('/api/admin/properties/'+source.id+'/latest-preview',{
      method:'POST',
      headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
      body:previewSignature
@@ -621,7 +623,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  useEffect(()=>{if(!canvasMode||sourceReference||rightTab!=='preview')return;const frame=previewFrameRef.current;if(!frame)return;let doc:Document|null=null;let style:HTMLStyleElement|null=null;const clear=()=>{doc?.removeEventListener('click',click,true);style?.remove();doc=null;style=null};const click=(e:MouseEvent)=>{const node=(e.target as Element|null)?.closest?.('[data-ac-layer]');if(!node)return;e.preventDefault();e.stopImmediatePropagation();const keys=(node.getAttribute('data-ac-layer')||'').split(' ');if(keys[0])selectLayer(keys.includes(selectedLayer)?selectedLayer:keys[0])};const attach=()=>{clear();try{doc=frame.contentDocument;if(!doc?.head)return;style=doc.createElement('style');style.textContent='[data-ac-layer]{cursor:crosshair!important}[data-ac-layer]:hover{outline:2px solid #ed2024!important;outline-offset:3px}'+(selectedLayer?'[data-ac-layer~="'+selectedLayer.replace(/[^a-zA-Z0-9_.-]/g,'')+'"]{outline:3px solid #ed2024!important;outline-offset:4px}':'');doc.head.append(style);doc.addEventListener('click',click,true)}catch{}};attach();frame.addEventListener('load',attach);return()=>{frame.removeEventListener('load',attach);clear()}},[canvasMode,sourceReference,rightTab,previewHtml,selectedLayer,contentSections])
  const openFullPreview=()=>{
   if(sourceReference){
-   window.open('/accom-live/index.html','_blank','noopener')
+   window.open('https://skillsalazar.com/listing-page-2.html','_blank','noopener')
    return
   }
   if(!previewHtml){setPreviewError('Complete a saved draft to enable the full preview.');return}
@@ -679,7 +681,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
        </div>
        {(usingTemplateSample||form.is_demo)&&<div className="accom-template-sample-note" role="status">
         <strong>Demonstration content — verification required</strong>
-        <p>{usingTemplateSample?'Examples from the approved template have filled empty draft fields. They are not verified property details and nothing is saved until you choose Save draft.':'This draft contains demonstration material. Confirm actual property details before publishing.'}</p>
+        <p>{usingTemplateSample?'Original Listing Page 2 content has filled empty draft fields. Verify property-specific facts before publishing. Nothing is saved until you choose Save draft.':'This draft contains demonstration material. Confirm actual property details before publishing.'}</p>
        </div>}
        {!usingTemplateSample&&templateSample&&!source?.published&&<div className="accom-template-optional">
         <span>Use illustrative content from the original template?</span>
@@ -788,7 +790,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
       {rightTab==='preview'&&<>
      <section className="accom-editor-preview" aria-label="Complete Accom property preview">
       <div className="accom-editor-preview-head">
-        <div className="accom-editor-preview-label"><h3>Live Preview</h3><small>{sourceReference?'Approved original page · read-only':'Actual property layout · updates as you type'}</small></div>
+        <div className="accom-editor-preview-label"><h3>Section preview</h3><small>{sourceReference?'Approved original page · read-only':'Listing Page 2 · updates as you type'}</small></div>
         <div className="accom-editor-preview-controls">
          <div className="accom-preview-mode-switch" role="group" aria-label="Preview source">
           <button type="button" className={!sourceReference?'active':''} aria-pressed={!sourceReference} onClick={()=>setSourceReference(false)}>Draft</button>
@@ -803,7 +805,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
        {sourceReference&&<div className="accom-original-section-picker"><label>Jump to section <select value={sourceSection} aria-label="Jump to page section" onChange={e=>jumpSource(e.target.value)}>{sourceSections.map(section=><option key={section.id} value={section.id}>{section.name}</option>)}</select></label></div>}
       <div className="accom-editor-preview-viewport" ref={previewContainerRef}>
        {(sourceReference||previewHtml)?<div className={'accom-editor-preview-paper '+(previewMode==='mobile'?'mobile':'desktop')} style={{width:previewWidth*previewScale,height:1550*previewScale}}>
-         <iframe key={sourceReference?'source':'draft'} ref={previewFrameRef} title={sourceReference?'Complete original Accom source page':'Live property page visual preview'} sandbox={sourceReference?'allow-scripts allow-popups':'allow-scripts allow-same-origin'} src={sourceReference?'/accom-live/index.html':undefined} srcDoc={sourceReference?undefined:previewHtml} className={sourceReference?'accom-source-frame':''} style={{width:previewWidth,height:1550,transform:'scale('+previewScale+')',transformOrigin:'top left'}} onLoad={e=>{if(sourceReference){e.currentTarget.contentWindow?.postMessage({type:'accom-open-section',id:sourceSection},'*');return}try{const target=MASTER_PREVIEW_SELECTOR[activeSection];e.currentTarget.contentDocument?.querySelector(target)?.scrollIntoView({block:'start',behavior:'instant'})}catch{}}}/>
+         <iframe key={sourceReference?'source':'draft'} ref={previewFrameRef} title={sourceReference?'Complete original Accom source page':'Live property page visual preview'} sandbox={sourceReference?'allow-same-origin':'allow-scripts allow-same-origin'} srcDoc={sourceReference?originalHtml:previewHtml} className={sourceReference?'accom-source-frame':''} style={{width:previewWidth,height:1550,transform:'scale('+previewScale+')',transformOrigin:'top left'}} onLoad={e=>{if(sourceReference){try{e.currentTarget.contentDocument?.querySelector(MASTER_PREVIEW_SELECTOR[sourceSection])?.scrollIntoView({block:'start'})}catch{}return}try{const target=MASTER_PREVIEW_SELECTOR[activeSection];e.currentTarget.contentDocument?.querySelector(target)?.scrollIntoView({block:'start',behavior:'instant'})}catch{}}}/>
         </div>:<div className="accom-editor-preview-empty"><ImageIcon size={30}/><strong>{source?'Preparing draft preview':'Save a draft to preview its data'}</strong></div>}
       </div>
       <div className="accom-editor-preview-foot"><span>{sourceReference?'Original template · select Draft to see edits.':previewLoading?'Updating preview…':previewError||'Preview only · Changes are not published'}</span></div>
