@@ -164,7 +164,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
   if(!pageTemplate||((module==='Category'||module==='Solution')&&pageTemplate==='native-property')){setError('Choose an approved template.');return}
   if(pageTemplate==='native-property'){
    await action(async()=>{
-    const created=await api<Property>('/api/admin/properties/draft',{method:'POST',body:JSON.stringify({name:pageTitle.trim()})})
+    const created=await api<Property>('/api/admin/properties/draft',{method:'POST',body:JSON.stringify({name:pageTitle.trim(),use_listing2_template:true})})
     setEditing(created);setCreating(false);setTab('All Pages');setPageTitle('')
    },'Draft created. Add property details before publishing.');return
   }
