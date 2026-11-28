@@ -116,7 +116,7 @@ def listing2_sample():
         'amenities':[el.get_text(' ',strip=True) for el in soup.select('.amx-groups .amx-item')],
         'gallery':gallery,'landmarks':landmarks,
         'policies':policies('#rules'),'payment_policies':policies('#payments'),
-        'offers':[{'title':value(el,'h3'),'description':value(el,'p'),'valid_until':''} for el in soup.select('#offers .offers-compact-item')],
+        'offers':[{'title':value(el,'h3'),'description':value(el,'p'),'valid_until':None} for el in soup.select('#offers .offers-compact-item')],
         'faq':[{'question':value(el,'summary'),'answer':value(el,'.ae-faq-a')} for el in soup.select('#faqList details')],
     }
 
