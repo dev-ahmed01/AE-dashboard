@@ -165,5 +165,5 @@ def listing2_room_samples():
         'price':price,'currency':'GBP','price_period':'week','availability':'enquire',
         'image_url':f'/api/template-assets/listing2/{photo}' if photo else '',
         'image_alt':'Original illustrative template room' if photo else '',
-        'tenancies':[{'weeks':weeks,'start':'11/09/27','end':end,'weekly':price,'availability':'Confirm availability','illustrative':True}]}
+        'tenancies':[{'weeks':weeks,'start':'11/09/27','end':end,'weekly':None,'availability':'Confirm availability','illustrative':True}]}
         for name,kind,size,kitchen,price,weeks,end,photo in rows]
