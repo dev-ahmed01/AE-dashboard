@@ -82,7 +82,10 @@ def render_latest(p,data,related,public_url,preview=False):
         image(s,tile,photo)
     if not photos:empty(s,grid,'Property photos coming soon.')
     dock=clear(s,'#gDock')
-    if dock is not None and photos:node(s,dock,'button','View all '+str(len(photos))+' photos',type='button',**{'class':'primary-button','data-photo':'0'})
+    if dock is not None and photos:
+        node(s,dock,'button','All photos',type='button',**{'class':'primary-button','data-photo':'0'})
+        for category in dict.fromkeys(photo.get('category') or 'Photos' for photo in photos):
+            node(s,dock,'button',category,type='button',**{'class':'outline-button','data-photo-category':category})
     ribbon=s.select_one('.gallery-ribbon-tab')
     if p.review_score is not None and p.review_count and p.review_source_url and LINK_URL.fullmatch(p.review_source_url):
         put(s,'.gallery-ribbon-tab-score',str(p.review_score));put(s,'.gallery-ribbon-tab-stars','★')
@@ -97,6 +100,17 @@ def render_latest(p,data,related,public_url,preview=False):
         dialog=node(s,s.body,'dialog',id='aeV2About',**{'class':'ae-v2-dialog'})
         node(s,dialog,'button','×',type='button',**{'data-dialog-close':'','class':'ae-v2-close','aria-label':'Close description'})
         node(s,dialog,'h2','About '+name);node(s,dialog,'p',p.description)
+        if address:node(s,dialog,'p',address)
+        if p.highlights:
+            highlights=node(s,dialog,'ul')
+            for item in p.highlights:node(s,highlights,'li',item)
+        if p.amenities:
+            node(s,dialog,'h3','Amenities')
+            amenities_list=node(s,dialog,'ul')
+            for item in p.amenities:node(s,amenities_list,'li',item)
+        if p.landmarks:
+            node(s,dialog,'h3','Nearby landmarks')
+            for item in p.landmarks:node(s,dialog,'p',' · '.join(x for x in [item.get('name'),item.get('detail')] if x))
         trigger=s.select_one('#aboutViewMore');trigger['aria-controls']='aeV2About';trigger['data-open-dialog']='aeV2About'
     else:remove(s,'.about-editorial-actions')
     offers=clear(s,'.offers-compact-list')
@@ -282,6 +296,10 @@ def render_latest(p,data,related,public_url,preview=False):
     node(s,dlg,'p','',id='aeV2Status',role='status')
     gal=node(s,s.body,'dialog',id='aeV2Gallery',**{'class':'ae-v2-dialog ae-v2-gallery'})
     node(s,gal,'button','×',type='button',**{'data-dialog-close':'','aria-label':'Close gallery','class':'ae-v2-close'})
+    node(s,gal,'h2','Photos of '+name)
+    categories=node(s,gal,'div',id='aeV2GalleryCategories',**{'class':'ae-v2-room-actions'})
+    node(s,categories,'button','All photos',type='button',**{'data-gallery-category':'all'})
+    for category in dict.fromkeys(photo.get('category') or 'Photos' for photo in photos):node(s,categories,'button',category,type='button',**{'data-gallery-category':category})
     node(s,gal,'img',id='aeV2Image',alt='')
     controls=node(s,gal,'div',**{'class':'ae-v2-gallery-controls'})
     node(s,controls,'button','Previous',type='button',id='aeV2Prev');node(s,controls,'span','',id='aeV2Counter');node(s,controls,'button','Next',type='button',id='aeV2Next')
