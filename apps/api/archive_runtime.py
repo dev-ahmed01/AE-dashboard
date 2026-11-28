@@ -5,6 +5,7 @@ from urllib.parse import quote
 import re
 from bs4 import BeautifulSoup
 from page_content import IMAGE_URL
+from location_binding import address_text
 
 @lru_cache(maxsize=1)
 def source():
@@ -48,7 +49,7 @@ def _card(soup,parent,p):
     title=_node(soup,top,'div')
     h3=_node(soup,title,'h3')
     _node(soup,h3,'a',name,href=link)
-    address=', '.join(dict.fromkeys(str(p.get(k) or '').strip() for k in ('address','city','postcode') if p.get(k)))
+    address=address_text(*(p.get(k,'') for k in ('address','city','postcode','country')))
     _node(soup,title,'p',address,**{'class':'address'})
     _node(soup,top,'button','♡',type='button',**{'class':'icon-btn save','data-save':'','aria-label':'Save '+name,'aria-pressed':'false'})
     if p.get('university'):_node(soup,content,'div',p['university'],**{'class':'facts'})

@@ -34,3 +34,34 @@ def test_latest_property_is_real_data_and_staged(client):
     stored=client.get('/api/admin/properties',headers=auth).json()
     assert next(x for x in stored if x['id']==draft_page['id'])['name']=='Unpublished residence'
     assert client.get('/archive-assets/property-v2.js').status_code==200
+
+
+def test_shared_location_updates_all_listing_surfaces(client):
+    from urllib.parse import urlparse,parse_qs
+    auth=sign_in(client)
+    p,r=published(client,auth)
+    current=client.patch('/api/admin/properties/'+str(p['id']),headers=auth,json={**p,'address':'10 Example Road, Birmingham','city':'Birmingham','postcode':'B11 1AA','country':'United Kingdom','landmarks':[{'name':'Example Station','detail':'5 minute walk'},{'name':'Example Campus','detail':'10 minute walk'}]})
+    assert current.status_code==200,current.text
+    assert client.post('/api/admin/properties/'+str(p['id'])+'/publish',headers=auth).status_code==200
+    page=client.get('/property-v2/'+p['slug'])
+    assert page.status_code==200,page.text[:300]
+    soup=BeautifulSoup(page.text,'html.parser')
+    address='10 Example Road, Birmingham, B11 1AA, United Kingdom'
+    assert soup.select_one('.property-address').get_text(strip=True)==address
+    assert soup.select_one('.ae-location-address div > span').get_text(strip=True)==address
+    assert parse_qs(urlparse(soup.select_one('.ae-location-open')['href']).query)['query']==[address]
+    assert parse_qs(urlparse(soup.select_one('.ae-location-frame iframe')['src']).query)['q']==[address]
+    for landmark in ['Example Station','Example Campus']:
+        assert landmark in soup.select_one('.ae-location-landmark-list').get_text()
+        assert landmark in soup.select_one('.rail-nearby-list').get_text()
+        assert landmark in soup.select_one('#aeV2Landmarks').get_text()
+    assert parse_qs(urlparse(soup.select_one('.ae-location-landmark-list a')['href']).query)['origin']==[address]
+    archive=BeautifulSoup(client.get('/listings').text,'html.parser')
+    assert address in archive.select_one('.property .address').get_text()
+    preview=client.post('/api/admin/properties/'+str(p['id'])+'/latest-preview',headers=auth,json={'address':'20 Unsaved Road','city':'London','postcode':'SW1 1AA'})
+    assert preview.status_code==200,preview.text[:300]
+    draft_soup=BeautifulSoup(preview.text,'html.parser')
+    assert '20 Unsaved Road' in draft_soup.select_one('.property-address').get_text()
+    assert '20 Unsaved Road' in draft_soup.select_one('.ae-location-address').get_text()
+    assert not draft_soup.select('iframe')
+    assert '10 Example Road' in client.get('/property-v2/'+p['slug']).text

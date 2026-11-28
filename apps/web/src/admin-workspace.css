@@ -285,3 +285,16 @@
 .ae-bulk-actions{display:flex;gap:10px;align-items:center;background:white;padding:10px;border-bottom:1px solid #eee}
 
 .category-row-action-dropdown .ae-delete-page{color:#c91b20;display:flex;align-items:center;gap:8px}.category-row-action-dropdown .ae-delete-page:hover{background:#fff0f0;color:#a91015}
+
+
+.ae-linked-fields-table{display:grid;border:1px solid #e7e1dc;border-radius:10px;overflow:hidden}
+.ae-linked-fields-head,.ae-linked-fields-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) 100px;gap:12px;align-items:center;padding:12px}
+.ae-linked-fields-head{background:#f5f2ef;font-size:11px;font-weight:700;color:#68615c}
+.ae-linked-fields-row{font-size:12px;border-top:1px solid #eee8e2;color:#68615c}
+.ae-linked-fields-row strong,.ae-linked-fields-row label{font-weight:600;color:#252322}
+.ae-linked-fields-row input{width:100%;min-width:0}
+.ae-linked-fields-row>span:last-child{font-weight:600}
+.ae-linked-location{display:grid;gap:8px;padding:12px;border:1px solid #e7e1dc;border-radius:10px;background:#faf8f6}
+.ae-linked-location button{justify-self:start}
+.ae-listing-template .we-template-import{margin-top:16px}
+@media(max-width:600px){.ae-linked-fields-head,.ae-linked-fields-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 60px;gap:6px;padding:8px;font-size:11px}}
