@@ -152,9 +152,14 @@ def render_latest(p,data,related,public_url,preview=False):
         node(s,dialog,'button','×',type='button',**{'data-dialog-close':'','class':'ae-v2-close','aria-label':'Close landmarks'})
         node(s,dialog,'h2','Nearby landmarks')
         node(s,dialog,'p',address)
+        groups={}
         for item in p.landmarks:
+            category=item.get('category') or 'Other'
+            if category not in groups:
+                groups[category]=node(s,dialog,'section',**{'class':'ae-landmark-category'})
+                node(s,groups[category],'h3',category)
             destination=', '.join(x for x in [item.get('name',''),p.city,p.country] if x)
-            row=node(s,dialog,'div',**{'class':'ae-v2-landmark'})
+            row=node(s,groups[category],'div',**{'class':'ae-v2-landmark'})
             node(s,row,'a',item.get('name',''),href=map_directions(address,destination),target='_blank',rel='noopener noreferrer') if address else node(s,row,'strong',item.get('name',''))
             node(s,row,'span',item.get('detail',''))
     elif view_all:view_all.decompose()
