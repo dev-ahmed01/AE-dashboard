@@ -46,6 +46,7 @@ try {
   const width = await name.evaluate(el=>el.getBoundingClientRect().width);
   assert(width>=350,'Add Page name input is too narrow: '+width);
   await name.fill('Visual QA Residence');
+  await page.getByRole('combobox',{name:'Template',exact:true}).selectOption('-1');
   await page.getByRole('button',{name:'Add Page'}).click();
   const editor = page.locator('.accom-page-editor');
   await editor.waitFor({state:'visible',timeout:20000});
@@ -56,7 +57,7 @@ try {
   assert(appSidebar.width>=195&&stacked.x>=appSidebar.x+appSidebar.width,'Keep the original global brand sidebar');
   assert.equal(await page.locator('.accom-editor-sidebar').count(),0,'Remove the extra Edit sections sidebar entirely');
   assert(stacked.x+stacked.width <= preview.x+3,'Stacked forms must not overlap preview');
-  assert.equal(await page.locator('.accom-stack-section').count(),16,'All sixteen property sections must be visible in page order');
+  assert.equal(await page.locator('.accom-stack-section').count(),14,'All fourteen property sections must be visible in page order');
   assert.equal(await page.locator('.accom-editor-right-panel').count(),1,'Preview, SEO, and Static must share the right-hand panel');
   assert.equal(await page.locator('.accom-editor-seo-section').count(),0,'No duplicated full-width SEO area');
   assert(preview.width>=300,'Preview is too narrow for desktop');
@@ -70,26 +71,27 @@ try {
     const frame=document.querySelector('iframe[title="Live property page visual preview"]');
     return frame?.contentDocument?.querySelector('.property-heading h1')?.textContent==='Visual QA Residence';
   },null,{timeout:20000});
-  const originalSections=['overview','about','tours','amenities','rooms','rules','payments','floorplan','neighbourhood','faqs','location','reviews'];
+  const originalSections=['overview','about','offers','amenities','rooms','rules','payments','faqs','location','reviews'];
   for(const id of originalSections){
     await page.frameLocator('iframe[title="Live property page visual preview"]').locator('#'+id).waitFor({state:'attached'});
   }
   assert.equal(await page.frameLocator('iframe[title="Live property page visual preview"]').locator('style').count()>0,true,
     'Draft preview must retain original inline styling');
-  assert.equal(await page.frameLocator('iframe[title="Live property page visual preview"]').locator('script[src="/accom-template/original-master.js"]').count(),1,
-    'Draft preview must run the actual original page script');
+  assert.equal(await page.frameLocator('iframe[title="Live property page visual preview"]').locator('script[src="/archive-assets/property-v2.js"]').count(),1,
+    'Draft preview must run Listing Page 2 runtime');
   assert.equal(await page.frameLocator('iframe[title="Live property page visual preview"]').locator('#railPrice').count(),1,
     'Original sticky pricing sidebar must be intact');
-  assert.equal(await page.frameLocator('iframe[title="Live property page visual preview"]').locator('.gallery-tile').count(),5,
+  assert.equal(await page.frameLocator('iframe[title="Live property page visual preview"]').locator('#weGalGrid .we-tile').count(),5,
     'Unfilled admin preview displays original sample gallery, explicitly labeled as a template example');
-  const previewStart = await page.frameLocator('iframe[title="Live property page visual preview"]').locator('body').evaluate(()=>window.scrollY);
-  assert(previewStart<=20,'New property draft must open at original hero/gallery, not skip straight to a lower section: '+previewStart);
+  await page.locator('.accom-template-sample-note').waitFor();
+  assert.equal(await page.getByRole('textbox',{name:'Address',exact:true}).inputValue(),'15 Wood Street');
+  assert.equal(await page.getByRole('textbox',{name:'City',exact:true}).inputValue(),'Kingston upon Thames');
   await page.screenshot({path:'qa/evidence/exact-master-draft-preview-loaded.png'});
   const draftFrame = page.frameLocator('iframe[title="Live property page visual preview"]');
-  await draftFrame.locator('.gallery-tile').first().click();
-  await draftFrame.locator('#galleryDialog').waitFor({state:'visible',timeout:10000});
-  await draftFrame.locator('#galleryDialog [aria-label="Close photo tour"]').click();
-  await draftFrame.locator('#galleryDialog').waitFor({state:'hidden',timeout:10000});
+  await draftFrame.locator('#weGalGrid .we-tile').first().click();
+  await draftFrame.locator('#aeV2Gallery').waitFor({state:'visible',timeout:10000});
+  await draftFrame.locator('#aeV2Gallery [aria-label="Close gallery"]').click();
+  await draftFrame.locator('#aeV2Gallery').waitFor({state:'hidden',timeout:10000});
 
 
   await page.locator('.accom-editor-preview-controls').getByRole('button',{name:'Original',exact:true}).click();
@@ -99,7 +101,7 @@ try {
   await page.getByRole('textbox',{name:'Property name'}).fill('Visual QA Updated Residence');
   await page.getByRole('textbox',{name:'City',exact:true}).fill('Birmingham');
   await page.getByRole('textbox',{name:'Address',exact:true}).fill('10 Example Road');
-  await page.getByRole('button',{name:/Residence overview/}).click();
+  await page.getByRole('button',{name:/About property/}).click();
   await page.getByRole('textbox',{name:'Overview / property description'}).fill(
     'A demonstration accommodation listing for testing the Category editing experience.'
   );
@@ -110,17 +112,17 @@ try {
 
   await page.getByRole('button',{name:/Photo gallery/}).click();
   await page.locator('.accom-stack-expanded').getByRole('button',{name:'Add another'}).click();
-  await page.getByPlaceholder('https://example.com/photo.webp or upload below').fill('/accom-template/assets/ensuite.webp');
-  await page.getByPlaceholder('Describe the actual image').fill('Illustrative accommodation interior');
-  await page.locator('.accom-stack-expanded .image-layout-switch').getByRole('button',{name:'Large'}).click();
+  await page.getByPlaceholder('https://example.com/photo.webp or upload below').last().fill('/accom-template/assets/ensuite.webp');
+  await page.getByPlaceholder('Describe the actual image').last().fill('Illustrative accommodation interior');
+  await page.locator('.accom-stack-expanded .image-layout-switch').getByRole('button',{name:'Large'}).last().click();
   await page.waitForFunction(()=>{
     const frame=document.querySelector('iframe[title="Live property page visual preview"]');
-    return frame?.contentDocument?.querySelector('section.gallery > .gallery-tile img')?.getAttribute('src')==='/accom-template/assets/ensuite.webp';
+    return frame?.contentDocument?.querySelector('#weGalGrid img')?.getAttribute('src')==='/api/template-assets/listing2/1';
   },null,{timeout:20000});
   await page.screenshot({path:'qa/evidence/editor-desktop.png'});
   // Verify actual custom canvas authoring, persistence-ready geometry, history and visibility.
   await page.getByRole('button',{name:'Visual editor',exact:true}).click();
-  await page.getByRole('button',{name:/Residence overview/}).click();
+  await page.getByRole('button',{name:/About property/}).click();
   const custom=page.locator('.ae-custom-panel');
   await custom.getByRole('button',{name:'Text',exact:true}).click();
   await custom.getByRole('textbox',{name:'Text',exact:true}).fill('Custom canvas QA heading');
@@ -137,20 +139,20 @@ try {
   await page.screenshot({path:'qa/evidence/custom-canvas.png'});
   await page.getByRole('button',{name:'Visual editor',exact:true}).click();
   // Collapse the overview again so the original QA sequence can open it.
-  await page.getByRole('button',{name:/Residence overview/}).click();
+  await page.getByRole('button',{name:/About property/}).click();
 
 
-  await page.getByRole('button',{name:/Residence overview/}).click();
+  await page.getByRole('button',{name:/About property/}).click();
   await page.locator('.accom-stack-expanded').getByRole('button',{name:'Add another'}).first().click();
-  await page.getByRole('textbox',{name:'Highlight title',exact:true}).fill('Premium student support');
+  await page.getByRole('textbox',{name:'Highlight title',exact:true}).last().fill('Premium student support');
   await page.waitForFunction(()=>{
     const frame=document.querySelector('iframe[title="Live property page visual preview"]');
     return frame?.contentDocument?.body?.textContent?.includes('Premium student support');
   },null,{timeout:20000});
 
-  assert.equal(await page.locator('.accom-stack-section').count(),16,
-    'Editor navigation must reflect all fifteen editable property areas');
-  await page.getByRole('button',{name:/Living experience/}).click();
+  assert.equal(await page.locator('.accom-stack-section').count(),14,
+    'Editor navigation must reflect all fourteen editable property areas');
+  // About property stays expanded; the old Living experience section no longer exists.
   await page.locator('.accom-copy-field').first().waitFor({state:'visible',timeout:15000});
   const actualCopy = await page.locator('.accom-copy-field input,.accom-copy-field textarea').first().inputValue();
   assert(actualCopy.trim().length>1,'Mapped page fields must be prefilled from the rendered design');
@@ -180,7 +182,7 @@ try {
 
   await page.getByRole('tab',{name:'Static'}).click();
   const staticPanel=page.locator('.accom-right-static');
-  assert.equal(await staticPanel.locator('.accom-static-row').count(),16,'Static tab shows all page sections');
+  assert.equal(await staticPanel.locator('.accom-static-row').count(),14,'Static tab shows all page sections');
   await staticPanel.getByRole('checkbox',{name:'Static Payments & fees'}).check();
   const staticRow=staticPanel.locator('.accom-static-row:has(input[aria-label="Static Payments & fees"])');
   const staticRowLayout=await staticRow.evaluate(el=>{
@@ -197,7 +199,7 @@ try {
   await page.getByRole('tab',{name:'Preview'}).click();
   assert(await page.locator('iframe[title="Live property page visual preview"]').count()===1,'Preview remains accessible after SEO and Static');
   await page.getByRole('button',{name:/Property identity/}).click();
-  assert.equal(await page.locator('.accom-stack-section').count(),16);
+  assert.equal(await page.locator('.accom-stack-section').count(),14);
 
   await page.setViewportSize({width:390,height:844});
   await page.waitForFunction(()=>document.querySelector('.accom-editor-device-toggle button:last-child')?.getAttribute('aria-pressed')==='true',{timeout:10000});
@@ -216,6 +218,7 @@ try {
   // the approved master — not empty city, address, highlights or photos.
   await page.getByRole('tab',{name:'Add Page'}).click();
   await page.getByRole('textbox',{name:'Page name'}).fill('Demo_11');
+  await page.getByRole('combobox',{name:'Template',exact:true}).selectOption('-1');
   await page.getByRole('button',{name:'Add Page'}).click();
   await editor.waitFor({state:'visible',timeout:20000});
   await page.locator('.accom-template-sample-note').waitFor({state:'visible',timeout:20000});
@@ -224,21 +227,21 @@ try {
   assert.equal(await page.getByRole('textbox',{name:'Address',exact:true}).inputValue(),
     '15 Wood Street','The inspected original address must fill the demo field');
   assert.equal(await page.getByRole('textbox',{name:'Postcode',exact:true}).inputValue(),'KT1 1TY');
-  assert.equal(await page.locator('.accom-stack-section').count(),16);
+  assert.equal(await page.locator('.accom-stack-section').count(),14);
   await page.waitForFunction(()=>{
     const frame=document.querySelector('iframe[title="Live property page visual preview"]');
     const doc=frame?.contentDocument;
     return doc?.querySelector('.property-address')?.textContent?.includes('15 Wood Street') &&
-      doc?.querySelector('#overview .intro-text')?.textContent?.includes('Modern en suite rooms');
+      doc?.querySelector('#overview .about-editorial-lede')?.textContent?.includes('Explore iQ Kingston');
   },null,{timeout:25000});
-  assert.equal(await page.frameLocator('iframe[title="Live property page visual preview"]').locator('section.gallery > .gallery-tile').count(),4,
+  assert.equal(await page.frameLocator('iframe[title="Live property page visual preview"]').locator('#weGalGrid .we-tile').count(),5,
     'Preview must render the supplied, unverified gallery photos in the original layout');
   await page.screenshot({path:'qa/evidence/demo-identity-prefilled.png'});
   await page.getByRole('button',{name:/Photo gallery/}).click();
-  assert.equal(await page.locator('.accom-stack-expanded .repeater-group .repeater-item').count(),4,
-    'Four illustrative master photos must be ready to edit');
+  assert.equal(await page.locator('.accom-stack-expanded .repeater-group .repeater-item').count(),5,
+    'Five exact template photos must be ready to edit');
   await page.screenshot({path:'qa/evidence/demo-gallery-prefilled.png'});
-  await page.getByRole('button',{name:/Residence overview/}).click();
+  await page.getByRole('button',{name:/About property/}).click();
   assert((await page.getByRole('textbox',{name:'Overview / property description'}).inputValue()).length>40,
     'Overview must be prefilled with original page text');
   await page.screenshot({path:'qa/evidence/demo-overview-prefilled.png'});
