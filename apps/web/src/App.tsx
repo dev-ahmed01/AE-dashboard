@@ -40,7 +40,7 @@ const readPath=()=>window.location.pathname
 type Ambassador={title:string;description:string;image_url:string;image_alt:string}
 type Offer={title:string;description:string;valid_until?:string}
 type Review={name:string;quote:string;source_url:string}
-const defaults={name:'',slug:'',is_demo:false,city:'',country:'United Kingdom',address:'',postcode:'',university:'',description:'',content_overrides:{} as Record<string,string>,visual_styles:{} as VisualStyles,custom_layers:[] as CustomLayer[],published:false,noindex:false,nofollow:false,noarchive:false,noimageindex:false,nosnippet:false,static_sections:[] as string[],canonical_override:'',seo_title:'',meta_description:'',gallery:[] as Media[],amenities:[] as string[],highlights:[] as string[],highlight_descriptions:[] as string[],policies:[] as Pair[],payment_policies:[] as Pair[],ambassadors:[] as Ambassador[],section_order:[] as string[],faq:[] as Pair[],landmarks:[] as Landmark[],floorplans:[] as Media[],tour_url:'',offers:[] as Offer[],reviews:[] as Review[],review_source_url:'',review_score:null as number|null,review_count:null as number|null}
+const defaults={room_price_updates:[] as {id:number;edit_version:number;price:number|null}[],name:'',slug:'',is_demo:false,city:'',country:'United Kingdom',address:'',postcode:'',university:'',description:'',content_overrides:{} as Record<string,string>,visual_styles:{} as VisualStyles,custom_layers:[] as CustomLayer[],published:false,noindex:false,nofollow:false,noarchive:false,noimageindex:false,nosnippet:false,static_sections:[] as string[],canonical_override:'',seo_title:'',meta_description:'',gallery:[] as Media[],amenities:[] as string[],highlights:[] as string[],highlight_descriptions:[] as string[],policies:[] as Pair[],payment_policies:[] as Pair[],ambassadors:[] as Ambassador[],section_order:[] as string[],faq:[] as Pair[],landmarks:[] as Landmark[],floorplans:[] as Media[],tour_url:'',offers:[] as Offer[],reviews:[] as Review[],review_source_url:'',review_score:null as number|null,review_count:null as number|null}
 const blankRoom={name:'',room_type:'En suite',details:'',size_sqm:null as number|null,kitchen:'Shared',bathroom:'Private',price:null as number|null,currency:'GBP',price_period:'week',available_from:null as string|null,availability:'enquire',rate_checked_at:null as string|null,source_url:'',image_url:'',image_alt:'',image_layout:'regular' as 'regular'|'large',active:true,tenancies:[] as Tenancy[]}
 
 function Logo(){return <span className="brand"><span className="brand-icon">a<span>.</span></span><span className="brand-text">accom<small>BY EMLEN</small></span></span>}
@@ -408,7 +408,8 @@ const MASTER_PREVIEW_SELECTOR:Record<string,string> = {
 }
 
 function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;close:()=>void;saved:()=>void;editRoom:(room:Room|null)=>void}){
- const [form,setForm]=useState({...defaults,...(source||{}),gallery:(source?.gallery||[]).map((photo,i):Media=>({...photo,layout:photo.layout||(i===0?'large':'regular')}))})
+ const originalTemplateName=source?.is_demo&&!source.published&&/^page\s+\d+$/i.test(source.name)&&source.gallery.some(p=>p.url.startsWith('/api/template-assets/listing2/'))?'iQ Kingston':source?.name||''
+ const [form,setForm]=useState({...defaults,...(source||{}),name:originalTemplateName,gallery:(source?.gallery||[]).map((photo,i):Media=>({...photo,layout:photo.layout||(i===0?'large':'regular')}))})
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
  const [activeSection,setActiveSection]=useState('top')
  const [rightTab,setRightTab]=useState<'preview'|'seo'|'static'>('preview')
@@ -416,8 +417,6 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  const [popupChoice,setPopupChoice]=useState('')
  const [contentSections,setContentSections]=useState<MasterSection[]>([])
  const [contentError,setContentError]=useState('')
- const [templateSample,setTemplateSample]=useState<Record<string,unknown>|null>(null)
- const [usingTemplateSample,setUsingTemplateSample]=useState(false)
  const [previewHtml,setPreviewHtml]=useState('')
  const [previewLoading,setPreviewLoading]=useState(false)
  const [previewError,setPreviewError]=useState('')
@@ -531,7 +530,6 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
    }
    return {...updated,is_demo:true,noindex:true}
   })
-  setUsingTemplateSample(true)
   setSaveNotice('')
  }
  useEffect(()=>{
@@ -542,7 +540,6 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
    .then(data=>{
     if(!alive)return
     setContentSections(data.sections)
-    setTemplateSample(data.listing2_sample)
     if(data.auto_prefill_listing2 && data.listing2_sample)applyTemplateSample(data.listing2_sample)
    }).catch(e=>{if(alive)setContentError((e as Error).message)})
   return()=>{alive=false}
@@ -581,21 +578,13 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
 
  </>)
  const linkedAddress=[form.address,form.city,form.postcode,form.country].filter(Boolean).join(', ')
- const currentRooms=(source?.rooms||[]).filter(r=>r.active&&r.availability!=='unavailable')
+ const editedRooms=(source?.rooms||[]).map(r=>{const change=form.room_price_updates.find(p=>p.id===r.id);return change?{...r,price:change.price}:r})
+ const currentRooms=editedRooms.filter(r=>r.active&&r.availability!=='unavailable')
+ const changeRoomPrice=(room:Room,value:string)=>{const price=value===''?null:Number(value);if(price!==null&&(!Number.isFinite(price)||price<0||price>10000000))return;const originalRoom=source?.rooms?.find(r=>r.id===room.id);if(!originalRoom)return;const rest=formRef.current.room_price_updates.filter(r=>r.id!==room.id);set('room_price_updates',price===originalRoom.price?rest:[...rest,{id:room.id,edit_version:originalRoom.edit_version,price}])}
  const usableRates=currentRooms.filter(r=>r.price!==null&&((form.is_demo&&r.tenancies?.some(t=>t.illustrative))||(r.availability==='available'&&(!r.rate_checked_at||Date.parse(r.rate_checked_at)>=Date.now()-30*86400000))))
  const rateGroups=new Set(usableRates.map(r=>r.currency+'/'+r.price_period))
  const cheapest=rateGroups.size===1?[...usableRates].sort((a,b)=>Number(a.price)-Number(b.price))[0]:undefined
  const linkedPrice=cheapest?money(cheapest.price,cheapest.currency,cheapest.price_period):'Price on request'
- const linkedGroups=[
-  {name:'Property identity',value:form.name,section:'top',destinations:'Heading · enquiry sidebar · enquiry popup · archive cards'},
-  {name:'Location',value:linkedAddress,section:'top',destinations:'Property address · map · directions · archive · enquiry popup'},
-  {name:'Pricing',value:linkedPrice,section:'rooms',destinations:'Room cards · starting price · mobile CTA · room details · comparison · archive'},
-  {name:'Nearby landmarks',value:form.landmarks.length+' landmarks',section:'location',destinations:'Location section · nearby sidebar · landmarks popup'},
-  {name:'Gallery',value:form.gallery.length+' photos',section:'gallery',destinations:'Gallery · full photo viewer · archive cover'},
-  {name:'Amenities',value:form.amenities.length+' amenities',section:'amenities',destinations:'Amenities section · view all amenities'},
-  {name:'Offers',value:form.offers.length+' offers',section:'offers',destinations:'Offer cards · enquiry context'},
-  {name:'FAQs',value:form.faq.length+' questions',section:'faqs',destinations:'FAQ section · view all FAQs'},
- ]
  const popupControls=[{id:'about',label:'About / View more',selector:'#aboutViewMore',section:'overview'},{id:'gallery',label:'Photo gallery',selector:'#weGalGrid [data-photo]',section:'gallery'},{id:'amenities',label:'All amenities',selector:'[data-open-dialog="aeV2Amenities"]',section:'amenities'},{id:'landmarks',label:'Nearby landmarks',selector:'#aeLocationViewAll',section:'location'},{id:'room',label:'Room details',selector:'[data-room-details]',section:'rooms'},{id:'compare',label:'Compare rooms',selector:'[data-compare-open]',section:'rooms'},{id:'faq',label:'All FAQs',selector:'[data-open-dialog="aeV2Faqs"]',section:'faqs'},{id:'enquiry',label:'Enquiry / unlock offer',selector:'[data-enquire]',section:'offers'}]
  const inspectPopup=(id:string)=>{setPopupChoice(id);const entry=popupControls.find(x=>x.id===id);if(!entry)return;setActiveSection(entry.section);setSourceReference(false);setRightTab('preview')}
  useEffect(()=>{if(!popupChoice||sourceReference||rightTab!=='preview'||previewLoading)return;const entry=popupControls.find(x=>x.id===popupChoice);if(!entry)return;const open=()=>{try{const doc=previewFrameRef.current?.contentDocument;const trigger=doc?.querySelector<HTMLElement>(entry.selector);if(!trigger){setPreviewError('This popup requires content in its linked section.');return}if(popupChoice==='compare')doc?.querySelectorAll<HTMLElement>('[data-compare]').forEach((b,i)=>{if(i<2&&b.getAttribute('aria-pressed')!=='true')b.click()});trigger.click()}catch{}};const timer=window.setTimeout(()=>{open();setPopupChoice('')},150);return()=>window.clearTimeout(timer)},[popupChoice,sourceReference,rightTab,previewLoading,previewHtml])
@@ -678,7 +667,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
    <header className="accom-editor-header">
     <div className="accom-editor-title">
      <button type="button" className="accom-editor-back" onClick={safeClose}><ChevronLeft size={15}/> Back to pages</button>
-     <div className="accom-editor-title-line"><h1>{form.name||'Untitled accommodation'}</h1><span className="accom-editor-status">{source?.published?(source.has_unpublished_changes?'Published · Draft changes':'Published'):'Draft'}</span></div>
+     <div className="accom-editor-title-line"><h1>{form.name||'Untitled accommodation'}</h1><span className="accom-editor-status">{source?.published?(source.has_unpublished_changes?'Published · Draft changes':'Published'):'Draft'}</span>{form.is_demo&&<span className="accom-template-sample-note ae-template-draft-label" role="status" title="Template content must be verified before publication">Template draft</span>}</div>
 
     </div>
     <div className="accom-editor-head-actions">
@@ -701,15 +690,13 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
          <p>Select a section to edit its content. Fields follow the approved property layout.</p>
          <div className="accom-editor-list-meta"><span>{sections.length} sections</span><button type="button" onClick={()=>setRightTab('static')}>Static sections <ArrowRight size={12}/></button></div>
        </div>
-       {(usingTemplateSample||form.is_demo)&&<div className="accom-template-sample-note" role="status">
-        <strong>Demonstration content — verification required</strong>
-        <p>{usingTemplateSample?'Original Listing Page 2 content has filled empty draft fields. Verify property-specific facts before publishing. Nothing is saved until you choose Save draft.':'This draft contains demonstration material. Confirm actual property details before publishing.'}</p>
-       </div>}
-       {!usingTemplateSample&&templateSample&&!source?.published&&<div className="accom-template-optional">
-        <span>Use illustrative content from the original template?</span>
-        <button type="button" onClick={()=>applyTemplateSample(templateSample)}>Fill blank draft fields</button>
-       </div>}
-       <section className="ae-linked-data"><button type="button" className="accom-stack-toggle" aria-expanded={linkedOpen} onClick={()=>setLinkedOpen(v=>!v)}><span className="accom-stack-index"><Layers size={16}/></span><span className="accom-stack-heading"><strong>Linked data</strong><small>Enter once · reused across the listing</small></span><ChevronDown size={17}/></button>{linkedOpen&&<div className="ae-linked-data-groups">{linkedGroups.map(group=><div className="ae-linked-data-row" key={group.name}><div><strong>{group.name}</strong><p>{group.value||'Not entered'}</p><small>{group.destinations}</small></div><button type="button" className="outline tiny" onClick={()=>{setActiveSection(group.section);window.setTimeout(()=>document.getElementById('accom-section-'+group.section)?.scrollIntoView({block:'start',behavior:'smooth'}),100)}}>Edit source <ArrowRight size={13}/></button></div>)}</div>}</section>
+       <section className="ae-linked-data"><button type="button" className="accom-stack-toggle" aria-expanded={linkedOpen} onClick={()=>setLinkedOpen(v=>!v)}><span className="accom-stack-index"><Layers size={16}/></span><span className="accom-stack-heading"><strong>Linked data</strong><small>Edit once · updates every linked field</small></span><ChevronDown size={17}/></button>
+       {linkedOpen&&<div className="ae-linked-data-groups ae-linked-inline">
+        <section className="ae-linked-inline-group"><h3>Property identity</h3><fieldset disabled={form.static_sections.includes('top')}><label>Property name<input required minLength={3} value={form.name} onChange={e=>set('name',e.target.value)}/></label></fieldset><small>Heading · enquiry sidebar · archive · enquiry popup</small></section>
+        <section className="ae-linked-inline-group"><h3>Location</h3><fieldset disabled={form.static_sections.includes('top')}><label>Address<input value={form.address} onChange={e=>set('address',e.target.value)}/></label><div className="form-grid"><label>City<input required value={form.city} onChange={e=>set('city',e.target.value)}/></label><label>Postcode<input value={form.postcode} onChange={e=>set('postcode',e.target.value)}/></label><label>Country<input value={form.country} onChange={e=>set('country',e.target.value)}/></label><label>Nearby university<input value={form.university} onChange={e=>set('university',e.target.value)}/></label></div></fieldset><small>Property address · map · directions · archive · enquiry popup</small></section>
+        <section className="ae-linked-inline-group"><h3>Pricing</h3><fieldset disabled={form.static_sections.includes('rooms')}><div className="ae-linked-rate"><label>Starting price (automatic)<input readOnly value={linkedPrice}/></label><strong>{linkedPrice}</strong></div>{editedRooms.map(room=><label key={room.id} className="ae-linked-room-price"><span>{room.name}<small>{room.currency} / {room.price_period}{!room.active||room.availability==='unavailable'?' · Unavailable':''}</small></span><input aria-label={room.name+' price'} type="number" min={0} max={10000000} step=".01" value={room.price??''} onChange={e=>changeRoomPrice(room,e.target.value)}/></label>)}{!editedRooms.length&&<small>Add a room in Rooms & tenancy plans to enter pricing.</small>}</fieldset><small>Room cards · starting price · mobile CTA · inherited tenancy rates · popups · archive</small></section>
+        <section className="ae-linked-inline-group"><h3>Nearby landmarks</h3><fieldset disabled={form.static_sections.includes('location')}><RepeatableField title="Nearby landmarks" items={form.landmarks} create={()=>({name:'',detail:'',category:'Other'})} onChange={v=>set('landmarks',v)} describe={v=>v.name||'New landmark'} render={(v,change)=><><label>Category<select value={v.category||'Other'} onChange={e=>change({...v,category:e.target.value})}>{[...new Set(['Stations & transport','Universities & education','Other',v.category||'Other'])].map(c=><option key={c}>{c}</option>)}</select></label><label>Landmark<input value={v.name} onChange={e=>change({...v,name:e.target.value})}/></label><label>Distance / description<input value={v.detail} onChange={e=>change({...v,detail:e.target.value})}/></label></>}/></fieldset><small>Location section · nearby sidebar · landmarks popup</small></section>
+       </div>}</section>
        {sections.map(item=>{
         const expanded=activeSection===item.id
         const extraCount=contentSections.find(section=>section.id===item.id)?.fields.length||0
@@ -726,7 +713,8 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
            <fieldset className="accom-section-lock-fieldset" disabled={form.static_sections.includes(item.id)}><div className="accom-editor-fields-body">
        {activeSection!=='top'&&copyEditor}
 
-       {activeSection==='top'&&<div className="accom-edit-card-stack">
+       {activeSection==='top'&&linkedOpen&&<div className="ae-linked-location"><strong>{form.name}</strong><p>{linkedAddress}</p><small>Values are edited in Linked data above.</small></div>}
+       {activeSection==='top'&&!linkedOpen&&<div className="accom-edit-card-stack">
         <section className="accom-edit-card" aria-label="Property identity">
          <header className="accom-edit-card-heading"><span className="accom-edit-card-number">01</span><div><strong>Property identity</strong><p>Name displayed as the main H1 on the listing.</p></div></header>
          <div className="accom-edit-card-body">
@@ -767,9 +755,9 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
        </div>}
        {activeSection==='rooms'&&<div className="accom-fields-group">
         <div className="ae-linked-location"><label>Starting price (automatic)<input readOnly value={linkedPrice}/></label><small>Calculated from eligible room inventory. The sidebar, archive and popups use this source.</small></div><div className="accom-room-editor-heading"><strong>Room inventory & tenancy plans</strong><span>{source?.rooms?.length||0} room records</span></div>
-        {source?.rooms?.length?source.rooms.map(room=><div className="accom-room-editor-row" key={room.id}>
+        {editedRooms.length?editedRooms.map(room=><div className="accom-room-editor-row" key={room.id}>
           <div><strong>{room.name}</strong><small>{room.room_type} · {room.availability} · {room.price===null?'Price on request':money(room.price,room.currency,room.price_period)}</small><small>{room.tenancies?.length||0} tenancy options</small></div>
-          <button type="button" className="outline tiny" onClick={()=>{if(dirty&&!window.confirm('Discard unsaved page changes to edit this room?'))return;editRoom(room)}}>Edit room</button>
+          <button type="button" className="outline tiny" onClick={()=>{if(dirty&&!window.confirm('Discard unsaved page changes to edit this room?'))return;editRoom(source?.rooms?.find(r=>r.id===room.id)||room)}}>Edit room</button>
         </div>):<p className="accom-fields-help">No room types have been entered for this property yet.</p>}
         <button type="button" className="outline compact" disabled={!source} onClick={()=>{if(dirty&&!window.confirm('Discard unsaved page changes to manage rooms?'))return;editRoom(null)}}>Add / manage rooms and tenancy options</button>
        </div>}
@@ -793,7 +781,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
        </div>}
        {activeSection==='location'&&<div className="accom-fields-group">
         <div className="ae-linked-location"><label>Property address<input readOnly value={[form.address,form.city,form.postcode,form.country].filter(Boolean).join(', ')}/></label><button type="button" className="outline tiny" onClick={()=>setActiveSection('top')}>Edit property address <ArrowRight size={14}/></button><small>Linked to Property identity. The address and map links update from the same record. Landmarks below are shared with the enquiry sidebar.</small></div>
-        <RepeatableField title="Nearby landmarks" items={form.landmarks} create={()=>({name:'',detail:'',category:'Other'})} onChange={v=>set('landmarks',v)} describe={v=>v.name||'New landmark'} render={(v,change)=><><label>Category<select value={v.category||'Other'} onChange={e=>change({...v,category:e.target.value})}>{[...new Set(['Stations & transport','Universities & education','Other',v.category||'Other'])].map(c=><option key={c}>{c}</option>)}</select></label><label>Landmark<input value={v.name} onChange={e=>change({...v,name:e.target.value})}/></label><label>Distance / description<input value={v.detail} onChange={e=>change({...v,detail:e.target.value})}/></label></>}/>
+        {linkedOpen?<small>Nearby landmarks are managed in Linked data above.</small>:<RepeatableField title="Nearby landmarks" items={form.landmarks} create={()=>({name:'',detail:'',category:'Other'})} onChange={v=>set('landmarks',v)} describe={v=>v.name||'New landmark'} render={(v,change)=><><label>Category<select value={v.category||'Other'} onChange={e=>change({...v,category:e.target.value})}>{[...new Set(['Stations & transport','Universities & education','Other',v.category||'Other'])].map(c=><option key={c}>{c}</option>)}</select></label><label>Landmark<input value={v.name} onChange={e=>change({...v,name:e.target.value})}/></label><label>Distance / description<input value={v.detail} onChange={e=>change({...v,detail:e.target.value})}/></label></>}/>}
        </div>}
        {activeSection==='reviews'&&<div className="accom-fields-group">
         <RepeatableField title="Student reviews" items={form.reviews} create={()=>({name:'',quote:'',source_url:''})} onChange={v=>set('reviews',v)} describe={v=>v.name||'New review'} help="Only enter reviews authorised for publication." render={(v,change)=><><label>Reviewer<input value={v.name} onChange={e=>change({...v,name:e.target.value})}/></label><label>Review<textarea rows={2} value={v.quote} onChange={e=>change({...v,quote:e.target.value})}/></label><label>Source URL<input type="url" value={v.source_url} onChange={e=>change({...v,source_url:e.target.value})}/></label></>}/>
