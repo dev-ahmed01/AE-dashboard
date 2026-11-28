@@ -2,7 +2,7 @@ import React from 'react'
 
 export type Tenancy={weeks:number;start:string;end:string;weekly:number|null;availability:string;illustrative:boolean}
 
-export default function TenancyEditor({value,onChange}:{value:Tenancy[];onChange:(next:Tenancy[])=>void}){
+export default function TenancyEditor({value,onChange,roomPrice=null,currency='GBP',period='week'}:{value:Tenancy[];onChange:(next:Tenancy[])=>void;roomPrice?:number|null;currency?:string;period?:string}){
  const items=value||[]
  const set=(index:number,change:Partial<Tenancy>)=>onChange(items.map((item,i)=>i===index?{...item,...change}:item))
  return <section className="tenancy-editor">
@@ -15,8 +15,7 @@ export default function TenancyEditor({value,onChange}:{value:Tenancy[];onChange
    <div className="form-grid">
     <label>Length (weeks)<input type="number" min={0} max={104} value={t.weeks}
       onChange={e=>set(i,{weeks:Number(e.target.value)})}/></label>
-    <label>Weekly rate (£)<input type="number" min={0} step=".01" value={t.weekly??''}
-      onChange={e=>set(i,{weekly:e.target.value?Number(e.target.value):null})}/></label>
+    <label>Weekly rate ({currency})<input type="number" min={0} step=".01" value={t.weekly??(period==='week'?roomPrice??'':'')} readOnly={t.weekly===null&&period==='week'} onChange={e=>set(i,{weekly:e.target.value?Number(e.target.value):null})}/>{period==='week'&&<small><input type="checkbox" checked={t.weekly===null} onChange={e=>set(i,{weekly:e.target.checked?null:roomPrice??0})}/> Use room price</small>}</label>
     <label>Start date / label<input value={t.start} onChange={e=>set(i,{start:e.target.value})}/></label>
     <label>End date / label<input value={t.end} onChange={e=>set(i,{end:e.target.value})}/></label>
    </div>
