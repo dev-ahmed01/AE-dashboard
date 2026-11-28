@@ -121,7 +121,7 @@ def listing2_sample():
     return {
         'city':city,'country':'United Kingdom','address':address,'postcode':postcode,
         'university':next((x['name'] for x in landmarks if 'University' in x['name']),''),
-        'description':value(soup,'.about-editorial-lede'),
+        'description':'\n\n'.join([value(soup,'.about-editorial-lede'),value(soup,'#aboutDetailLead'),*[el.get_text(' ',strip=True) for el in soup.select('#aboutDetailsDialog .about-detail-reading > section:first-child > p')]]),
         'highlights':[el.get_text(' ',strip=True) for el in soup.select('.about-feature-pills li')],
         'highlight_descriptions':[],
         'amenities':list(dict.fromkeys(el.get_text(' ',strip=True) for el in soup.select('.amx-groups .amx-item'))),
