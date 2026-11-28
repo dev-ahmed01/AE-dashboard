@@ -262,6 +262,11 @@ class CmsDefaults(Base):
     static_sections:Mapped[list]=mapped_column(JSON,nullable=False,default=list)
     shared_copy:Mapped[dict]=mapped_column(JSON,nullable=False,default=dict)
 
+class SharedBinding(Base):
+    __tablename__='shared_bindings'
+    property_id:Mapped[int]=mapped_column(ForeignKey('properties.id',ondelete='CASCADE'),primary_key=True)
+    keys:Mapped[list]=mapped_column(JSON,nullable=False,default=list)
+
 class Audit(Base):
     __tablename__ = 'audit_logs'
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -954,6 +959,15 @@ def save_cms_defaults(data:CmsDefaultsInput,user:User=Depends(require_manager),d
     else:
         changed=db.execute(update(CmsDefaults).where(CmsDefaults.id==1,CmsDefaults.version==data.version).values(**payload))
         if not changed.rowcount:raise HTTPException(409,'Defaults changed. Reload before saving.')
+    # Refresh linked drafts only; their approved public snapshots remain unchanged.
+    for binding in db.scalars(select(SharedBinding).order_by(SharedBinding.property_id)).all():
+        if not set(binding.keys)<=set(data.shared_copy):
+            raise HTTPException(409,'Unlink shared fields before removing their defaults')
+        p=db.scalar(select(Property).where(Property.id==binding.property_id).with_for_update())
+        if p is None or p.archived:continue
+        next_copy={**(p.content_overrides or {}),**{key:data.shared_copy[key] for key in binding.keys}}
+        if next_copy!=p.content_overrides:
+            p.content_overrides=next_copy;p.edit_version+=1
     log(db,user,'cms.defaults.update','1')
     try:db.commit()
     except IntegrityError:
@@ -961,6 +975,36 @@ def save_cms_defaults(data:CmsDefaultsInput,user:User=Depends(require_manager),d
         raise HTTPException(409,'Defaults changed. Reload before saving.')
     return get_cms_defaults(user,db)
 
+
+class SharedBindingInput(BaseModel):
+    edit_version:int=Field(ge=1)
+    defaults_version:int=Field(ge=0)
+    keys:list[str]=Field(default_factory=list,max_length=19)
+
+@app.get('/api/admin/cms/shared-usage')
+def shared_usage(_:User=Depends(require_admin),db:Session=Depends(get_db)):
+    bindings={b.property_id:b.keys for b in db.scalars(select(SharedBinding)).all()}
+    return [{'id':p.id,'name':p.name,'edit_version':p.edit_version,'published':p.published,'keys':bindings.get(p.id,[])}
+            for p in db.scalars(select(Property).where(Property.archived.is_(False)).order_by(Property.name)).all()]
+
+@app.patch('/api/admin/cms/shared-usage/{id}')
+def update_shared_binding(id:int,data:SharedBindingInput,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    config=db.scalar(select(CmsDefaults).where(CmsDefaults.id==1).with_for_update())
+    defaults=config.shared_copy if config else {}
+    if (config.version if config else 0)!=data.defaults_version:raise HTTPException(409,'Shared content changed. Reload before linking.')
+    if len(set(data.keys))!=len(data.keys) or not set(data.keys)<=set(defaults):raise HTTPException(422,'Choose configured shared fields')
+    p=db.scalar(select(Property).where(Property.id==id).with_for_update())
+    if not p or p.archived:raise HTTPException(404,'Property not found')
+    if p.edit_version!=data.edit_version:raise HTTPException(409,'Property changed. Reload before linking.')
+    binding=db.get(SharedBinding,id)
+    if data.keys:
+        if binding:binding.keys=sorted(data.keys)
+        else:db.add(SharedBinding(property_id=id,keys=sorted(data.keys)))
+        p.content_overrides={**(p.content_overrides or {}),**{k:defaults[k] for k in data.keys}}
+    elif binding:db.delete(binding)
+    p.edit_version+=1
+    log(db,user,'cms.shared.link',str(id));db.commit()
+    return {'id':p.id,'name':p.name,'edit_version':p.edit_version,'published':p.published,'keys':sorted(data.keys)}
 
 REFERENCE_LAYOUTS={
     'property':{'filename':'property-latest.html','name':'Listing Page 2','source_sha':'d3356db8418a7287b35474e80448bd0dec502fb8',
@@ -1045,6 +1089,11 @@ def update_property(id:int,data:PropertyInput,user:User=Depends(require_admin),d
     if not p.published and data.published:raise HTTPException(422,'Use Publish after completing the listing checklist')
     if p.published and (d['slug']!=p.slug or d['is_demo']):raise HTTPException(409,'Archive the property before changing its public URL or converting it to a demo')
     d['published']=p.published
+    binding=db.get(SharedBinding,id)
+    if binding:
+        for key in binding.keys:
+            if (d['content_overrides'] or {}).get(key)!=(p.content_overrides or {}).get(key):
+                raise HTTPException(409,'Unlink this shared field in Shared Content before editing it locally: '+key)
     if 'visual_styles' not in data.model_fields_set:d.pop('visual_styles',None)
     if 'custom_layers' not in data.model_fields_set:d.pop('custom_layers',None)
     if 'custom_layers' in d:
@@ -1693,6 +1742,54 @@ async def upload_media(file:UploadFile=File(...),alt:str=Form(''),user:User=Depe
 @app.get('/api/admin/media')
 def list_media(_:User=Depends(require_admin),db:Session=Depends(get_db)):
     return [{'id':a.id,'url':'/api/media/'+str(a.id),'alt':a.alt,'filename':a.filename,'bytes':a.bytes} for a in db.scalars(select(MediaAsset).order_by(MediaAsset.id.desc()).limit(200)).all()]
+
+class MediaMetadataInput(BaseModel):
+    filename:str=Field(min_length=1,max_length=220)
+    alt:str=Field(default='',max_length=240)
+
+@app.patch('/api/admin/media/{id}')
+def update_media_metadata(id:int,data:MediaMetadataInput,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    asset=db.get(MediaAsset,id)
+    if not asset:raise HTTPException(404,'Asset not found')
+    if not data.filename.strip():raise HTTPException(422,'Filename required')
+    asset.filename=data.filename.strip();asset.alt=data.alt.strip()
+    log(db,user,'media.metadata.update',str(id));db.commit()
+    return {'id':asset.id,'url':'/api/media/'+str(asset.id),'alt':asset.alt,'filename':asset.filename,'bytes':asset.bytes}
+
+def _asset_reference(value,id):
+    if isinstance(value,dict):return any(_asset_reference(v,id) for v in value.values())
+    if isinstance(value,list):return any(_asset_reference(v,id) for v in value)
+    if not isinstance(value,str):return False
+    path='/api/media/'+str(id)
+    if value==path:return True
+    if value.startswith(PUBLIC_SITE_URL+path) and value[len(PUBLIC_SITE_URL+path):] in ('',):return True
+    return False
+
+def _html_asset_reference(html,id):
+    if not html:return False
+    soup=BeautifulSoup(html,'html.parser')
+    return any(_asset_reference(str(el.get('src','')),id) or _asset_reference(str(el.get('href','')),id)
+               for el in soup.select('[src],[href]'))
+
+@app.get('/api/admin/media/{id}/usage')
+def media_usage(id:int,_:User=Depends(require_admin),db:Session=Depends(get_db)):
+    if not db.get(MediaAsset,id):raise HTTPException(404,'Asset not found')
+    usage=[]
+    for p in db.scalars(select(Property)).all():
+        draft=capture_property_snapshot(p)
+        draft['rooms']=[room_json(r) for r in p.rooms]
+        if _asset_reference(draft,id) or _asset_reference(p.custom_layers,id):
+            usage.append({'kind':'property','id':p.id,'name':p.name,'version':'draft'})
+        if p.published and not p.archived and _asset_reference(p.published_snapshot or {},id):
+            usage.append({'kind':'property','id':p.id,'name':p.name,'version':'published'})
+    for p in db.scalars(select(EditorialPage)).all():
+        if _asset_reference(p.values,id):usage.append({'kind':'editorial','id':p.id,'name':p.title,'version':'draft'})
+        if p.published and not p.archived and _html_asset_reference(p.published_html,id):
+            usage.append({'kind':'editorial','id':p.id,'name':p.title,'version':'published'})
+    for t in db.scalars(select(ContentTemplate)).all():
+        if _asset_reference(t.fields,id) or _html_asset_reference(t.source_html,id):
+            usage.append({'kind':'template','id':t.id,'name':t.name,'version':'template'})
+    return usage
 
 @app.get('/api/media/{id}')
 def media_asset(id:int,db:Session=Depends(get_db)):

@@ -17,6 +17,8 @@ def test_advanced_robots_options_survive_save_and_render(client):
     result=saved.json()
     assert result["static_sections"]==["gallery","payments"]
     assert result["noarchive"] and result["noimageindex"] and result["nosnippet"]
+    assert meta(client.get('/property/'+record['slug']).text)=='index,follow'
+    assert client.post(url+'/publish',headers=auth).status_code==200
     assert meta(client.get("/property/"+record["slug"]).text)=="index,nofollow,noarchive,noimageindex,nosnippet"
     draft_html=client.post(url+"/preview-draft",headers=auth,
                           json={"noindex":False,"nofollow":False,"noarchive":True,
