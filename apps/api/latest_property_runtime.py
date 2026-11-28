@@ -64,7 +64,7 @@ def render_latest(p,data,related,public_url,preview=False):
             if attr.lower().startswith('on'):del tag[attr]
         if tag.name=='img' and str(tag.get('src','')).startswith('data:'):tag.attrs.pop('src',None)
     s.title.string=(p.seo_title or name)+' | Accom by Emlen'
-    for key,value in [('description',p.meta_description or p.description[:160]),('robots','noindex,follow')]:
+    for key,value in [('description',p.meta_description or p.description[:160]),('robots','noindex,nofollow' if preview else 'noindex,follow')]:
         el=s.find('meta',attrs={'name':key})
         if el:el['content']=value
         else:s.head.append(s.new_tag('meta',attrs={'name':key,'content':value}))
@@ -88,6 +88,7 @@ def render_latest(p,data,related,public_url,preview=False):
     chips=clear(s,'.about-feature-pills')
     for value in (p.highlights or [])[:10]:node(s,chips,'li',value,**{'class':'about-feature-pill'})
     if not p.highlights:chips.decompose()
+    # The full description is already rendered in the section; do not expose the old prototype overlay.
     remove(s,'.about-editorial-actions')
     offers=clear(s,'.offers-compact-list')
     for offer in p.offers or []:
@@ -98,7 +99,7 @@ def render_latest(p,data,related,public_url,preview=False):
         node(s,row,'button','Unlock offer',type='button',**{'class':'offer-unlock-button','data-enquire':'','data-offer':offer.get('title','')})
     if not p.offers:empty(s,offers,'Ask our team about current offers.')
     # Remove leftover prototype footnotes and overlay triggers.
-    remove(s,'#offers > p,#offers .offers-footnote,#offers .offer-terms')
+    remove(s,'#offers > p,#offers .offers-footnote,#offers .offer-terms,#offers .offers-terms-note')
     amenities=clear(s,'.amx-groups')
     group=node(s,amenities,'section',**{'class':'amx-group'})
     node(s,group,'h3','Property amenities')
@@ -198,7 +199,8 @@ def render_latest(p,data,related,public_url,preview=False):
         lab=node(s,form,'label',label);inp=node(s,lab,'input',name=key,type=typ)
         if req:inp['required']=''
     lab=node(s,form,'label','I agree Accom may contact me about this enquiry.');node(s,lab,'input',name='consent',type='checkbox',required='')
-    node(s,form,'button','Send enquiry',type='submit',**{'class':'primary-button'})
+    submit=node(s,form,'button','Send enquiry',type='submit',**{'class':'primary-button'})
+    if preview:submit['disabled']=''
     node(s,dlg,'p','',id='aeV2Status',role='status')
     gal=node(s,s.body,'dialog',id='aeV2Gallery',**{'class':'ae-v2-dialog ae-v2-gallery'})
     node(s,gal,'button','×',type='button',**{'data-dialog-close':'','aria-label':'Close gallery','class':'ae-v2-close'})

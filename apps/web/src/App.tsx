@@ -660,7 +660,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
     </div>
     <div className="accom-editor-head-actions">
       <span className={'accom-editor-saving-state '+(dirty?'unsaved':'')}>{busy?'Saving…':dirty?'Unsaved changes':'Saved'}</span>
-      <button type="button" className="outline" disabled={!source?.id||dirty} onClick={openLatestPreview}>Listing Page 2</button>
+      <button type="button" className="outline" disabled={!source?.id} onClick={openLatestPreview}>Listing Page 2</button>
       <button type="button" className="outline" aria-pressed={canvasMode} onClick={()=>{setCanvasMode(v=>!v);setRightTab('preview');setSourceReference(false)}}><Layers size={15}/> Visual editor</button>
       <button type="button" className="outline" onClick={()=>setRightTab("seo")}><Search size={15}/> SEO settings</button>
       <button type="button" className="outline" onClick={openFullPreview} disabled={!sourceReference&&!previewHtml}> <ImageIcon size={15}/> Preview</button><button type="button" className="outline" disabled={!previewHtml||previewLoading} onClick={downloadDraft}><Download size={15}/> HTML</button>
