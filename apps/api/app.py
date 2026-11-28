@@ -243,6 +243,9 @@ class EditorialPage(Base):
     published:Mapped[bool]=mapped_column(Boolean,default=False)
     archived:Mapped[bool]=mapped_column(Boolean,default=False)
     edit_version:Mapped[int]=mapped_column(Integer,default=1,nullable=False)
+    published_html:Mapped[str | None]=mapped_column(Text,nullable=True)
+    published_version:Mapped[int | None]=mapped_column(Integer,nullable=True)
+    published_noindex:Mapped[bool | None]=mapped_column(Boolean,nullable=True)
 
 class CmsDefaults(Base):
     __tablename__='cms_defaults'
@@ -1165,7 +1168,7 @@ def property_preview_link(id:int,user:User=Depends(require_admin),db:Session=Dep
 def sitemap(db:Session=Depends(get_db)):
     pages=db.scalars(select(Property).where(Property.published.is_(True),Property.archived.is_(False),Property.noindex.is_(False))).all()
     nodes=''.join(f'<url><loc>{escape(PUBLIC_SITE_URL+"/property/"+quote(p.slug))}</loc></url>' for p in pages)
-    editorials=db.scalars(select(EditorialPage).where(EditorialPage.published.is_(True),EditorialPage.archived.is_(False),EditorialPage.noindex.is_(False))).all()
+    editorials=db.scalars(select(EditorialPage).where(EditorialPage.published.is_(True),EditorialPage.archived.is_(False),func.coalesce(EditorialPage.published_noindex,EditorialPage.noindex).is_(False))).all()
     nodes+=''.join(f'<url><loc>{escape(PUBLIC_SITE_URL+"/site/"+quote(p.slug))}</loc></url>' for p in editorials)
     return HTMLResponse('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+nodes+'</urlset>',media_type='application/xml')
 
@@ -1225,7 +1228,7 @@ def _template_info(t):
     return {'id':t.id,'name':t.name,'approved':t.approved,'sections':t.sections,'fields':t.fields,'revision':_template_revision(t)}
 
 def _editorial_info(p):
-    return {'id':p.id,'kind':'editorial','template_id':p.template_id,'title':p.title,'slug':p.slug,'values':p.values,'seo_title':p.seo_title,'meta_description':p.meta_description,'noindex':p.noindex,'published':p.published,'archived':p.archived,'edit_version':p.edit_version}
+    return {'id':p.id,'kind':'editorial','template_id':p.template_id,'title':p.title,'slug':p.slug,'values':p.values,'seo_title':p.seo_title,'meta_description':p.meta_description,'noindex':p.noindex,'published':p.published,'archived':p.archived,'edit_version':p.edit_version,'published_version':p.published_version,'has_unpublished_changes':bool(p.published and p.published_version!=p.edit_version)}
 
 def _render_editorial(t,p,preview=False):
     soup=BeautifulSoup(t.source_html,'html.parser')
@@ -1439,8 +1442,9 @@ def create_editorial_page(data:EditorialInput,user:User=Depends(require_admin),d
 
 @app.patch('/api/admin/pages/{id}')
 def update_editorial_page(id:int,data:EditorialInput,user:User=Depends(require_admin),db:Session=Depends(get_db)):
-    p=db.get(EditorialPage,id)
+    p=db.scalar(select(EditorialPage).where(EditorialPage.id==id).with_for_update())
     if not p:raise HTTPException(404,'Page not found')
+    if p.archived:raise HTTPException(409,'Restore the page before editing')
     if p.published and user.role!='admin':raise HTTPException(403,'Only admins can change published pages')
     if data.edit_version is None:raise HTTPException(428,'edit_version required')
     if data.edit_version!=p.edit_version:raise HTTPException(409,'Page changed by another editor')
@@ -1449,6 +1453,8 @@ def update_editorial_page(id:int,data:EditorialInput,user:User=Depends(require_a
     allowed={f['key'] for f in t.fields if f['mode']=='page'}
     if any(k not in allowed or not isinstance(v,str) for k,v in data.values.items()):raise HTTPException(422,'Only approved variable fields may be edited')
     slug=slugify(data.slug or data.title)
+    if not slug:raise HTTPException(422,'Invalid slug')
+    if p.published and slug!=p.slug:raise HTTPException(409,'Published page URLs cannot be changed while live')
     if db.scalar(select(EditorialPage).where(EditorialPage.slug==slug,EditorialPage.id!=id)):raise HTTPException(409,'Slug already used')
     for k in ('title','values','seo_title','meta_description','noindex'):setattr(p,k,getattr(data,k))
     p.slug=slug;p.edit_version+=1
@@ -1456,13 +1462,33 @@ def update_editorial_page(id:int,data:EditorialInput,user:User=Depends(require_a
 
 @app.post('/api/admin/pages/{id}/publish')
 def publish_editorial(id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
-    p=db.get(EditorialPage,id)
+    p=db.scalar(select(EditorialPage).where(EditorialPage.id==id).with_for_update())
     if not p:raise HTTPException(404,'Page not found')
+    if p.archived:raise HTTPException(409,'Restore the page before publishing')
     t=db.get(ContentTemplate,p.template_id)
     if not t or not t.approved or not p.seo_title.strip() or len(p.meta_description.strip())<40:
         raise HTTPException(422,'Approve template and complete SEO title and 40+ character meta description')
     p.published=True;p.edit_version+=1
+    p.published_html=_render_editorial(t,p)
+    p.published_version=p.edit_version
+    p.published_noindex=p.noindex
     log(db,user,'editorial.publish',str(id));db.commit();return _editorial_info(p)
+
+
+@app.post('/api/admin/pages/{id}/archive')
+def archive_editorial(id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    p=db.scalar(select(EditorialPage).where(EditorialPage.id==id).with_for_update())
+    if not p:raise HTTPException(404,'Page not found')
+    p.archived=True;p.published=False;p.edit_version+=1
+    log(db,user,'editorial.archive',str(id));db.commit();return _editorial_info(p)
+
+@app.post('/api/admin/pages/{id}/restore')
+def restore_editorial(id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    p=db.scalar(select(EditorialPage).where(EditorialPage.id==id).with_for_update())
+    if not p:raise HTTPException(404,'Page not found')
+    if not p.archived:raise HTTPException(409,'Page is not archived')
+    p.archived=False;p.published=False;p.edit_version+=1
+    log(db,user,'editorial.restore',str(id));db.commit();return _editorial_info(p)
 
 @app.get('/api/admin/pages/{id}/preview',response_class=HTMLResponse)
 def preview_editorial(id:int,_:User=Depends(require_admin),db:Session=Depends(get_db)):
@@ -1476,7 +1502,7 @@ def public_editorial(slug:str,db:Session=Depends(get_db)):
     p=db.scalar(select(EditorialPage).where(EditorialPage.slug==slug,EditorialPage.published.is_(True),EditorialPage.archived.is_(False)))
     if not p:raise HTTPException(404,'Page not found')
     t=db.get(ContentTemplate,p.template_id)
-    return HTMLResponse(_render_editorial(t,p),headers={'Content-Security-Policy':"default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; sandbox"})
+    return HTMLResponse(p.published_html or _render_editorial(t,p),headers={'Content-Security-Policy':"default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; sandbox",'Cache-Control':'no-cache','X-Robots-Tag':'noindex, nofollow' if (p.published_noindex if p.published_noindex is not None else p.noindex) else 'index, follow'})
 
 
 def _s3():
