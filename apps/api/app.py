@@ -1335,11 +1335,11 @@ def _seo_page_html(p,preview=False):
     return render_property(p,prop_json(p,detail=True,staff=preview),PUBLIC_SITE_URL,preview=preview)
 
 @app.get('/api/admin/properties/{id}/content-map')
-def property_content_map(id:int, user:User=Depends(require_admin), db:Session=Depends(get_db)):
+def property_content_map(id:int, layout:str='', user:User=Depends(require_admin), db:Session=Depends(get_db)):
     """Prefill all thirteen visual sections from the actual rendered master."""
     p=db.get(Property,id)
     if not p:raise HTTPException(404,'Page not found')
-    html=render_property(p,prop_json(p,detail=True,staff=True),PUBLIC_SITE_URL,preview=True)
+    html=(render_latest(p,prop_json(p,detail=True,staff=True),[],PUBLIC_SITE_URL,preview=True) if layout=='listing2' else render_property(p,prop_json(p,detail=True,staff=True),PUBLIC_SITE_URL,preview=True))
     is_unpublished=not p.published
     return {
         'sections': describe(html),
