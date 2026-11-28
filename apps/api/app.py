@@ -43,7 +43,7 @@ from custom_canvas import valid_blocks
 from archive_runtime import render_archive, city_slug
 from latest_property_runtime import render_latest
 from native_layout import ORDER as NATIVE_LAYOUT_ORDER,validate_layout
-from template_sample import template_sample, should_autofill_template
+from template_sample import template_sample, should_autofill_template, listing2_sample, should_prefill_listing2
 from editor_preview import render_draft, draft_values
 from demo_seed import seed_kingston
 from project_inspector import inspect_project, extract_html_from_zip
@@ -1343,6 +1343,8 @@ def property_content_map(id:int, user:User=Depends(require_admin), db:Session=De
         'template_sample': template_sample() if is_unpublished else None,
         'auto_prefill_template': should_autofill_template(p) if is_unpublished else False,
         'template_sample_unverified': True,
+        'listing2_sample': listing2_sample() if is_unpublished else None,
+        'auto_prefill_listing2': should_prefill_listing2(p),
     }
 
 
