@@ -1,0 +1,44 @@
+import {useRef,useState} from 'react'
+import {ArrowDown,ArrowUp,Copy,Eye,EyeOff,Lock,Unlock,Trash2,Type,Image as ImageIcon,Square,MousePointer2} from 'lucide-react'
+type Kind='text'|'image'|'button'|'shape'
+export type CustomLayer={id:string;section:string;kind:Kind;text:string;url:string;alt:string;x:number;y:number;width:number;height:number;font_size:number;color:string;background:string;radius:number;hidden:boolean;locked:boolean}
+type Props={activeSection:string;layers:CustomLayer[];selected:string;locked:boolean;onSelect:(id:string)=>void;onChange:(next:CustomLayer[])=>void;upload:(f:File)=>Promise<string>}
+const sections=['overview','about','tours','amenities','rules','payments','floorplan','neighbourhood','faqs','location','reviews']
+const clamp=(n:number,min:number,max:number)=>Math.round(Math.min(max,Math.max(min,n))*100)/100
+export default function CustomCanvasPanel(p:Props){
+ const stage=useRef<HTMLDivElement>(null)
+ const drag=useRef<{base:CustomLayer;startX:number;startY:number;mode:'move'|'resize';w:number;h:number}|null>(null)
+ const [transient,setTransient]=useState<CustomLayer|null>(null)
+ const current=useRef<CustomLayer|null>(null)
+ const [error,setError]=useState('')
+ const layers=p.layers.filter(b=>b.section===p.activeSection)
+ const selected=layers.find(b=>'custom.'+b.id===p.selected)
+ const permitted=sections.includes(p.activeSection)
+ const replace=(b:CustomLayer)=>p.onChange(p.layers.map(x=>x.id===b.id?b:x))
+ const add=(kind:Kind)=>{if(p.locked||!permitted||layers.length>=20||p.layers.length>=60)return;const b:CustomLayer={id:crypto.randomUUID(),section:p.activeSection,kind,text:kind==='button'?'Learn more':kind==='text'?'Add your text':'',url:kind==='button'?'#rooms':'',alt:'',x:5,y:5,width:kind==='image'?45:40,height:kind==='image'?55:kind==='shape'?25:20,font_size:kind==='text'?24:16,color:kind==='button'?'#ffffff':'#161616',background:kind==='button'?'#ed2024':kind==='shape'?'#ffb900':'#ffffff',radius:kind==='button'?12:0,hidden:false,locked:false};p.onChange([...p.layers,b]);p.onSelect('custom.'+b.id)}
+ const set=(values:Partial<CustomLayer>)=>{if(!selected||p.locked||selected.locked)return;replace({...selected,...values})}
+ const reorder=(id:string,direction:number)=>{if(p.locked)return;const i=layers.findIndex(b=>b.id===id),other=layers[i+direction];if(i<0||!other||layers[i].locked||other.locked)return;const next=[...p.layers],a=next.findIndex(b=>b.id===id),b=next.findIndex(v=>v.id===other.id);[next[a],next[b]]=[next[b],next[a]];p.onChange(next)}
+ const start=(e:React.PointerEvent<HTMLElement>,b:CustomLayer,mode:'move'|'resize')=>{e.stopPropagation();p.onSelect('custom.'+b.id);if(p.locked||b.locked||!stage.current)return;e.preventDefault();const bounds=stage.current.getBoundingClientRect();if(!bounds.width||!bounds.height)return;drag.current={base:b,startX:e.clientX,startY:e.clientY,mode,w:bounds.width,h:bounds.height};current.current=b;setTransient(b);e.currentTarget.setPointerCapture(e.pointerId)}
+ const move=(e:React.PointerEvent<HTMLElement>)=>{const d=drag.current;if(!d)return;const dx=(e.clientX-d.startX)/d.w*100,dy=(e.clientY-d.startY)/d.h*100;const next=d.mode==='move'?{...d.base,x:clamp(d.base.x+dx,0,100-d.base.width),y:clamp(d.base.y+dy,0,100-d.base.height)}:{...d.base,width:clamp(d.base.width+dx,5,100-d.base.x),height:clamp(d.base.height+dy,5,100-d.base.y)};current.current=next;setTransient(next)}
+ const finish=()=>{if(drag.current&&current.current)replace(current.current);drag.current=null;current.current=null;setTransient(null)}
+ const cancel=()=>{drag.current=null;current.current=null;setTransient(null)}
+ const duplicate=()=>{if(!selected||selected.locked||p.locked||layers.length>=20||p.layers.length>=60)return;const b={...selected,id:crypto.randomUUID(),x:Math.min(100-selected.width,selected.x+3),y:Math.min(100-selected.height,selected.y+3)};p.onChange([...p.layers,b]);p.onSelect('custom.'+b.id)}
+ return <div className="ae-custom-panel"><header><strong>Custom elements</strong><small>{layers.length}/20</small></header>{!permitted?<small>Select a content section to add a separate design canvas.</small>:<>
+ <div className="ae-custom-tools">{([{kind:'text',icon:Type,label:'Text'},{kind:'image',icon:ImageIcon,label:'Image'},{kind:'button',icon:MousePointer2,label:'Button'},{kind:'shape',icon:Square,label:'Shape'}] as const).map(({kind,icon:Icon,label})=><button type="button" disabled={p.locked||layers.length>=20||p.layers.length>=60} key={kind} onClick={()=>add(kind)}><Icon size={15}/>{label}</button>)}</div>
+ <div ref={stage} className="ae-custom-stage" aria-label="Custom section canvas">
+ {layers.map((original,i)=>{const b=transient?.id===original.id?transient:original,active=p.selected==='custom.'+b.id;if(b.hidden)return null;return <div key={b.id} className={'ae-custom-object '+(active?'selected':'')} style={{left:b.x+'%',top:b.y+'%',width:b.width+'%',height:b.height+'%',zIndex:i+1,color:b.color,background:b.background,borderRadius:b.radius,fontSize:'clamp(8px, '+b.font_size/7.5+'cqw, '+b.font_size+'px)'}} onPointerDown={e=>start(e,b,'move')} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel}>
+ {b.kind==='image'?(b.url?<img src={b.url} alt={b.alt} draggable={false}/>:<ImageIcon size={18}/>):b.kind==='shape'?null:b.text}
+ {active&&!p.locked&&!b.locked&&<span className="ae-custom-resizer" role="presentation" onPointerDown={e=>start(e,b,'resize')} onPointerMove={e=>{e.stopPropagation();move(e)}} onPointerUp={e=>{e.stopPropagation();finish()}} onPointerCancel={cancel}/>}</div>})}
+ {!layers.length&&<span className="ae-custom-empty">Add an element to begin</span>}</div>
+ <div className="ae-custom-layer-list">{[...layers].reverse().map(b=><div className={'ae-custom-layer-row '+(selected?.id===b.id?'selected':'')} key={b.id}><button type="button" onClick={()=>p.onSelect('custom.'+b.id)}>{b.kind} · {b.text.slice(0,22)||b.alt||b.kind}</button><button type="button" aria-label={b.hidden?'Show layer':'Hide layer'} disabled={p.locked||b.locked} onClick={()=>replace({...b,hidden:!b.hidden})}>{b.hidden?<EyeOff size={14}/>:<Eye size={14}/>}</button><button type="button" aria-label={b.locked?'Unlock layer':'Lock layer'} disabled={p.locked} onClick={()=>replace({...b,locked:!b.locked})}>{b.locked?<Lock size={14}/>:<Unlock size={14}/>}</button></div>)}</div>
+ {selected&&<fieldset className="ae-custom-inspector" disabled={p.locked||selected.locked}><legend>{selected.kind} properties</legend>
+ {['text','button'].includes(selected.kind)&&<label>Text<textarea value={selected.text} maxLength={1500} rows={2} onChange={e=>set({text:e.target.value})}/></label>}
+ {['image','button'].includes(selected.kind)&&<label>{selected.kind==='image'?'Image URL':'Button destination'}<input value={selected.url} onChange={e=>set({url:e.target.value})}/></label>}
+ {selected.kind==='image'&&<><label>Alternative text<input value={selected.alt} maxLength={240} onChange={e=>set({alt:e.target.value})}/></label><label>Upload image<input type="file" accept="image/png,image/jpeg,image/webp" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;try{const url=await p.upload(file);set({url})}catch(err){setError((err as Error).message)}}}/></label></>}
+ <div className="ae-style-grid">{(['x','y','width','height'] as const).map(k=><label key={k}>{k} (%)<input type="number" min={k==='width'||k==='height'?5:0} max={k==='x'?100-selected.width:k==='y'?100-selected.height:k==='width'?100-selected.x:100-selected.y} value={selected[k]} onChange={e=>set({[k]:clamp(Number(e.target.value),k==='width'||k==='height'?5:0,k==='x'?100-selected.width:k==='y'?100-selected.height:k==='width'?100-selected.x:100-selected.y)})}/></label>)}
+ {['text','button'].includes(selected.kind)&&<label>Font size<input type="number" min={12} max={48} value={selected.font_size} onChange={e=>set({font_size:clamp(Number(e.target.value),12,48)})}/></label>}
+ <label>Corner radius<input type="number" min={0} max={50} value={selected.radius} onChange={e=>set({radius:clamp(Number(e.target.value),0,50)})}/></label>
+ <label>Text colour<input type="color" value={selected.color} onChange={e=>set({color:e.target.value})}/></label><label>Background<input type="color" value={selected.background} onChange={e=>set({background:e.target.value})}/></label></div>
+ <div className="ae-custom-tools"><button type="button" aria-label="Bring layer forward" onClick={()=>reorder(selected.id,1)}><ArrowUp size={15}/></button><button type="button" aria-label="Send layer backward" onClick={()=>reorder(selected.id,-1)}><ArrowDown size={15}/></button><button type="button" aria-label="Duplicate custom layer" onClick={duplicate}><Copy size={15}/></button><button type="button" aria-label="Delete custom layer" onClick={()=>{p.onChange(p.layers.filter(b=>b.id!==selected.id));p.onSelect('')}}><Trash2 size={15}/></button></div>
+ </fieldset>}{error&&<p role="alert">{error}</p>}</>}</div>
+}

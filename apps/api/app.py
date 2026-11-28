@@ -38,6 +38,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, rela
 from sqlalchemy.pool import StaticPool
 from original_runtime import render_property
 from page_content import describe, valid_overrides, SECTIONS, FIELD_BY_KEY, valid_styles
+from custom_canvas import valid_blocks
 from template_sample import template_sample, should_autofill_template
 from editor_preview import render_draft
 from demo_seed import seed_kingston
@@ -97,6 +98,7 @@ class Property(Base):
     description: Mapped[str] = mapped_column(Text, default='')
     content_overrides: Mapped[dict] = mapped_column(JSON, default=dict)
     visual_styles: Mapped[dict] = mapped_column(JSON,default=dict,nullable=False)
+    custom_layers: Mapped[list] = mapped_column(JSON,default=list,nullable=False)
     highlights: Mapped[list] = mapped_column(JSON, default=list)
     highlight_descriptions: Mapped[list] = mapped_column(JSON, default=list)
     amenities: Mapped[list] = mapped_column(JSON, default=list)
@@ -405,7 +407,7 @@ def prop_json(p, detail=False, staff=False):
     rooms=[room_json(r) for r in p.rooms if staff or (r.active and r.availability!='unavailable')]
     price,currency,period,note=_headline_rate(p)
     d={'id':p.id,'name':p.name,'slug':p.slug,'city':p.city,'country':p.country,'address':p.address,'postcode':p.postcode,'university':p.university,'description':p.description,'gallery':p.gallery,'published':p.published,'archived':p.archived,'is_demo':p.is_demo,'edit_version':p.edit_version,'verified_at':p.verified_at.isoformat() if p.verified_at else None,'from_price':price,'price_note':note,'currency':currency,'price_period':period}
-    if detail:d.update({'highlights':p.highlights,'highlight_descriptions':p.highlight_descriptions,'amenities':p.amenities,'policies':p.policies,'faq':p.faq,'landmarks':p.landmarks,'floorplans':p.floorplans,'tour_url':p.tour_url,'offers':p.offers,'reviews':p.reviews,'review_source_url':p.review_source_url,'review_score':float(p.review_score) if p.review_score is not None else None,'review_count':p.review_count,'content_overrides':p.content_overrides or {},'visual_styles':p.visual_styles or {},'seo_title':p.seo_title,'meta_description':p.meta_description,'noindex':p.noindex,'nofollow':p.nofollow,'noarchive':p.noarchive,'noimageindex':p.noimageindex,'nosnippet':p.nosnippet,'static_sections':p.static_sections or [],'canonical_override':p.canonical_override,'rooms':rooms})
+    if detail:d.update({'highlights':p.highlights,'highlight_descriptions':p.highlight_descriptions,'amenities':p.amenities,'policies':p.policies,'faq':p.faq,'landmarks':p.landmarks,'floorplans':p.floorplans,'tour_url':p.tour_url,'offers':p.offers,'reviews':p.reviews,'review_source_url':p.review_source_url,'review_score':float(p.review_score) if p.review_score is not None else None,'review_count':p.review_count,'content_overrides':p.content_overrides or {},'visual_styles':p.visual_styles or {},'custom_layers':p.custom_layers or [],'seo_title':p.seo_title,'meta_description':p.meta_description,'noindex':p.noindex,'nofollow':p.nofollow,'noarchive':p.noarchive,'noimageindex':p.noimageindex,'nosnippet':p.nosnippet,'static_sections':p.static_sections or [],'canonical_override':p.canonical_override,'rooms':rooms})
     return d
 
 def slugify(t):
@@ -461,6 +463,13 @@ class PropertyInput(BaseModel):
     description: str = ''
     content_overrides: dict[str,str] = Field(default_factory=dict)
     visual_styles: dict = Field(default_factory=dict)
+    custom_layers: list[dict] = Field(default_factory=list)
+
+    @field_validator('custom_layers')
+    @classmethod
+    def validate_custom_layers(cls,value):
+        try:return valid_blocks(value)
+        except TypeError:raise ValueError('Invalid custom layer value')
 
     @field_validator('visual_styles')
     @classmethod
@@ -950,6 +959,12 @@ def update_property(id:int,data:PropertyInput,user:User=Depends(require_admin),d
     if db.scalar(select(Property).where(Property.slug==d['slug'],Property.id!=id)):raise HTTPException(409,'Slug already in use')
     if not p.published and data.published:raise HTTPException(422,'Use Publish after completing the listing checklist')
     if 'visual_styles' not in data.model_fields_set:d.pop('visual_styles',None)
+    if 'custom_layers' not in data.model_fields_set:d.pop('custom_layers',None)
+    if 'custom_layers' in d:
+        locked=set(p.static_sections or []) & set(d.get('static_sections',[]))
+        before=[b for b in (p.custom_layers or []) if b['section'] in locked]
+        after=[b for b in d['custom_layers'] if b['section'] in locked]
+        if before!=after:raise HTTPException(409,'Unlock the section before changing its custom layers')
     d['edit_version']=data.edit_version+1
     updated=db.execute(update(Property).where(Property.id==id,Property.edit_version==data.edit_version).values(**d))
     if not updated.rowcount:db.rollback();raise HTTPException(409,'This page was changed by another user. Reload before saving.')
