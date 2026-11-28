@@ -261,6 +261,11 @@ try {
   assert(await inspection.getByText('Student living in Kingston').count()>0,'Source heading must be detected');
   assert(await inspection.getByText('Build/export required for visual editing.').isVisible(),'Dynamic component cannot be represented as pixel-perfect HTML without build');
   await page.screenshot({path:'qa/evidence/category-source-inspection.png'});
+  const nav=page.getByRole('navigation',{name:'Admin navigation'});
+  assert.equal(await nav.getByRole('button').allTextContents().then(xs=>xs.map(x=>x.trim()).join('|')),'Category|Solution|Property|Templates|Saved Drafts|Published|Archived|Shared Content|SEO|Media Library');
+  await nav.getByRole('button',{name:'Solution',exact:true}).click();
+  await page.getByRole('tab',{name:'Add Page'}).waitFor({state:'visible'});
+  await page.getByRole('tab',{name:'Edit Template'}).waitFor({state:'visible'});
   const catalogue=await browser.newPage();
   await catalogue.goto(base+'/listings',{waitUntil:'domcontentloaded'});
   assert(await catalogue.locator('#archiveHeading').isVisible(),'Database-backed public archive should use the actual archive shell');

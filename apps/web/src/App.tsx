@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {ArrowRight,Check,ChevronDown,ChevronLeft,ChevronRight,Compass,Heart,Home,Image as ImageIcon,LayoutDashboard,MapPin,Menu,Search,ShieldCheck,SlidersHorizontal,Sparkles,Users,Wallet,Upload,X} from 'lucide-react'
-import {Archive,Building2,FileText,Globe,LayoutTemplate,LogOut,Eye,EyeOff,Layers,ClipboardList,Download,Settings,GripVertical,ArrowUp,ArrowDown,Copy,Trash2} from 'lucide-react'
+import {Archive,Building2,FileText,Globe,LayoutTemplate,LogOut,Eye,EyeOff,Layers,Download,GripVertical,ArrowUp,ArrowDown,Copy,Trash2} from 'lucide-react'
 import RepeatableField from './RepeatableField'
 import VisualLayerPanel,{type VisualStyles} from './VisualLayerPanel'
 import CustomCanvasPanel,{type CustomLayer} from './CustomCanvasPanel'
@@ -88,25 +88,20 @@ function Student({go,user}:{go:(s:string)=>void;user:User|null}){const [data,set
 type ProjectPage={file:string;route:string;type:string;headings:string[];cta_labels:string[];image_references:string[];fields:{kind:string;tag?:string;value:string}[];renderable_html:boolean;requires_build:boolean}
 type ProjectInspection={filename:string;framework:string;pages:ProjectPage[];source_files:number;total_fields:number;renderable_pages:number;recommended_build_command:string;message:string}
 type AccomTemplate={id:number;name:string;approved:boolean;revision:string;sections:{id:string;name:string;order:number}[];fields:{key:string;section_id:string;label:string;kind:string;tag?:string;default:string;mode:'page'|'static'}[]}
-type Editorial={id:number;kind:'editorial';template_id:number;title:string;slug:string;values:Record<string,string>;seo_title:string;meta_description:string;noindex:boolean;published:boolean;archived:boolean;edit_version:number;published_version?:number|null;has_unpublished_changes?:boolean}
-type CashbackRow={id:number;enquiry_id:number;amount:number|null;currency:string;status:string;notes:string}
+type Editorial={id:number;kind:'editorial';page_module:'category'|'solution';template_id:number;title:string;slug:string;values:Record<string,string>;seo_title:string;meta_description:string;noindex:boolean;published:boolean;archived:boolean;edit_version:number;published_version?:number|null;has_unpublished_changes?:boolean}
 function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
  const [tab,setTab]=useState<'All Pages'|'Add Page'|'Edit Template'>('All Pages')
- const [module,setModule]=useState<'Category'|'Property'|'Templates'|'Saved Drafts'|'Published'|'Archived'|'SEO'|'Team Access'|'Operations'|'Media Library'|'Settings'|'Shared Content'>('Property')
+ const [module,setModule]=useState<'Category'|'Solution'|'Property'|'Templates'|'Saved Drafts'|'Published'|'Archived'|'SEO'|'Media Library'|'Shared Content'>('Property')
  const [sidebarOpen,setSidebarOpen]=useState(false)
  const [assets,setAssets]=useState<{id:number;url:string;alt:string;filename:string;bytes:number}[]>([])
  const [assetFile,setAssetFile]=useState<File|null>(null)
  const [assetAlt,setAssetAlt]=useState('')
  const [mediaEditing,setMediaEditing]=useState<{id:number;filename:string;alt:string}|null>(null)
  const [mediaUsage,setMediaUsage]=useState<{id:number;rows:{kind:string;id:number;name:string;version:string}[]}|null>(null)
- const [currentPassword,setCurrentPassword]=useState('')
- const [newPassword,setNewPassword]=useState('')
- const [confirmPassword,setConfirmPassword]=useState('')
  useEffect(()=>{if(module!=='Media Library'||user?.role!=='admin')return;let alive=true;api<typeof assets>('/api/admin/media').then(v=>{if(alive)setAssets(v)}).catch(e=>{if(alive)setError(e.message)});return()=>{alive=false}},[module,user?.role])
  const [previewDevice,setPreviewDevice]=useState<'desktop'|'tablet'|'mobile'>('desktop')
  const deviceWidth=previewDevice==='mobile'?390:previewDevice==='tablet'?768:1280
  const [properties,setProperties]=useState<Property[]>([]),[pages,setPages]=useState<Editorial[]>([]),[templates,setTemplates]=useState<AccomTemplate[]>([])
- const [enquiries,setEnquiries]=useState<Enquiry[]>([]),[staff,setStaff]=useState<User[]>([]),[cashback,setCashback]=useState<CashbackRow[]>([])
  const [search,setSearch]=useState(''),[filter,setFilter]=useState<'All'|'Published'|'Draft'|'Archived'>('All')
  const [editing,setEditing]=useState<Property|null>(null),[creating,setCreating]=useState(false),[roomParent,setRoomParent]=useState<Property|null>(null),[room,setRoom]=useState<Room|null>(null)
  const [editEditorial,setEditEditorial]=useState<Editorial|null>(null),[preview,setPreview]=useState<Property|null>(null),[previewHTML,setPreviewHTML]=useState('')
@@ -134,25 +129,19 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
   apiText('/api/admin/templates/'+pageTemplate+'/preview').then(html=>{if(active)setAddTemplatePreview(html)}).catch(()=>{if(active)setAddTemplatePreview('')})
   return()=>{active=false}
  },[pageTemplate])
- const [showOperations,setShowOperations]=useState(false)
  const [showApprovedDesign,setShowApprovedDesign]=useState(false)
  const [referenceLayout,setReferenceLayout]=useState<'property'|'archive'|null>(null)
  const [referenceHtml,setReferenceHtml]=useState('')
  const [referenceBusy,setReferenceBusy]=useState(false)
  const openReference=async(kind:'property'|'archive')=>{setReferenceLayout(kind);setReferenceHtml('');setReferenceBusy(true);try{setReferenceHtml(await apiText('/api/admin/cms/reference-layouts/'+kind))}catch(e){setReferenceLayout(null);setError((e as Error).message)}finally{setReferenceBusy(false)}}
  const [notice,setNotice]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false)
- const [selectedEnquiry,setSelectedEnquiry]=useState<number|null>(null),[notes,setNotes]=useState<{id:number;message:string;by:string;created_at:string}[]>([]),[noteText,setNoteText]=useState('')
- const [staffName,setStaffName]=useState(''),[staffEmail,setStaffEmail]=useState(''),[staffUsername,setStaffUsername]=useState(''),[staffPassword,setStaffPassword]=useState('')
- const [audit,setAudit]=useState<{event:string;reference:string;at:string;actor:string}[]>([])
  const report=(e:unknown)=>setError(e instanceof Error?e.message:String(e))
  const refresh=async()=>{
   try{
    const result=await Promise.all([
-    api<Property[]>('/api/admin/properties'),api<Editorial[]>('/api/admin/pages'),api<AccomTemplate[]>('/api/admin/templates'),
-    api<Enquiry[]>('/api/admin/enquiries'),api<User[]>('/api/admin/staff'),api<CashbackRow[]>('/api/admin/cashback')
+    api<Property[]>('/api/admin/properties'),api<Editorial[]>('/api/admin/pages'),api<AccomTemplate[]>('/api/admin/templates')
    ])
-   setProperties(result[0]);setPages(result[1]);setTemplates(result[2]);setEnquiries(result[3]);setStaff(result[4]);setCashback(result[5]);
-   if(user?.role==='admin')api<typeof audit>('/api/admin/audit').then(setAudit).catch(()=>{})
+   setProperties(result[0]);setPages(result[1]);setTemplates(result[2]);
   }catch(e){report(e)}
  }
  useEffect(()=>{if(user?.role==='admin'||user?.role==='editor')refresh()},[user])
@@ -160,15 +149,15 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
  if(user.role==='student')return <main className="wrap empty-state"><h2>Staff access only</h2><button onClick={()=>go('/student')} className="outline">My portal</button></main>
  const action=async(task:()=>Promise<unknown>,success:string)=>{setError('');setBusy(true);try{await task();await refresh();setNotice(success)}catch(e){report(e)}finally{setBusy(false)}}
  const allRecords=[...properties.filter(p=>!(p.is_demo&&p.slug==='iq-kingston'&&p.name==='iQ Kingston')).map(p=>({...p,kind:'property' as const,title:p.name})),...pages.map(p=>({...p,kind:'editorial' as const,name:p.title,city:'Editorial page',rooms:[] as Room[]}))]
- const moduleRecords=allRecords.filter(p=>module==='Category'?p.kind==='editorial':module==='Property'?p.kind==='property':true)
+ const moduleRecords=allRecords.filter(p=>module==='Category'?p.kind==='editorial'&&p.page_module!=='solution':module==='Solution'?p.kind==='editorial'&&p.page_module==='solution':module==='Property'?p.kind==='property':true)
  const filtered=moduleRecords
   .filter(p=>(p.title+' '+p.slug).toLowerCase().includes(search.toLowerCase()))
   .filter(p=>(filter==='All'&&!p.archived)||(filter==='Archived'&&p.archived)||(filter==='Published'&&p.published&&!p.archived)||(filter==='Draft'&&(!p.published||p.has_unpublished_changes)&&!p.archived))
- const navigateModule=(next:typeof module)=>{setModule(next);setSidebarOpen(false);setError('');setNotice('');setSearch('');setSelectedTemplate(null);setPreviewHTML('');setShowOperations(next==='Operations'||next==='Team Access');setFilter(next==='Saved Drafts'?'Draft':next==='Published'?'Published':next==='Archived'?'Archived':'All');setTab(next==='Templates'?'Edit Template':'All Pages');setPageTemplate(next==='Category'?String(templates.find(t=>t.approved)?.id||''):'native-property')}
+ const navigateModule=(next:typeof module)=>{setModule(next);setSidebarOpen(false);setError('');setNotice('');setSearch('');setSelectedTemplate(null);setPreviewHTML('');setFilter(next==='Saved Drafts'?'Draft':next==='Published'?'Published':next==='Archived'?'Archived':'All');setTab(next==='Templates'?'Edit Template':'All Pages');setPageTemplate((next==='Category'||next==='Solution')?String(templates.find(t=>t.approved)?.id||''):'native-property')}
  const startEdit=(p:Property)=>{setEditing(p);setCreating(false)}
  const create=async()=>{
   if(pageTitle.trim().length<3){setError('Enter a page name of at least 3 characters.');return}
-  if(!pageTemplate||(module==='Category'&&pageTemplate==='native-property')){setError('Choose an approved template.');return}
+  if(!pageTemplate||((module==='Category'||module==='Solution')&&pageTemplate==='native-property')){setError('Choose an approved template.');return}
   if(pageTemplate==='native-property'){
    await action(async()=>{
     const created=await api<Property>('/api/admin/properties/draft',{method:'POST',body:JSON.stringify({name:pageTitle.trim()})})
@@ -176,7 +165,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
    },'Draft created. Add property details before publishing.');return
   }
   await action(async()=>{
-   const created=await api<Editorial>('/api/admin/pages',{method:'POST',body:JSON.stringify({title:pageTitle.trim(),template_id:Number(pageTemplate)})})
+   const created=await api<Editorial>('/api/admin/pages',{method:'POST',body:JSON.stringify({title:pageTitle.trim(),template_id:Number(pageTemplate),page_module:module==='Solution'?'solution':'category'})})
    setEditEditorial(created);setTab('All Pages');setPageTitle('')
   },'Editorial draft created.')
  }
@@ -217,25 +206,13 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
   await action(async()=>{const updated=await api<AccomTemplate>('/api/admin/templates/'+selectedTemplate.id+'/sections',{method:'POST',body:JSON.stringify({operation,section_id:sectionId,ordered_section_ids:orderedIds,source_template_id:sourceId,revision:selectedTemplate.revision})});openTemplate(updated);setImportSection('')},'Section changes saved. Review and approve the template.')
  }
  const moveSection=(from:string,to:string,after=false)=>{if(!selectedTemplate||from===to)return;const ids=selectedTemplate.sections.map(s=>s.id).filter(id=>id!==from);const at=ids.indexOf(to);if(at<0)return;ids.splice(at+(after?1:0),0,from);void structuralChange('reorder','',ids)}
- const updateEnquiry=async(id:number,changes:Record<string,unknown>)=>{
-  if(changes.status==='booked'){
-   if(user.role!=='admin')return setError('Only administrators can confirm bookings')
-   const ref=window.prompt('Provider booking reference (required to confirm):')
-   if(!ref?.trim())return
-   changes.booking_reference=ref.trim()
-  }
-  await action(()=>api('/api/admin/enquiries/'+id,{method:'PATCH',body:JSON.stringify(changes)}),'Enquiry updated')
- }
- const openNotes=async(id:number)=>{setSelectedEnquiry(id);setNoteText('');try{setNotes(await api<typeof notes>('/api/admin/enquiries/'+id+'/notes'))}catch(e){report(e)}}
- const addNote=async()=>{if(!selectedEnquiry||!noteText.trim())return;await action(async()=>{await api('/api/admin/enquiries/'+selectedEnquiry+'/notes',{method:'POST',body:JSON.stringify({message:noteText})});setNotes(await api<typeof notes>('/api/admin/enquiries/'+selectedEnquiry+'/notes'));setNoteText('')},'Note saved')}
- const changeCashback=async(c:CashbackRow,status:string)=>{await action(()=>api('/api/admin/cashback/'+c.id,{method:'PATCH',body:JSON.stringify({...c,status})}),'Cashback updated')}
  return <main className="category-shell">
-  <aside className={"category-sidebar"+(sidebarOpen?" ae-sidebar-open":"")}><div className="category-sidebar-brand"><Logo/><small>PAGE MANAGER</small></div><nav aria-label="Admin navigation" className="ae-admin-nav"><span className="ae-nav-caption">PAGE MANAGEMENT</span>{([{name:"Category",icon:Layers},{name:"Property",icon:Building2},{name:"Templates",icon:LayoutTemplate},{name:"Saved Drafts",icon:FileText},{name:"Published",icon:Globe},{name:"Archived",icon:Archive},{name:"Shared Content",icon:Layers},{name:"SEO",icon:Search},{name:"Operations",icon:ClipboardList},...(user.role==="admin"?[{name:"Media Library",icon:ImageIcon},{name:"Team Access",icon:Users}]:[]),{name:"Settings",icon:Settings}] as {name:typeof module;icon:typeof Layers}[]).map(item=><button type="button" key={item.name} className={"category-sidebar-item"+(module===item.name?" active":"")} aria-current={module===item.name?"page":undefined} onClick={()=>navigateModule(item.name)}><item.icon size={17}/>{item.name}</button>)}</nav><div className="category-sidebar-spacer"/><div className="admin-side-bottom"><strong>{user.name}</strong><small>{user.role==='admin'?'Administrator':'Content editor'}</small></div><button className="category-exit" onClick={()=>go('/')}><Globe size={16}/> View website</button><button className="category-exit" onClick={()=>{token='';sessionStorage.removeItem('accom_token');window.location.href='/login'}}><LogOut size={16}/> Sign out</button></aside>
+  <aside className={"category-sidebar"+(sidebarOpen?" ae-sidebar-open":"")}><div className="category-sidebar-brand"><Logo/><small>PAGE MANAGER</small></div><nav aria-label="Admin navigation" className="ae-admin-nav"><span className="ae-nav-caption">PAGE MANAGEMENT</span>{([{name:"Category",icon:Layers},{name:"Solution",icon:LayoutTemplate},{name:"Property",icon:Building2},{name:"Templates",icon:LayoutTemplate},{name:"Saved Drafts",icon:FileText},{name:"Published",icon:Globe},{name:"Archived",icon:Archive},{name:"Shared Content",icon:Layers},{name:"SEO",icon:Search},...(user.role==="admin"?[{name:"Media Library",icon:ImageIcon}]:[])] as {name:typeof module;icon:typeof Layers}[]).map(item=><button type="button" key={item.name} className={"category-sidebar-item"+(module===item.name?" active":"")} aria-current={module===item.name?"page":undefined} onClick={()=>navigateModule(item.name)}><item.icon size={17}/>{item.name}</button>)}</nav><div className="category-sidebar-spacer"/><div className="admin-side-bottom"><strong>{user.name}</strong><small>{user.role==='admin'?'Administrator':'Content editor'}</small></div><button className="category-exit" onClick={()=>go('/')}><Globe size={16}/> View website</button><button className="category-exit" onClick={()=>{token='';sessionStorage.removeItem('accom_token');window.location.href='/login'}}><LogOut size={16}/> Sign out</button></aside>
   <div className="category-content"><div className="category-heading"><div className="ae-heading-title"><button type="button" className="ae-menu-toggle" aria-label="Toggle navigation" aria-expanded={sidebarOpen} onClick={()=>setSidebarOpen(v=>!v)}><Menu size={22}/></button><h1>{module}</h1></div><div className="category-heading-actions"><span className="signed-user">{user.name}</span></div></div>
-  {(module==='Category'||module==='Property')&&<nav className="category-tabs" role="tablist" aria-label={module+' tabs'}>{(['All Pages','Add Page','Edit Template'] as const).map(t=><button key={t} type="button" className={tab===t?'active':''} aria-selected={tab===t} role="tab" onClick={()=>{setTab(t);setError('');setNotice('')}}>{t}</button>)}</nav>}
+  {(module==='Category'||module==='Solution'||module==='Property')&&<nav className="category-tabs" role="tablist" aria-label={module+' tabs'}>{(['All Pages','Add Page','Edit Template'] as const).map(t=><button key={t} type="button" className={tab===t?'active':''} aria-selected={tab===t} role="tab" onClick={()=>{setTab(t);setError('');setNotice('')}}>{t}</button>)}</nav>}
     {error&&<div className="error admin-message" role="alert">{error}<button onClick={()=>setError('')} aria-label="Dismiss error">×</button></div>}
   {notice&&<div className="notice admin-message" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Dismiss message">×</button></div>}
-  {tab==='All Pages'&&module!=='Team Access'&&module!=='Operations'&&module!=='Media Library'&&module!=='Settings'&&module!=='Shared Content'&&module!=='SEO'&&<>
+  {tab==='All Pages'&&module!=='Media Library'&&module!=='Shared Content'&&module!=='SEO'&&<>
     {module==='Category'&&<CityCataloguePanel/>}
     <div className="category-list-toolbar" role="search">
       <div className="category-filters" role="group" aria-label="Page publishing status">{((module==='Saved Drafts'?['Draft']:module==='Published'?['Published']:module==='Archived'?['Archived']:['All','Published','Draft']) as typeof filter[]).map(t=><button key={t} type="button" aria-pressed={filter===t} className={filter===t?'selected':''} onClick={()=>setFilter(t)}>{t}<small>{t==='All'?moduleRecords.filter(p=>!p.archived).length:t==='Published'?moduleRecords.filter(p=>p.published&&!p.archived).length:t==='Archived'?moduleRecords.filter(p=>p.archived).length:moduleRecords.filter(p=>(!p.published||p.has_unpublished_changes)&&!p.archived).length}</small></button>)}</div>
@@ -246,7 +223,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
       <div className="category-page-list">
       {filtered.map((p,i)=><article key={p.kind+'-'+p.id} className="category-page-row">
         <span className="category-table-number">{String(i+1).padStart(2,'0')}</span>
-        <div className="category-table-name"><h3>{p.title}</h3><small>{(p.kind==='property'?'Student accommodation':'Editorial page')+(p.has_unpublished_changes?' · Unpublished changes':'')}</small></div>
+        <div className="category-table-name"><h3>{p.title}</h3><small>{(p.kind==='property'?'Student accommodation':p.page_module==='solution'?'Solution page':'Category page')+(p.has_unpublished_changes?' · Unpublished changes':'')}</small></div>
         <span className="category-table-type">{p.kind==='property'?'Accom Property Detail':(templates.find(t=>t.id===(p as Editorial).template_id)?.name||'Imported template')}</span>
         <span className="category-table-url" title={'/'+p.slug+'/'}>/{p.slug}/</span>
         <span className={'category-page-status '+(p.archived?'archived':p.published?'published':'draft')}>{p.archived?'Archived':p.published?'Published':'Draft'}</span>
@@ -261,17 +238,17 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
           </div></details>
         </div>
       </article>)}
-      {!filtered.length&&<div className="category-empty"><strong>No pages here yet.</strong>{(module==='Category'||module==='Property')&&<button type="button" className="primary" onClick={()=>setTab('Add Page')}>Add a page <ArrowRight size={15}/></button>}</div>}
+      {!filtered.length&&<div className="category-empty"><strong>No pages here yet.</strong>{(module==='Category'||module==='Solution'||module==='Property')&&<button type="button" className="primary" onClick={()=>setTab('Add Page')}>Add a page <ArrowRight size={15}/></button>}</div>}
       </div>
     </div>
-    {(module==='Category'||module==='Property')&&moduleRecords.some(p=>p.archived)&&<button type="button" className="category-archived-link" onClick={()=>setFilter(cur=>cur==='Archived'?'All':'Archived')}>{filter==='Archived'?'← Back to active pages':'View archived pages'}</button>}
+    {(module==='Category'||module==='Solution'||module==='Property')&&moduleRecords.some(p=>p.archived)&&<button type="button" className="category-archived-link" onClick={()=>setFilter(cur=>cur==='Archived'?'All':'Archived')}>{filter==='Archived'?'← Back to active pages':'View archived pages'}</button>}
   </>}
   {tab==='Add Page'&&<section className="category-split-workspace category-add-page">
     <div className="category-form-card category-add-form">
       <h2>Add Page</h2>
       <form className="category-create-form" onSubmit={e=>{e.preventDefault();void create()}}>
         <label>Template<select aria-label="Template" value={pageTemplate} onChange={e=>setPageTemplate(e.target.value)}>
-          {module==='Property'?<option value="native-property">Accom Property Detail — Approved original</option>:<option value="">Choose a category template</option>}
+          {module==='Property'?<option value="native-property">Accom Property Detail — Approved original</option>:<option value="">Choose an approved template</option>}
           {module!=='Property'&&templates.filter(t=>t.approved).map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
         </select></label>
         <label>Page name<input aria-label="Page name" required minLength={3} maxLength={220} placeholder="e.g. iQ Kingston Student Residence" value={pageTitle} onChange={e=>setPageTitle(e.target.value)}/></label>
@@ -356,18 +333,6 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
   {module==='Media Library'&&user.role==='admin'&&<section className="ae-admin-panel"><form className="ae-media-upload" onSubmit={async e=>{e.preventDefault();if(!assetFile)return;setBusy(true);setError('');try{const body=new FormData();body.append('file',assetFile);body.append('alt',assetAlt);await api('/api/admin/media',{method:'POST',body});setAssets(await api<typeof assets>('/api/admin/media'));setAssetAlt('');setAssetFile(null);setNotice('Image uploaded')}catch(e){report(e)}finally{setBusy(false)}}}><label>Image<input type="file" accept="image/jpeg,image/png,image/webp" required onChange={e=>setAssetFile(e.target.files?.[0]||null)}/></label><label>Alt text<input maxLength={240} value={assetAlt} onChange={e=>setAssetAlt(e.target.value)}/></label><button className="primary" disabled={busy||!assetFile}>Upload image</button></form><div className="ae-media-grid">{assets.map(asset=><article key={asset.id} className="ae-media-item"><img src={asset.url} alt={asset.alt||''} loading="lazy"/><strong title={asset.filename}>{asset.filename}</strong><small>{asset.alt||'No alt text'}</small><div className="ae-media-actions"><button type="button" className="outline tiny" onClick={()=>setMediaEditing({id:asset.id,filename:asset.filename,alt:asset.alt})}>Edit details</button><button type="button" className="outline tiny" onClick={async()=>{try{setMediaUsage({id:asset.id,rows:await api('/api/admin/media/'+asset.id+'/usage')})}catch(e){report(e)}}}>Usage</button></div><button type="button" className="outline tiny" onClick={async()=>{try{await navigator.clipboard.writeText(new URL(asset.url,window.location.origin).href);setNotice('Image URL copied')}catch(e){report(e)}}}>Copy URL</button></article>)}</div>{!assets.length&&<p>No images uploaded yet.</p>}{mediaEditing&&<div className="drawer-shade"><div className="drawer"><div className="drawer-header"><h2>Media details</h2><button onClick={()=>setMediaEditing(null)} aria-label="Close media details"><X/></button></div><form className="drawer-form" onSubmit={async e=>{e.preventDefault();try{const updated=await api<typeof assets[number]>('/api/admin/media/'+mediaEditing.id,{method:'PATCH',body:JSON.stringify(mediaEditing)});setAssets(prev=>prev.map(x=>x.id===updated.id?updated:x));setMediaEditing(null);setNotice('Media details saved')}catch(e){report(e)}}}><label>Filename<input required maxLength={220} value={mediaEditing.filename} onChange={e=>setMediaEditing({...mediaEditing,filename:e.target.value})}/></label><label>Alt text<input maxLength={240} value={mediaEditing.alt} onChange={e=>setMediaEditing({...mediaEditing,alt:e.target.value})}/></label><small>Existing page-specific alt text remains unchanged.</small><button className="primary">Save details</button></form></div></div>}{mediaUsage&&<div className="drawer-shade"><div className="drawer"><div className="drawer-header"><h2>Asset usage</h2><button onClick={()=>setMediaUsage(null)} aria-label="Close usage"><X/></button></div><div className="drawer-form">{mediaUsage.rows.map(r=><div className="ae-defaults-row" key={r.kind+'-'+r.id+'-'+r.version}><strong>{r.name}</strong><small>{r.kind} · {r.version}</small></div>)}{!mediaUsage.rows.length&&<p>No direct CMS references found.</p>}</div></div></div>}</section>}
   {module==='SEO'&&<SeoManagementPanel admin={user.role==='admin'} openPage={(kind,id)=>{if(kind==='property'){const p=properties.find(x=>x.id===id);if(p)startEdit(p)}else{const p=pages.find(x=>x.id===id);if(p)setEditEditorial(p)}}}/>}
   {module==='Shared Content'&&<><CmsDefaultsPanel admin={user.role==='admin'} mode="copy"/><SharedUsagePanel admin={user.role==='admin'}/></>}
-  {module==='Settings'&&<section className="ae-admin-panel"><h2>Change password</h2><form className="ae-account-form" onSubmit={async e=>{e.preventDefault();if(newPassword!==confirmPassword){setError('Passwords do not match');return}setBusy(true);setError('');try{await api('/api/auth/change-password',{method:'POST',body:JSON.stringify({current_password:currentPassword,new_password:newPassword})});token='';sessionStorage.removeItem('accom_token');window.location.href='/login'}catch(e){report(e)}finally{setBusy(false)}}}><label>Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)}/></label><label>New password<input type="password" minLength={12} maxLength={128} autoComplete="new-password" required value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label><label>Confirm password<input type="password" minLength={12} maxLength={128} autoComplete="new-password" required value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)}/></label><button className="primary" disabled={busy}>Change password</button></form></section>}
-  {showOperations&&<div className="ae-ops-inline">
-    <section className="category-ops-dialog" aria-label={module}>
-     
-     <div className="category-ops-dialog-body">
-    {module==='Operations'&&<><details open className="category-operations"><summary>Student enquiries <span>{enquiries.length}</span></summary><div className="category-operations-inner">{enquiries.map(e=><div className="category-lead" key={e.id}><div><strong>{e.name}</strong><small>{e.email} · {e.property}</small><p>{e.message||'No message'} </p></div><select aria-label={'Status for '+e.name} value={e.status} onChange={x=>updateEnquiry(e.id,{status:x.target.value})}>{['new','contacted','in_progress','applied',...(user.role==='admin'?['booked']:[]),'closed'].map(s=><option key={s} value={s}>{s.replace('_',' ')}</option>)}</select><select aria-label={'Consultant for '+e.name} value={e.assigned_to_id??''} onChange={x=>updateEnquiry(e.id,{assigned_to_id:x.target.value?Number(x.target.value):null})}><option value="">Unassigned</option>{staff.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select><button className="outline tiny" onClick={()=>openNotes(e.id)}>Notes</button></div>)}{!enquiries.length&&<p>No enquiries yet.</p>}</div></details>
-    <details className="category-operations"><summary>Cashback records <span>{cashback.length}</span></summary><div className="category-operations-inner">{user.role==='admin'&&<form className="cashback-form" onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);await action(()=>api('/api/admin/cashback',{method:'POST',body:JSON.stringify({enquiry_id:Number(f.get('enquiry_id')),amount:f.get('amount')?Number(f.get('amount')):null,currency:'GBP',status:'under_review'})}),'Cashback record created')}}><label>Enquiry<select name="enquiry_id" required><option value="">Select enquiry</option>{enquiries.filter(e=>!cashback.some(c=>c.enquiry_id===e.id)).map(e=><option key={e.id} value={e.id}>{e.name} · {e.property}</option>)}</select></label><label>Amount<input name="amount" type="number" min="0" step=".01"/></label><button className="primary" type="submit">Create record</button></form>}{cashback.map(c=><div className="category-cashback" key={c.id}><strong>Enquiry #{c.enquiry_id}</strong><span>{c.amount===null?'Amount pending':money(c.amount,c.currency,'week').split('/')[0]}</span><select value={c.status} disabled={user.role!=='admin'} onChange={e=>changeCashback(c,e.target.value)}>{['under_review','eligible','approved','paid','ineligible'].map(s=><option key={s} value={s}>{s.replace('_',' ')}</option>)}</select></div>)}</div></details></>}
-    {module==='Team Access'&&user.role==='admin'&&<details open className="category-operations"><summary>Team access and audit trail</summary><div className="category-operations-inner"><div className="category-staff">{staff.map(s=><div key={s.id}><strong>{s.name}</strong><small>{s.email} · {s.role}</small>{s.id!==user.id&&<button className="outline tiny" onClick={()=>action(()=>api('/api/admin/staff/'+s.id,{method:'PATCH',body:JSON.stringify({active:false})}),'Staff access revoked')}>Deactivate</button>}</div>)}</div><form className="category-staff-create" onSubmit={async e=>{e.preventDefault();await action(()=>api('/api/admin/staff',{method:'POST',body:JSON.stringify({name:staffName,email:staffEmail,username:staffUsername||null,password:staffPassword,role:'editor'})}),'Editor created');setStaffName('');setStaffEmail('');setStaffUsername('');setStaffPassword('')}}><h3>Add editor</h3><label>Name<input required value={staffName} onChange={e=>setStaffName(e.target.value)}/></label><label>Email<input type="email" required value={staffEmail} onChange={e=>setStaffEmail(e.target.value)}/></label><label>Username (optional)<input type="text" value={staffUsername} onChange={e=>setStaffUsername(e.target.value)} placeholder="e.g. editor.jane" minLength={3} maxLength={32}/></label><label>Temporary password (minimum 12 characters)<input type="password" minLength={12} required value={staffPassword} onChange={e=>setStaffPassword(e.target.value)}/></label><button className="primary">Create editor</button></form><h3>Recent changes</h3>{audit.slice(0,15).map((a,i)=><p key={i} className="audit-entry">{a.actor}: {a.event} #{a.reference} · {fmt(a.at)}</p>)}</div></details>}
-
-     </div>
-    </section>
-   </div>}
   </div>
   {(editing||creating)&&<PropertyEditor source={editing} close={()=>{setEditing(null);setCreating(false)}} saved={()=>{refresh().then(()=>{setEditing(null);setCreating(false);setTab('All Pages');setNotice('Property saved as draft')})}} editRoom={chosen=>{if(!editing)return;setEditing(null);setRoomParent(editing);setRoom(chosen)}}/>}
   {roomParent&&<RoomManager p={roomParent} close={()=>setRoomParent(null)} saved={()=>{refresh();setRoomParent(null);setNotice('Room changes saved')}} current={room} setCurrent={setRoom}/>}
@@ -376,7 +341,6 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
   {preview&&<div className="category-preview-overlay"><div className="category-preview-bar"><strong>Preview · {preview.name} {preview.published?'':'(Draft)'}</strong><button className="outline tiny" onClick={()=>setPreview(null)}>Close preview <X size={15}/></button></div><div className="category-preview-scroll"><Listing slug={preview.slug} go={go} user={user} previewData={preview}/></div></div>}
   {previewHTML&&!selectedTemplate&&<div className="category-preview-overlay"><div className="category-preview-bar"><strong>Editorial page preview</strong><button className="outline tiny" onClick={()=>setPreviewHTML('')}>Close <X size={15}/></button></div><iframe title="Editorial page preview" sandbox="" className="category-preview-full" srcDoc={previewHTML}/></div>}
   {editEditorial&&<EditorialEditor page={editEditorial} templates={templates} close={()=>setEditEditorial(null)} onSaved={async()=>{await refresh();setEditEditorial(null);setNotice('Page saved')}}/>}
-  {selectedEnquiry!==null&&<div className="drawer-shade"><div className="drawer category-notes"><div className="drawer-header"><h2>Enquiry #{selectedEnquiry} · Notes</h2><button onClick={()=>setSelectedEnquiry(null)} aria-label="Close notes"><X/></button></div><div className="category-notes-body">{notes.map(n=><div key={n.id} className="note-card"><strong>{n.by}</strong><p>{n.message}</p><small>{fmt(n.created_at)}</small></div>)}{!notes.length&&<p>No notes added yet.</p>}<textarea aria-label="Consultant note" rows={4} value={noteText} onChange={e=>setNoteText(e.target.value)}/><button className="primary" onClick={addNote} disabled={!noteText.trim()}>Add note</button></div></div></div>}
  </main>
 }
 async function apiText(path:string):Promise<string>{const response=await fetch(path,{headers:token?{Authorization:'Bearer '+token}:{}});if(!response.ok)throw new Error('Preview unavailable ('+response.status+')');return response.text()}

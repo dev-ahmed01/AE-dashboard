@@ -31,7 +31,7 @@ def test_fifteen_visual_areas_prefilled_and_editable_without_touching_master(cli
     assert all(f["key"].startswith(("about.","neighbourhood.","location."))
                for f in all_fields if f["kind"] == "cta_link")
     assert not any(f["kind"] == "cta_link" for f in result["sections"][0]["fields"])
-    assert {f["key"] for f in result["sections"][-1]["fields"]} >= {"hero.room_cta","hero.enquiry_cta"}
+    assert {f["key"] for f in next(part for part in result["sections"] if part["id"]=="enquiry")["fields"]} >= {"hero.room_cta","hero.enquiry_cta"}
     payment = next(part for part in result["sections"] if part["id"] == "payments")
     assert sum(f["key"].startswith("payments.card_") for f in payment["fields"]) == 8
     about = next(part for part in result["sections"] if part["id"] == "about")

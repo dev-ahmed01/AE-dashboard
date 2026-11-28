@@ -243,6 +243,7 @@ class ContentTemplate(Base):
 class EditorialPage(Base):
     __tablename__='editorial_pages'
     id:Mapped[int]=mapped_column(primary_key=True)
+    page_module:Mapped[str]=mapped_column(String(20),nullable=False,default='category')
     template_id:Mapped[int]=mapped_column(ForeignKey('content_templates.id'))
     title:Mapped[str]=mapped_column(String(220))
     slug:Mapped[str]=mapped_column(String(240),unique=True)
@@ -1576,7 +1577,7 @@ def _template_info(t):
     return {'id':t.id,'name':t.name,'approved':t.approved,'sections':t.sections,'fields':t.fields,'revision':_template_revision(t)}
 
 def _editorial_info(p):
-    return {'id':p.id,'kind':'editorial','template_id':p.template_id,'title':p.title,'slug':p.slug,'values':p.values,'seo_title':p.seo_title,'meta_description':p.meta_description,'noindex':p.noindex,'published':p.published,'archived':p.archived,'edit_version':p.edit_version,'published_version':p.published_version,'has_unpublished_changes':bool(p.published and p.published_version!=p.edit_version)}
+    return {'id':p.id,'kind':'editorial','page_module':p.page_module,'template_id':p.template_id,'title':p.title,'slug':p.slug,'values':p.values,'seo_title':p.seo_title,'meta_description':p.meta_description,'noindex':p.noindex,'published':p.published,'archived':p.archived,'edit_version':p.edit_version,'published_version':p.published_version,'has_unpublished_changes':bool(p.published and p.published_version!=p.edit_version)}
 
 def _render_editorial(t,p,preview=False):
     soup=BeautifulSoup(t.source_html,'html.parser')
@@ -1765,6 +1766,7 @@ def preview_template(id:int,_:User=Depends(require_admin),db:Session=Depends(get
 
 class EditorialInput(BaseModel):
     template_id:int
+    page_module:Literal['category','solution']='category'
     title:str=Field(min_length=3,max_length=220)
     slug:str=''
     values:dict[str,str]=Field(default_factory=dict)
@@ -1785,7 +1787,7 @@ def create_editorial_page(data:EditorialInput,user:User=Depends(require_admin),d
     if not slug or db.scalar(select(EditorialPage).where(EditorialPage.slug==slug)):raise HTTPException(409,'Page slug in use')
     allowed={f['key'] for f in t.fields if f['mode']=='page'}
     if any(k not in allowed or not isinstance(v,str) for k,v in data.values.items()):raise HTTPException(422,'Values contain fields that are not editable')
-    p=EditorialPage(template_id=t.id,title=data.title,slug=slug,values=data.values,seo_title=data.seo_title,meta_description=data.meta_description,noindex=data.noindex)
+    p=EditorialPage(template_id=t.id,page_module=data.page_module,title=data.title,slug=slug,values=data.values,seo_title=data.seo_title,meta_description=data.meta_description,noindex=data.noindex)
     db.add(p);db.flush();log(db,user,'editorial.create',str(p.id));db.commit();return _editorial_info(p)
 
 @app.patch('/api/admin/pages/{id}')
@@ -1797,6 +1799,7 @@ def update_editorial_page(id:int,data:EditorialInput,user:User=Depends(require_a
     if data.edit_version is None:raise HTTPException(428,'edit_version required')
     if data.edit_version!=p.edit_version:raise HTTPException(409,'Page changed by another editor')
     if data.template_id!=p.template_id:raise HTTPException(422,'Template cannot change after page creation')
+    if 'page_module' in data.model_fields_set and data.page_module!=p.page_module:raise HTTPException(422,'Page module cannot change after creation')
     t=db.get(ContentTemplate,p.template_id)
     allowed={f['key'] for f in t.fields if f['mode']=='page'}
     if any(k not in allowed or not isinstance(v,str) for k,v in data.values.items()):raise HTTPException(422,'Only approved variable fields may be edited')

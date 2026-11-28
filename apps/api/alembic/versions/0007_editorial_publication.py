@@ -21,6 +21,9 @@ def upgrade():
                    sa.Column('published_noindex',sa.Boolean(),nullable=True)):
         if column.name not in columns:
             op.add_column('editorial_pages',column)
+    # The current ORM includes the later page-module classification.
+    if 'page_module' not in columns:
+        op.add_column('editorial_pages',sa.Column('page_module',sa.String(20),nullable=False,server_default='category'))
     with Session(bind=bind,join_transaction_mode='rollback_only') as db:
         pages=db.scalars(sa.select(EditorialPage).where(EditorialPage.published.is_(True),EditorialPage.archived.is_(False),EditorialPage.published_html.is_(None))).all()
         for page in pages:
