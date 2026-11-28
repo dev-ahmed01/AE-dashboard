@@ -43,7 +43,7 @@ from custom_canvas import valid_blocks
 from archive_runtime import render_archive, city_slug
 from latest_property_runtime import render_latest
 from native_layout import ORDER as NATIVE_LAYOUT_ORDER,validate_layout
-from template_sample import template_sample, should_autofill_template, listing2_sample, should_prefill_listing2
+from template_sample import template_sample, should_autofill_template, listing2_sample, should_prefill_listing2, listing2_photo
 from editor_preview import render_draft, draft_values
 from demo_seed import seed_kingston
 from project_inspector import inspect_project, extract_html_from_zip
@@ -498,7 +498,7 @@ class MediaInput(BaseModel):
     @field_validator('url')
     @classmethod
     def valid_web_image(cls, value: str):
-        if not (re.fullmatch(r'https://[^\s]+', value) or re.fullmatch(r'/api/media/[1-9][0-9]*',value) or re.fullmatch(r'/accom-template/assets/[a-z0-9_-]+\.(?:webp|png|jpg)',value)):
+        if not (re.fullmatch(r'https://[^\s]+', value) or re.fullmatch(r'/api/media/[1-9][0-9]*',value) or re.fullmatch(r'/api/template-assets/listing2/[1-5]',value) or re.fullmatch(r'/accom-template/assets/[a-z0-9_-]+\.(?:webp|png|jpg)',value)):
             raise ValueError('Use an HTTPS image URL or an image from the Accom media library')
         return value
 
@@ -671,6 +671,7 @@ def _require_publish_ready(p, db):
     if not p.description or len(p.description.strip())<25:errors.append('Description (at least 25 characters)')
     if not p.gallery:errors.append('At least one approved property photo')
     if p.is_demo:errors.append('Convert demonstration listing to verified property before publishing')
+    if any(str(photo.get('url','')).startswith('/api/template-assets/listing2/') for photo in (p.gallery or [])+(p.floorplans or [])):errors.append('Replace original template photos with approved property photos')
     if any(t.get('illustrative') for r in p.rooms for t in (r.tenancies or [])):
         errors.append('Illustrative tenancy prices cannot be published')
     rooms=db.scalars(select(Room).where(Room.property_id==p.id,Room.active.is_(True))).all()
@@ -1054,6 +1055,12 @@ REFERENCE_LAYOUTS={
                'sections':['Hero','Search and filters','Property cards','Guidance rail','Comparison controls']},
 }
 REFERENCE_CSP="default-src 'none'; img-src data: https:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; script-src 'none'"
+
+@app.get('/api/template-assets/listing2/{index}')
+def approved_listing2_photo(index:int):
+    try:raw=listing2_photo(index)
+    except (ValueError,IndexError):raise HTTPException(404,'Template photo not found')
+    return Response(raw,media_type='image/webp',headers={'Cache-Control':'public,max-age=3600','X-Content-Type-Options':'nosniff'})
 
 @app.get('/api/admin/cms/reference-layouts')
 def reference_layouts(_:User=Depends(require_admin)):
