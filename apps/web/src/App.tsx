@@ -404,13 +404,13 @@ const MASTER_PREVIEW_SELECTOR:Record<string,string> = {
  top:'#property-identity', gallery:'#weGal', overview:'#overview', about:'#about', tours:'#tours',
  amenities:'#amenities', rooms:'#rooms', rules:'#rules', payments:'#payments', ambassadors:'#ambassadors',
  floorplan:'#floorplan', neighbourhood:'#neighbourhood', faqs:'#faqs',
- location:'#location', reviews:'#reviews', enquiry:'.booking-card',
+ location:'#location', reviews:'#reviews', enquiry:'.booking-card', offers:'#offers', 'similar-properties':'#similar-properties',
 }
 
 function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;close:()=>void;saved:()=>void;editRoom:(room:Room|null)=>void}){
  const [form,setForm]=useState({...defaults,...(source||{}),gallery:(source?.gallery||[]).map((photo,i):Media=>({...photo,layout:photo.layout||(i===0?'large':'regular')}))})
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
- const [activeSection,setActiveSection]=useState('top')
+ const [activeSection,setActiveSection]=useState('gallery')
  const [rightTab,setRightTab]=useState<'preview'|'seo'|'static'>('preview')
  const [contentSections,setContentSections]=useState<MasterSection[]>([])
  const [contentError,setContentError]=useState('')
@@ -479,43 +479,41 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
   return()=>query.removeEventListener('change',update)
  },[])
  const sourceSections=[
-  {id:'top',name:'Hero & gallery'},
+  {id:'gallery',name:'Photo gallery'},{id:'top',name:'Property identity'},
   {id:'overview',name:'Residence overview'},
-  {id:'about',name:'Property details'},
-  {id:'tours',name:'Photo categories & tour'},
+  {id:'offers',name:'Offers'},
   {id:'amenities',name:'Amenities & bills'},
   {id:'rooms',name:'Rooms & price choices'},
   {id:'rules',name:'House rules'},
   {id:'payments',name:'Payments & fees'},
-  {id:'floorplan',name:'Floor plans'},
-  {id:'neighbourhood',name:'Neighbourhood'},
+  {id:'ambassadors',name:'Ambassadors'},
   {id:'faqs',name:'FAQs'},
   {id:'location',name:'Landmarks & location'},
-  {id:'reviews',name:'Student reviews'}
+  {id:'reviews',name:'Student reviews'},{id:'similar-properties',name:'Similar properties'},{id:'enquiry',name:'Enquiry sidebar'}
  ]
  const jumpSource=(id:string)=>{
   setSourceSection(id)
   try{previewFrameRef.current?.contentDocument?.querySelector(MASTER_PREVIEW_SELECTOR[id])?.scrollIntoView({block:'start'})}catch{}
  }
- const sections=[
-  {id:'top',title:'Property identity',desc:'Property name, address and university',index:'01',icon:Home},
-  {id:'gallery',title:'Photo gallery',desc:'Hero gallery images, captions and layout',index:'02',icon:ImageIcon},
-  {id:'overview',title:'Residence overview',desc:'Introductory description and highlight cards',index:'03',icon:LayoutDashboard},
-  {id:'about',title:'Living experience',desc:'Property story and room-type explanation',index:'04',icon:Sparkles},
-  {id:'tours',title:'Photos & virtual tours',desc:'Photo categories and tour information',index:'05',icon:ImageIcon},
-  {id:'amenities',title:'Amenities & bills',desc:'Included facilities and bills explanation',index:'06',icon:Check},
-  {id:'rooms',title:'Rooms & tenancy plans',desc:'Room types, pricing and availability',index:'07',icon:LayoutDashboard},
-  {id:'rules',title:'House rules',desc:'Policies, cancellations and visitor rules',index:'08',icon:ShieldCheck},
-  {id:'payments',title:'Payments & fees',desc:'Payment information, fees and offers',index:'09',icon:Wallet},
-  {id:'floorplan',title:'Floor plans',desc:'Plan images and viewing requests',index:'10',icon:ImageIcon},
-  {id:'neighbourhood',title:'Neighbourhood',desc:'Surrounding area and locality photo',index:'11',icon:MapPin},
-  {id:'faqs',title:'Frequently asked questions',desc:'Resident questions with individual answers',index:'12',icon:Search},
-  {id:'location',title:'Location & landmarks',desc:'Landmarks and route information',index:'13',icon:Compass},
-  {id:'reviews',title:'Student reviews',desc:'Verified review content and attribution',index:'14',icon:Heart},
-  {id:'enquiry',title:'Enquiry & CTA panel',desc:'Sticky side panel and enquiry buttons',index:'15',icon:ArrowRight},
-  {id:'ambassadors',title:'Ambassador programme',desc:'Optional verified student support programme',index:'16',icon:Heart},
+ const allSections=[
+  {id:'gallery',title:'Photo gallery',desc:'Gallery images and categories',icon:ImageIcon},
+  {id:'top',title:'Property identity',desc:'Property name, address and university',icon:Home},
+  {id:'overview',title:'About property',desc:'Description and property highlights',icon:LayoutDashboard},
+  {id:'offers',title:'Offers',desc:'Cashback, discounts and promotions',icon:Wallet},
+  {id:'amenities',title:'Amenities & bills',desc:'Included facilities',icon:Check},
+  {id:'location',title:'Location & landmarks',desc:'Shared address, map and nearby places',icon:Compass},
+  {id:'ambassadors',title:'Ambassador programme',desc:'Student support programmes',icon:Heart},
+  {id:'rooms',title:'Rooms & tenancy plans',desc:'Room types, rates and availability',icon:LayoutDashboard},
+  {id:'rules',title:'House rules',desc:'Policies and cancellation conditions',icon:ShieldCheck},
+  {id:'payments',title:'Payments & fees',desc:'Payment information and terms',icon:Wallet},
+  {id:'faqs',title:'FAQs',desc:'Questions and answers',icon:Search},
+  {id:'reviews',title:'Student reviews',desc:'Reviews and attribution',icon:Heart},
+  {id:'similar-properties',title:'Similar properties',desc:'Linked published listings',icon:LayoutDashboard},
+  {id:'enquiry',title:'Enquiry sidebar',desc:'Linked name, prices and nearby places',icon:ArrowRight},
  ]
- const copyFields=(contentSections.find(section=>section.id===activeSection)?.fields||[]).filter(field=>field.key!=='location.cta_link')
+ const ordered=['gallery','top',...(form.section_order.length?form.section_order:NATIVE_ORDER),'enquiry']
+ const sections=ordered.flatMap((id,i)=>{const section=allSections.find(x=>x.id===id);return section?[{...section,index:String(i+1).padStart(2,'0')}]:[]})
+ const copyFields=contentSections.filter(section=>section.id===activeSection||(activeSection==='overview'&&section.id==='about')).flatMap(section=>section.fields).filter(field=>field.key!=='location.cta_link'&&!['about.detail_1','about.detail_2','about.room_guide_title','about.room_guide_note','about.rooms_cta_label','about.rooms_cta_link'].includes(field.key))
  const copyGroups=[...new Set(copyFields.map(field=>field.group))].map(name=>({name,fields:copyFields.filter(field=>field.group===name)}))
  const applyTemplateSample=(sample:Record<string,unknown>)=>{
   setForm(previous=>{
@@ -755,6 +753,8 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
        </div>}
        {activeSection==='payments'&&<div className="accom-fields-group">
         <RepeatableField title="Payment policies and fees" items={form.payment_policies} create={()=>({question:'',answer:''})} onChange={v=>set('payment_policies',v)} describe={v=>v.question||'New payment policy'} render={(v,change)=><><label>Policy title<input value={v.question} onChange={e=>change({...v,question:e.target.value})}/></label><label>Confirmed payment terms<textarea rows={3} value={v.answer} onChange={e=>change({...v,answer:e.target.value})}/></label></>}/>
+       </div>}
+       {activeSection==='offers'&&<div className="accom-fields-group">
         <RepeatableField title="Offers and promotions" items={form.offers} create={()=>({title:'',description:'',valid_until:''})} onChange={v=>set('offers',v)} describe={v=>v.title||'New offer'} render={(v,change)=><><label>Offer title<input value={v.title} onChange={e=>change({...v,title:e.target.value})}/></label><label>Details<textarea rows={2} value={v.description} onChange={e=>change({...v,description:e.target.value})}/></label><label>Valid until<input type="date" value={v.valid_until||''} onChange={e=>change({...v,valid_until:e.target.value})}/></label></>}/>
        </div>}
        {activeSection==='ambassadors'&&<div className="accom-fields-group">
@@ -775,6 +775,8 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
         <label>Review source URL<input type="url" value={form.review_source_url||''} onChange={e=>set('review_source_url',e.target.value)}/></label>
         <div className="form-grid"><label>Review score (0–5)<input type="number" min="0" max="5" step=".1" value={form.review_score??''} onChange={e=>set('review_score',e.target.value?Number(e.target.value):null)}/></label><label>Review count<input type="number" min="0" value={form.review_count??''} onChange={e=>set('review_count',e.target.value?Number(e.target.value):null)}/></label></div>
        </div>}
+       {activeSection==='similar-properties'&&<p className="accom-fields-help">Listings are selected from published properties using city and comparable room prices.</p>}
+       {activeSection==='enquiry'&&<div className="ae-linked-location"><label>Property name<input readOnly value={form.name}/></label><label>Address<input readOnly value={[form.address,form.city,form.postcode,form.country].filter(Boolean).join(', ')}/></label><button type="button" className="outline tiny" onClick={()=>setActiveSection('top')}>Edit property identity</button><button type="button" className="outline tiny" onClick={()=>setActiveSection('rooms')}>Edit room prices</button><button type="button" className="outline tiny" onClick={()=>setActiveSection('location')}>Edit nearby landmarks</button></div>}
        {activeSection==='top'&&copyEditor}
 
 
