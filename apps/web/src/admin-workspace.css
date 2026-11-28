@@ -267,3 +267,19 @@
 .ae-listing-template .ae-template-section-fields label{display:grid;gap:6px}
 .ae-listing-template .we-template-toolbar-actions button{min-height:43px}
 @media(max-width:56.25em){.category-shell .we-add-workspace{grid-template-columns:minmax(0,1fr)}.category-shell .we-add-form,.category-shell .we-add-preview{padding:1rem}.category-shell .we-add-preview{position:static}.ae-listing-template .we-template-section-row{grid-template-columns:20px 28px minmax(0,1fr) 84px 32px;gap:6px;padding:10px}.ae-listing-template .we-template-toolbar{flex-wrap:wrap}.ae-listing-template .we-template-toggle{font-size:10px}}
+
+
+.category-shell .category-sidebar-brand{margin:0 0 1.75rem;padding:.5rem .875rem 0}
+.category-shell .category-sidebar .brand-icon{width:2rem;height:2rem;border-radius:50%;font-size:0;letter-spacing:0}
+.category-shell .category-sidebar .brand-icon>span{display:none}
+.category-shell .category-sidebar .brand-icon:after{content:'';position:absolute;top:.42rem;right:.38rem;width:.44rem;height:.44rem;border-radius:50%;background:white}
+.category-shell .category-sidebar .brand-text{font:800 1.55rem/1 'Bricolage Grotesque',Poppins,sans-serif;letter-spacing:-.07em}
+.category-shell .category-sidebar .brand-text small{font:700 .55rem/1.5 Poppins,sans-serif;letter-spacing:.18em;margin-top:.2rem}
+.category-shell .category-table-header,.category-shell .category-page-row{grid-template-columns:2rem minmax(10rem,2fr) minmax(7rem,1.2fr) minmax(5rem,.75fr) minmax(7rem,1fr) 4rem}
+.category-shell .category-table-header input,.category-shell .category-page-row input[type=checkbox]{appearance:none;width:18px;height:18px;min-height:0;padding:0;border:1px solid #a7a19b;border-radius:5px;background:#fff;display:grid;place-items:center;cursor:pointer}
+.category-shell .category-table-header input:checked,.category-shell .category-page-row input:checked{background:#ed2024;border-color:#ed2024}
+.category-shell .category-table-header input:checked:after,.category-shell .category-page-row input:checked:after{content:'✓';color:#fff;font-size:13px;font-weight:700}
+.category-shell .category-filters button{border:1px solid #e7e1dc;background:#fff;border-radius:10px;min-height:2.5rem;color:#68615c}
+.category-shell .category-filters button.selected{background:#fff5f5;color:#ed2024;border:1px solid #ed2024}
+.category-shell .category-tabs button.active:after{display:none}
+.ae-bulk-actions{display:flex;gap:10px;align-items:center;background:white;padding:10px;border-bottom:1px solid #eee}
