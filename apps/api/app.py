@@ -1339,6 +1339,7 @@ def latest_property_script():
 def seo_property(slug:str,preview_token:str|None=None,db:Session=Depends(get_db)):
     p=db.scalar(select(Property).where(Property.slug==slug))
     if not p:return _redirect_or_404(db,'/property/'+slug) if not preview_token else _not_found()
+    preview=False
     if preview_token:
         try:
             claim=jwt.decode(preview_token,JWT_SECRET,algorithms=['HS256'])
