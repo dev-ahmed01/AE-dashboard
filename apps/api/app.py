@@ -4,6 +4,7 @@ This first implementation intentionally excludes rent collection and booking con
 """
 import os
 import re
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 import json
 import hashlib
@@ -29,16 +30,21 @@ from alembic.script import ScriptDirectory
 from argon2 import PasswordHasher
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, PlainTextResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, Response, RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field, field_validator, ConfigDict
 from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, create_engine, func, or_, select, text, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 from sqlalchemy.pool import StaticPool
 from original_runtime import render_property
-from page_content import describe, valid_overrides, SECTIONS
+from page_content import describe, valid_overrides, SECTIONS, FIELD_BY_KEY, valid_styles
+from custom_canvas import valid_blocks
+from archive_runtime import render_archive, city_slug
+from latest_property_runtime import render_latest
+from native_layout import ORDER as NATIVE_LAYOUT_ORDER,validate_layout
 from template_sample import template_sample, should_autofill_template
-from editor_preview import render_draft
+from editor_preview import render_draft, draft_values
 from demo_seed import seed_kingston
 from project_inspector import inspect_project, extract_html_from_zip
 
@@ -95,10 +101,17 @@ class Property(Base):
     university: Mapped[str] = mapped_column(String(180), default='')
     description: Mapped[str] = mapped_column(Text, default='')
     content_overrides: Mapped[dict] = mapped_column(JSON, default=dict)
+    visual_styles: Mapped[dict] = mapped_column(JSON,default=dict,nullable=False)
+    published_snapshot: Mapped[dict | None] = mapped_column(JSON,nullable=True)
+    published_version: Mapped[int | None] = mapped_column(Integer,nullable=True)
+    custom_layers: Mapped[list] = mapped_column(JSON,default=list,nullable=False)
     highlights: Mapped[list] = mapped_column(JSON, default=list)
     highlight_descriptions: Mapped[list] = mapped_column(JSON, default=list)
     amenities: Mapped[list] = mapped_column(JSON, default=list)
     policies: Mapped[list] = mapped_column(JSON, default=list)
+    payment_policies: Mapped[list] = mapped_column(JSON,default=list,nullable=False)
+    ambassadors: Mapped[list] = mapped_column(JSON,default=list,nullable=False)
+    section_order: Mapped[list] = mapped_column(JSON,default=list,nullable=False)
     faq: Mapped[list] = mapped_column(JSON, default=list)
     landmarks: Mapped[list] = mapped_column(JSON, default=list)
     gallery: Mapped[list] = mapped_column(JSON, default=list)
@@ -232,6 +245,7 @@ class ContentTemplate(Base):
 class EditorialPage(Base):
     __tablename__='editorial_pages'
     id:Mapped[int]=mapped_column(primary_key=True)
+    page_module:Mapped[str]=mapped_column(String(20),nullable=False,default='category')
     template_id:Mapped[int]=mapped_column(ForeignKey('content_templates.id'))
     title:Mapped[str]=mapped_column(String(220))
     slug:Mapped[str]=mapped_column(String(240),unique=True)
@@ -242,6 +256,31 @@ class EditorialPage(Base):
     published:Mapped[bool]=mapped_column(Boolean,default=False)
     archived:Mapped[bool]=mapped_column(Boolean,default=False)
     edit_version:Mapped[int]=mapped_column(Integer,default=1,nullable=False)
+    published_html:Mapped[str | None]=mapped_column(Text,nullable=True)
+    published_version:Mapped[int | None]=mapped_column(Integer,nullable=True)
+    published_noindex:Mapped[bool | None]=mapped_column(Boolean,nullable=True)
+
+class CmsDefaults(Base):
+    __tablename__='cms_defaults'
+    id:Mapped[int]=mapped_column(primary_key=True)
+    version:Mapped[int]=mapped_column(Integer,nullable=False,default=1)
+    static_sections:Mapped[list]=mapped_column(JSON,nullable=False,default=list)
+    shared_copy:Mapped[dict]=mapped_column(JSON,nullable=False,default=dict)
+    section_order:Mapped[list]=mapped_column(JSON,nullable=False,default=list)
+
+class SharedBinding(Base):
+    __tablename__='shared_bindings'
+    property_id:Mapped[int]=mapped_column(ForeignKey('properties.id',ondelete='CASCADE'),primary_key=True)
+    keys:Mapped[list]=mapped_column(JSON,nullable=False,default=list)
+
+class SeoRedirect(Base):
+    __tablename__='seo_redirects'
+    id:Mapped[int]=mapped_column(primary_key=True)
+    source:Mapped[str]=mapped_column(String(280),unique=True,nullable=False)
+    destination:Mapped[str]=mapped_column(String(280),nullable=False)
+    status_code:Mapped[int]=mapped_column(Integer,nullable=False,default=301)
+    active:Mapped[bool]=mapped_column(Boolean,nullable=False,default=True)
+    version:Mapped[int]=mapped_column(Integer,nullable=False,default=1)
 
 class Audit(Base):
     __tablename__ = 'audit_logs'
@@ -389,11 +428,51 @@ def _headline_rate(p):
     cheapest = min(rated, key=lambda r:r.price)
     return (float(cheapest.price), cheapest.currency, cheapest.price_period, '')
 
+# Snapshot approved content and inventory. Operational room withdrawals are
+# always honoured immediately, even while a newer draft awaits publication.
+PUBLICATION_FIELDS = ('name','slug','city','country','address','postcode','university','description',
+    'gallery','highlights','highlight_descriptions','amenities','policies','payment_policies','ambassadors','section_order','faq','landmarks','floorplans',
+    'tour_url','offers','reviews','review_source_url','review_score','review_count','content_overrides',
+    'visual_styles','custom_layers','seo_title','meta_description','noindex','nofollow','noarchive',
+    'noimageindex','nosnippet','static_sections','canonical_override','is_demo')
+
+def capture_property_snapshot(p):
+    fields={key:getattr(p,key) for key in PUBLICATION_FIELDS}
+    if fields['review_score'] is not None:fields['review_score']=float(fields['review_score'])
+    fields['custom_layers']=[b for b in (fields['custom_layers'] or []) if not b.get('hidden')]
+    fields['rooms']=[room_json(r) for r in p.rooms if r.active and r.availability!='unavailable']
+    return fields
+
+def published_property(p):
+    if not isinstance(p,Property):return p
+    data=p.published_snapshot
+    if not isinstance(data,dict):
+        # Compatibility with legacy rows until their transactional migration is complete.
+        data=capture_property_snapshot(p)
+    fields={key:data.get(key,[] if key in ('payment_policies','ambassadors','section_order') else None) for key in PUBLICATION_FIELDS}
+    live={r.id:r for r in p.rooms}
+    rooms=[]
+    for value in data.get('rooms',[]):
+        r=live.get(value['id'])
+        if not r or not r.active or r.availability=='unavailable':continue
+        record=dict(value)
+        # An approved room that now requires confirmation must not advertise
+        # an available rate. Conversely, newly available rooms need approval.
+        if r.availability!='available':record['availability']=r.availability
+        for key in ('available_from','rate_checked_at'):
+            record[key]=date.fromisoformat(record[key]) if record.get(key) else None
+        if record.get('price') is not None:record['price']=Decimal(str(record['price']))
+        rooms.append(SimpleNamespace(**record))
+    return SimpleNamespace(**fields,id=p.id,rooms=rooms,published=p.published,archived=p.archived,
+        edit_version=p.published_version or p.edit_version,verified_at=p.verified_at)
+
 def prop_json(p, detail=False, staff=False):
+    if not staff and isinstance(p,Property) and p.published:p=published_property(p)
     rooms=[room_json(r) for r in p.rooms if staff or (r.active and r.availability!='unavailable')]
     price,currency,period,note=_headline_rate(p)
     d={'id':p.id,'name':p.name,'slug':p.slug,'city':p.city,'country':p.country,'address':p.address,'postcode':p.postcode,'university':p.university,'description':p.description,'gallery':p.gallery,'published':p.published,'archived':p.archived,'is_demo':p.is_demo,'edit_version':p.edit_version,'verified_at':p.verified_at.isoformat() if p.verified_at else None,'from_price':price,'price_note':note,'currency':currency,'price_period':period}
-    if detail:d.update({'highlights':p.highlights,'highlight_descriptions':p.highlight_descriptions,'amenities':p.amenities,'policies':p.policies,'faq':p.faq,'landmarks':p.landmarks,'floorplans':p.floorplans,'tour_url':p.tour_url,'offers':p.offers,'reviews':p.reviews,'review_source_url':p.review_source_url,'review_score':float(p.review_score) if p.review_score is not None else None,'review_count':p.review_count,'content_overrides':p.content_overrides or {},'seo_title':p.seo_title,'meta_description':p.meta_description,'noindex':p.noindex,'nofollow':p.nofollow,'noarchive':p.noarchive,'noimageindex':p.noimageindex,'nosnippet':p.nosnippet,'static_sections':p.static_sections or [],'canonical_override':p.canonical_override,'rooms':rooms})
+    if staff and isinstance(p,Property):d.update({'published_version':p.published_version,'has_unpublished_changes':bool(p.published and p.published_version!=p.edit_version)})
+    if detail:d.update({'highlights':p.highlights,'highlight_descriptions':p.highlight_descriptions,'amenities':p.amenities,'policies':p.policies,'payment_policies':p.payment_policies or [],'ambassadors':p.ambassadors or [],'section_order':p.section_order or [],'faq':p.faq,'landmarks':p.landmarks,'floorplans':p.floorplans,'tour_url':p.tour_url,'offers':p.offers,'reviews':p.reviews,'review_source_url':p.review_source_url,'review_score':float(p.review_score) if p.review_score is not None else None,'review_count':p.review_count,'content_overrides':p.content_overrides or {},'visual_styles':p.visual_styles or {},'custom_layers':(p.custom_layers or []) if staff else [b for b in (p.custom_layers or []) if not b.get('hidden')],'seo_title':p.seo_title,'meta_description':p.meta_description,'noindex':p.noindex,'nofollow':p.nofollow,'noarchive':p.noarchive,'noimageindex':p.noimageindex,'nosnippet':p.nosnippet,'static_sections':p.static_sections or [],'canonical_override':p.canonical_override,'rooms':rooms})
     return d
 
 def slugify(t):
@@ -426,6 +505,19 @@ class MediaInput(BaseModel):
 class PairInput(BaseModel):
     question: str = Field(min_length=2,max_length=240)
     answer: str = Field(min_length=2,max_length=3500)
+class AmbassadorInput(BaseModel):
+    title:str=Field(min_length=2,max_length=180)
+    description:str=Field(min_length=2,max_length=1500)
+    image_url:str=Field(default='',max_length=2048)
+    image_alt:str=Field(default='',max_length=240)
+
+    @field_validator('image_url')
+    @classmethod
+    def validate_photo(cls,value):
+        if value and not (re.fullmatch(r'https://[^\s<>"\']+',value) or re.fullmatch(r'/api/media/[1-9][0-9]*',value)):
+            raise ValueError('Use an HTTPS image or uploaded media URL')
+        return value
+
 class LandmarkInput(BaseModel):
     name: str = Field(min_length=2,max_length=200)
     detail: str = Field(min_length=2,max_length=240)
@@ -448,10 +540,30 @@ class PropertyInput(BaseModel):
     university: str = ''
     description: str = ''
     content_overrides: dict[str,str] = Field(default_factory=dict)
+    visual_styles: dict = Field(default_factory=dict)
+    custom_layers: list[dict] = Field(default_factory=list)
+
+    @field_validator('custom_layers')
+    @classmethod
+    def validate_custom_layers(cls,value):
+        try:return valid_blocks(value)
+        except TypeError:raise ValueError('Invalid custom layer value')
+
+    @field_validator('visual_styles')
+    @classmethod
+    def validate_visual_styles(cls,value):
+        return valid_styles(value)
     highlights: list[str] = Field(default_factory=list)
     highlight_descriptions: list[str] = Field(default_factory=list)
     amenities: list[str] = Field(default_factory=list)
     policies: list[PairInput] = Field(default_factory=list)
+    payment_policies: list[PairInput] = Field(default_factory=list,max_length=30)
+    ambassadors: list[AmbassadorInput] = Field(default_factory=list,max_length=12)
+    section_order:list[str]=Field(default_factory=list,max_length=11)
+
+    @field_validator('section_order')
+    @classmethod
+    def check_layout(cls,value):return validate_layout(value)
     faq: list[PairInput] = Field(default_factory=list)
     landmarks: list[LandmarkInput] = Field(default_factory=list)
     gallery: list[MediaInput] = Field(default_factory=list)
@@ -697,13 +809,11 @@ def me(user:User=Depends(require_user)):return user_json(user)
 
 @app.get('/api/properties')
 def properties(q:str='',city:str='',university:str='',room_type:str='',max_price:float|None=Query(default=None,ge=0),db:Session=Depends(get_db)):
-    qry=select(Property).where(Property.published.is_(True),Property.archived.is_(False))
-    if q:qry=qry.where(or_(Property.name.ilike('%'+q+'%'),Property.city.ilike('%'+q+'%'),Property.university.ilike('%'+q+'%')))
-    if city:qry=qry.where(Property.city.ilike('%'+city+'%'))
-    if university:qry=qry.where(Property.university.ilike('%'+university+'%'))
-    ps=db.scalars(qry.order_by(Property.name)).all()
     result=[]
-    for p in ps:
+    for p in _catalogue_rows(db):
+        if q and not any(q.casefold() in (getattr(p,key) or '').casefold() for key in ('name','city','university')):continue
+        if city and city.casefold() not in p.city.casefold():continue
+        if university and university.casefold() not in (p.university or '').casefold():continue
         rooms=[r for r in p.rooms if r.active and r.availability=='available']
         if room_type or max_price is not None:
             matching=[r for r in rooms if (not room_type or r.room_type.lower()==room_type.lower())
@@ -713,10 +823,53 @@ def properties(q:str='',city:str='',university:str='',room_type:str='',max_price
         result.append(prop_json(p))
     return result
 
+def _catalogue_rows(db):
+    rows=db.scalars(select(Property).where(Property.published.is_(True),Property.archived.is_(False))).all()
+    return sorted((v for p in rows if not (v:=published_property(p)).is_demo),key=lambda p:p.name.casefold())
+
+def _archive_item(p):
+    data=prop_json(p)
+    data['room_types']=sorted({r.room_type for r in _public_rooms(p) if r.room_type})
+    data['highlights']=list(p.highlights or [])
+    data['bills_included']=any(str(v).strip().lower() in ('bills included','all bills included','utility bills included') for v in [*(p.highlights or []),*(p.amenities or [])])
+    return data
+
+@app.get('/listings',response_class=HTMLResponse)
+@app.get('/listings/{slug}',response_class=HTMLResponse)
+def public_archive(slug:str|None=None,db:Session=Depends(get_db)):
+    records=_catalogue_rows(db)
+    city_map={}
+    for p in records:
+        key=city_slug(p.city)
+        if key:city_map.setdefault(key,p.city)
+    city=city_map.get(slug) if slug else None
+    if slug and not city:return _redirect_or_404(db,'/listings/'+slug)
+    selected=[p for p in records if not slug or city_slug(p.city)==slug]
+    indexable=any(not p.noindex for p in selected)
+    html=render_archive([_archive_item(p) for p in selected],sorted(city_map.items(),key=lambda item:item[1].lower()),PUBLIC_SITE_URL,city,indexable)
+    return HTMLResponse(html,headers={'Cache-Control':'no-cache','X-Robots-Tag':'index, follow' if indexable else 'noindex, follow',
+        'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'self'"})
+
+@app.get('/api/admin/cms/cities')
+def catalogue_cities(_:User=Depends(require_admin),db:Session=Depends(get_db)):
+    rows=db.scalars(select(Property).where(Property.archived.is_(False),Property.is_demo.is_(False)).order_by(Property.city)).all()
+    groups={}
+    def count(city,kind):
+        key=city_slug(city)
+        if key:groups.setdefault(key,{'slug':key,'city':city,'published':0,'drafts':0})[kind]+=1
+    for p in rows:
+        if p.published:count(published_property(p).city,'published')
+        if not p.published or p.published_version!=p.edit_version:count(p.city,'drafts')
+    return sorted(groups.values(),key=lambda g:g['city'].casefold())
+
+@app.get('/archive-assets/archive.js')
+def archive_script():
+    return Response((Path(__file__).with_name('cms_references')/'archive.js').read_text(encoding='utf-8'),media_type='application/javascript',headers={'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'})
+
 @app.get('/api/properties/{slug}')
 def public_property(slug:str,db:Session=Depends(get_db)):
     p=db.scalar(select(Property).where(Property.slug==slug,Property.published.is_(True),Property.archived.is_(False)))
-    if not p:raise HTTPException(404,'Listing not found')
+    if not p or published_property(p).is_demo:raise HTTPException(404,'Listing not found')
     return prop_json(p,True)
 
 @app.post('/api/enquiries',status_code=201)
@@ -724,10 +877,8 @@ def create_enquiry(data:EnquiryInput,request:Request,creds:HTTPAuthorizationCred
     _throttle(db,request,'enquiry',8,60)
     if not data.consent:raise HTTPException(422,'Contact consent is required')
     p=db.get(Property,data.property_id)
-    if not p or not p.published or p.archived:raise HTTPException(404,'Listing not found')
-    if data.room_id:
-        r=db.get(Room,data.room_id)
-        if not r or r.property_id!=p.id or not r.active or r.availability=='unavailable':raise HTTPException(422,'Room does not belong to listing')
+    if not p or not p.published or p.archived or published_property(p).is_demo:raise HTTPException(404,'Listing not found')
+    if data.room_id and not any(r.id==data.room_id for r in published_property(p).rooms):raise HTTPException(422,'Room is not available on the published listing')
     student=None
     if creds and len(JWT_SECRET)>=32:
         try:
@@ -754,13 +905,13 @@ def student_overview(user:User=Depends(require_user),db:Session=Depends(get_db))
     if enquiry_rows:
         ids=[e.id for e in enquiry_rows]
         cashback=[{'enquiry_id':c.enquiry_id,'amount':float(c.amount) if c.amount is not None else None,'currency':c.currency,'status':c.status} for c in db.scalars(select(Cashback).where(Cashback.enquiry_id.in_(ids))).all()]
-    return {'user':user_json(user),'saved':[prop_json(p) for s in saves if (p:=db.get(Property,s.property_id)) and p.published],'enquiries':[{'id':e.id,'property':db.get(Property,e.property_id).name,'status':e.status,'assigned_consultant':db.get(User,e.assigned_to_id).name if e.assigned_to_id and db.get(User,e.assigned_to_id) else None,'created_at':e.created_at.isoformat()} for e in enquiry_rows],'cashback':cashback}
+    return {'user':user_json(user),'saved':[prop_json(p) for s in saves if (p:=db.get(Property,s.property_id)) and p.published and not p.archived and not published_property(p).is_demo],'enquiries':[{'id':e.id,'property':db.get(Property,e.property_id).name,'status':e.status,'assigned_consultant':db.get(User,e.assigned_to_id).name if e.assigned_to_id and db.get(User,e.assigned_to_id) else None,'created_at':e.created_at.isoformat()} for e in enquiry_rows],'cashback':cashback}
 
 @app.post('/api/me/saved/{property_id}',status_code=201)
 def save_property(property_id:int,user:User=Depends(require_user),db:Session=Depends(get_db)):
     if user.role!='student':raise HTTPException(403,'Student account required')
     p=db.get(Property,property_id)
-    if not p or not p.published:raise HTTPException(404,'Listing not found')
+    if not p or not p.published or p.archived or published_property(p).is_demo:raise HTTPException(404,'Listing not found')
     if not db.scalar(select(SavedProperty).where(SavedProperty.student_id==user.id,SavedProperty.property_id==p.id)):
         db.add(SavedProperty(student_id=user.id,property_id=p.id));db.commit()
     return {'saved':True}
@@ -788,6 +939,149 @@ def _as_db(model):
     if isinstance(model,RoomInput):data['tenancies']=[t.model_dump(mode='json') for t in model.tenancies]
     return data
 
+
+# These are safe, site-wide headings and CTA labels, never property facts,
+# pricing, verification claims, or property-specific descriptions.
+SHARED_COPY_KEYS={
+    'hero.room_cta','hero.enquiry_cta','overview.title','about.room_guide_title',
+    'about.rooms_cta_label','tours.title','amenities.title','rooms.title',
+    'rules.title','payments.title','floorplan.title','floorplan.card_title',
+    'floorplan.cta_label','neighbourhood.title','neighbourhood.cta_label',
+    'faqs.title','location.title','location.cta_label','reviews.title',
+}
+
+class CmsDefaultsInput(BaseModel):
+    version:int=Field(ge=0)
+    static_sections:list[str]=Field(default_factory=list,max_length=16)
+    shared_copy:dict[str,str]=Field(default_factory=dict)
+    section_order:list[str]|None=None
+
+    @field_validator('section_order')
+    @classmethod
+    def check_layout(cls,value):return validate_layout(value) if value is not None else None
+
+    @field_validator('static_sections')
+    @classmethod
+    def validate_sections(cls,value):
+        allowed={key for key,_ in SECTIONS}
+        if len(set(value))!=len(value) or not set(value)<=allowed:
+            raise ValueError('Invalid or duplicate sections')
+        return value
+
+    @field_validator('shared_copy')
+    @classmethod
+    def validate_shared_copy(cls,value):
+        if not set(value)<=SHARED_COPY_KEYS:
+            raise ValueError('Only approved shared headings and action labels may be configured')
+        if any(not v.strip() or len(v)>120 for v in value.values()):
+            raise ValueError('Shared labels must contain 1–120 characters')
+        return valid_overrides(value)
+
+def _cms_defaults(db):
+    record=db.get(CmsDefaults,1)
+    return {'version':record.version if record else 0,
+            'static_sections':list(record.static_sections) if record else [],
+            'shared_copy':dict(record.shared_copy) if record else {},
+            'section_order':list(record.section_order or NATIVE_LAYOUT_ORDER) if record else list(NATIVE_LAYOUT_ORDER)}
+
+@app.get('/api/admin/cms/defaults')
+def get_cms_defaults(_:User=Depends(require_admin),db:Session=Depends(get_db)):
+    return {**_cms_defaults(db),
+            'sections':[{'id':key,'title':title} for key,title in SECTIONS],
+            'shared_fields':[{'key':key,'section':FIELD_BY_KEY[key][0],
+                             'label':FIELD_BY_KEY[key][2]} for key in sorted(SHARED_COPY_KEYS)]}
+
+@app.patch('/api/admin/cms/defaults')
+def save_cms_defaults(data:CmsDefaultsInput,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    record=db.get(CmsDefaults,1)
+    payload={'static_sections':data.static_sections,'shared_copy':data.shared_copy,'section_order':data.section_order if data.section_order is not None else _cms_defaults(db)['section_order'],'version':data.version+1}
+    if record is None and data.version==0:
+        db.add(CmsDefaults(id=1,**payload))
+    else:
+        changed=db.execute(update(CmsDefaults).where(CmsDefaults.id==1,CmsDefaults.version==data.version).values(**payload))
+        if not changed.rowcount:raise HTTPException(409,'Defaults changed. Reload before saving.')
+    # Refresh linked drafts only; their approved public snapshots remain unchanged.
+    for binding in db.scalars(select(SharedBinding).order_by(SharedBinding.property_id)).all():
+        if not set(binding.keys)<=set(data.shared_copy):
+            raise HTTPException(409,'Unlink shared fields before removing their defaults')
+        p=db.scalar(select(Property).where(Property.id==binding.property_id).with_for_update())
+        if p is None or p.archived:continue
+        next_copy={**(p.content_overrides or {}),**{key:data.shared_copy[key] for key in binding.keys}}
+        if next_copy!=p.content_overrides:
+            p.content_overrides=next_copy;p.edit_version+=1
+    log(db,user,'cms.defaults.update','1')
+    try:db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409,'Defaults changed. Reload before saving.')
+    return get_cms_defaults(user,db)
+
+
+class SharedBindingInput(BaseModel):
+    edit_version:int=Field(ge=1)
+    defaults_version:int=Field(ge=0)
+    keys:list[str]=Field(default_factory=list,max_length=19)
+
+@app.get('/api/admin/cms/shared-usage')
+def shared_usage(_:User=Depends(require_admin),db:Session=Depends(get_db)):
+    bindings={b.property_id:b.keys for b in db.scalars(select(SharedBinding)).all()}
+    return [{'id':p.id,'name':p.name,'edit_version':p.edit_version,'published':p.published,'keys':bindings.get(p.id,[])}
+            for p in db.scalars(select(Property).where(Property.archived.is_(False)).order_by(Property.name)).all()]
+
+@app.patch('/api/admin/cms/shared-usage/{id}')
+def update_shared_binding(id:int,data:SharedBindingInput,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    config=db.scalar(select(CmsDefaults).where(CmsDefaults.id==1).with_for_update())
+    defaults=config.shared_copy if config else {}
+    if (config.version if config else 0)!=data.defaults_version:raise HTTPException(409,'Shared content changed. Reload before linking.')
+    if len(set(data.keys))!=len(data.keys) or not set(data.keys)<=set(defaults):raise HTTPException(422,'Choose configured shared fields')
+    p=db.scalar(select(Property).where(Property.id==id).with_for_update())
+    if not p or p.archived:raise HTTPException(404,'Property not found')
+    if p.edit_version!=data.edit_version:raise HTTPException(409,'Property changed. Reload before linking.')
+    binding=db.get(SharedBinding,id)
+    if data.keys:
+        if binding:binding.keys=sorted(data.keys)
+        else:db.add(SharedBinding(property_id=id,keys=sorted(data.keys)))
+        p.content_overrides={**(p.content_overrides or {}),**{k:defaults[k] for k in data.keys}}
+    elif binding:db.delete(binding)
+    p.edit_version+=1
+    log(db,user,'cms.shared.link',str(id));db.commit()
+    return {'id':p.id,'name':p.name,'edit_version':p.edit_version,'published':p.published,'keys':sorted(data.keys)}
+
+REFERENCE_LAYOUTS={
+    'property':{'filename':'property-latest.html','name':'Listing Page 2','source_sha':'d3356db8418a7287b35474e80448bd0dec502fb8',
+                'sections':['Gallery','Property identity','About','Offers','Amenities','Location','Ambassadors','Rooms','House rules','Payment & fees','FAQs','Reviews','Similar properties','Enquiry rail']},
+    'archive':{'filename':'archive-latest.html','name':'Listing Archive','source_sha':'55bb3fbfd70ec41ab764549649fb5f6b20e0cee5',
+               'sections':['Hero','Search and filters','Property cards','Guidance rail','Comparison controls']},
+}
+REFERENCE_CSP="default-src 'none'; img-src data: https:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; script-src 'none'"
+
+@app.get('/api/admin/cms/reference-layouts')
+def reference_layouts(_:User=Depends(require_admin)):
+    return [{'id':key,'name':item['name'],'source_sha':item['source_sha'],'sections':item['sections']}
+            for key,item in REFERENCE_LAYOUTS.items()]
+
+@app.get('/api/admin/cms/reference-layouts/{kind}',response_class=HTMLResponse)
+def reference_layout(kind:str,_:User=Depends(require_admin)):
+    if kind not in REFERENCE_LAYOUTS:raise HTTPException(404,'Unknown reference layout')
+    item=REFERENCE_LAYOUTS[kind]
+    source=Path(__file__).with_name('cms_references')/item['filename']
+    soup=BeautifulSoup(source.read_text(encoding='utf-8'),'html.parser')
+    for node in soup.select('script,iframe,object,embed,base,meta[http-equiv]'):node.decompose()
+    for node in soup.find_all(True):
+        for attr in list(node.attrs):
+            if attr.lower().startswith('on') or attr in ('action','formaction','srcdoc','target'):
+                node.attrs.pop(attr,None)
+        if node.name=='a' and not str(node.get('href','')).startswith('#'):
+            node.attrs.pop('href',None)
+    if soup.head:
+        policy=soup.new_tag('meta',attrs={'http-equiv':'Content-Security-Policy','content':REFERENCE_CSP})
+        soup.head.insert(0,policy)
+    if soup.body:
+        banner=soup.new_tag('div',attrs={'role':'note','style':'position:sticky;top:0;z-index:99999;background:#161616;color:white;text-align:center;padding:10px;font:12px Arial'})
+        banner.string='STAFF DESIGN REFERENCE — sample content, inactive controls, not a published listing'
+        soup.body.insert(0,banner)
+    return HTMLResponse(str(soup),headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow','Content-Security-Policy':REFERENCE_CSP+'; sandbox'})
+
 class NewPropertyDraft(BaseModel):
     name: str = Field(min_length=3, max_length=220)
 
@@ -804,8 +1098,10 @@ def create_property_draft(data:NewPropertyDraft,user:User=Depends(require_admin)
         candidate=base[:213]+'-'+str(suffix)
         suffix+=1
         if suffix>9999:raise HTTPException(409,'Too many pages with this name')
+    config=_cms_defaults(db)
     page=Property(name=name,slug=candidate,city='',country='United Kingdom',
-                  description='',published=False,archived=False,noindex=True)
+                  description='',published=False,archived=False,noindex=True,
+                  static_sections=config['static_sections'],content_overrides=config['shared_copy'],section_order=config['section_order'])
     db.add(page);db.flush();log(db,user,'property.draft.create',str(page.id));db.commit();db.refresh(page)
     return prop_json(page,True,staff=True)
 
@@ -815,6 +1111,10 @@ def add_property(data:PropertyInput,user:User=Depends(require_admin),db:Session=
     d=_as_db(data);d['slug']=slugify(d['slug'] or d['name'])
     if not d['slug']:raise HTTPException(422,'Invalid slug')
     if db.scalar(select(Property).where(Property.slug==d['slug'])):raise HTTPException(409,'Slug already in use')
+    config=_cms_defaults(db)
+    if 'static_sections' not in data.model_fields_set:d['static_sections']=config['static_sections']
+    if 'section_order' not in data.model_fields_set:d['section_order']=config['section_order']
+    d['content_overrides']={**config['shared_copy'],**d['content_overrides']}
     p=Property(**d);db.add(p);db.flush();log(db,user,'property.create',str(p.id));db.commit();db.refresh(p)
     return prop_json(p,True,staff=True)
 
@@ -822,12 +1122,32 @@ def add_property(data:PropertyInput,user:User=Depends(require_admin),db:Session=
 def update_property(id:int,data:PropertyInput,user:User=Depends(require_admin),db:Session=Depends(get_db)):
     p=db.get(Property,id)
     if not p:raise HTTPException(404,'Listing not found')
+    if p.archived:raise HTTPException(409,'Restore the property before editing')
     if user.role!='admin' and (p.published or data.published):raise HTTPException(403,'An admin must review published listings')
     if data.edit_version is None:raise HTTPException(428,'Refresh listing: edit_version is required')
     d=_as_db(data);d['slug']=slugify(d['slug'] or d['name'])
     if not d['slug']:raise HTTPException(422,'Invalid slug')
     if db.scalar(select(Property).where(Property.slug==d['slug'],Property.id!=id)):raise HTTPException(409,'Slug already in use')
     if not p.published and data.published:raise HTTPException(422,'Use Publish after completing the listing checklist')
+    if p.published and (d['slug']!=p.slug or d['is_demo']):raise HTTPException(409,'Archive the property before changing its public URL or converting it to a demo')
+    d['published']=p.published
+    binding=db.get(SharedBinding,id)
+    if binding:
+        for key in binding.keys:
+            if (d['content_overrides'] or {}).get(key)!=(p.content_overrides or {}).get(key):
+                raise HTTPException(409,'Unlink this shared field in Shared Content before editing it locally: '+key)
+    for key in ('payment_policies','ambassadors','section_order'):
+        if key not in data.model_fields_set:d.pop(key,None)
+    locked=set(p.static_sections or []) & set(d.get('static_sections',[]))
+    for section,key in (('payments','payment_policies'),('ambassadors','ambassadors')):
+        if section in locked and key in d and d[key]!=getattr(p,key):raise HTTPException(409,'Unlock '+section+' before editing')
+    if 'visual_styles' not in data.model_fields_set:d.pop('visual_styles',None)
+    if 'custom_layers' not in data.model_fields_set:d.pop('custom_layers',None)
+    if 'custom_layers' in d:
+        locked=set(p.static_sections or []) & set(d.get('static_sections',[]))
+        before=[b for b in (p.custom_layers or []) if b['section'] in locked]
+        after=[b for b in d['custom_layers'] if b['section'] in locked]
+        if before!=after:raise HTTPException(409,'Unlock the section before changing its custom layers')
     d['edit_version']=data.edit_version+1
     updated=db.execute(update(Property).where(Property.id==id,Property.edit_version==data.edit_version).values(**d))
     if not updated.rowcount:db.rollback();raise HTTPException(409,'This page was changed by another user. Reload before saving.')
@@ -862,24 +1182,28 @@ def update_room(id:int,data:RoomInput,user:User=Depends(require_admin),db:Sessio
 
 @app.post('/api/admin/properties/{id}/publish')
 def publish_property(id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
-    p=db.get(Property,id)
+    p=db.scalar(select(Property).where(Property.id==id).with_for_update())
     if not p or p.archived:raise HTTPException(404,'Page not found')
     _require_publish_ready(p,db)
     p.published=True;p.edit_version+=1;p.verified_at=datetime.now(timezone.utc)
+    p.published_snapshot=capture_property_snapshot(p);p.published_version=p.edit_version
     log(db,user,'property.publish',str(id));db.commit();return prop_json(p,True,staff=True)
 
 @app.post('/api/admin/properties/{id}/archive')
 def archive_property(id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
-    p=db.get(Property,id)
+    p=db.scalar(select(Property).where(Property.id==id).with_for_update())
     if not p:raise HTTPException(404,'Page not found')
     p.archived=True;p.published=False;p.edit_version+=1
+    p.published_snapshot=None;p.published_version=None
     log(db,user,'property.archive',str(id));db.commit();return prop_json(p,True,staff=True)
 
 @app.post('/api/admin/properties/{id}/restore')
 def restore_property(id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
-    p=db.get(Property,id)
+    p=db.scalar(select(Property).where(Property.id==id).with_for_update())
     if not p:raise HTTPException(404,'Page not found')
-    p.archived=False;p.edit_version+=1
+    if not p.archived:raise HTTPException(409,'Only archived properties can be restored')
+    p.archived=False;p.published=False;p.edit_version+=1
+    p.published_snapshot=None;p.published_version=None
     log(db,user,'property.restore',str(id));db.commit();return prop_json(p,True,staff=True)
 
 @app.get('/api/admin/properties/{id}/preview')
@@ -980,6 +1304,7 @@ def update_cashback(id:int,data:CashbackInput,user:User=Depends(require_manager)
 
 
 def _seo_page_html(p,preview=False):
+    if not preview:p=published_property(p)
     return render_property(p,prop_json(p,detail=True,staff=preview),PUBLIC_SITE_URL,preview=preview)
 
 @app.get('/api/admin/properties/{id}/content-map')
@@ -1020,10 +1345,38 @@ def preview_unsaved_property(id:int, data:dict, user:User=Depends(require_admin)
     })
 
 
+@app.get('/property-v2/{slug}',response_class=HTMLResponse)
+def latest_public_property(slug:str,db:Session=Depends(get_db)):
+    p=db.scalar(select(Property).where(Property.slug==slug,Property.published.is_(True),Property.archived.is_(False),Property.is_demo.is_(False)))
+    if not p:raise HTTPException(404,'Listing not found')
+    p=published_property(p)
+    html=render_latest(p,prop_json(p,detail=True),[_archive_item(x) for x in _catalogue_rows(db)],PUBLIC_SITE_URL)
+    return HTMLResponse(html,headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, follow','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self'; frame-src https://maps.google.com; base-uri 'none'; object-src 'none'; frame-ancestors 'self'; form-action 'self'"})
+
+@app.get('/api/admin/properties/{id}/latest-preview',response_class=HTMLResponse)
+def latest_staff_preview(id:int,_:User=Depends(require_admin),db:Session=Depends(get_db)):
+    p=db.get(Property,id)
+    if not p:raise HTTPException(404,'Listing not found')
+    html=render_latest(p,prop_json(p,detail=True,staff=True),[_archive_item(x) for x in _catalogue_rows(db)],PUBLIC_SITE_URL,preview=True)
+    return HTMLResponse(html,headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'})
+
+@app.post('/api/admin/properties/{id}/latest-preview',response_class=HTMLResponse)
+def latest_unsaved_preview(id:int,data:dict,_:User=Depends(require_admin),db:Session=Depends(get_db)):
+    p=db.get(Property,id)
+    if not p:raise HTTPException(404,'Listing not found')
+    if len(json.dumps(data,ensure_ascii=False))>150000:raise HTTPException(413,'Preview content is too large')
+    transient,snapshot=draft_values(p,data,prop_json(p,detail=True,staff=True))
+    html=render_latest(transient,snapshot,[_archive_item(x) for x in _catalogue_rows(db)],PUBLIC_SITE_URL,preview=True)
+    return HTMLResponse(html,headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'})
+
+@app.get('/archive-assets/property-v2.js')
+def latest_property_script():
+    return Response((Path(__file__).with_name('cms_references')/'property-v2.js').read_text(encoding='utf-8'),media_type='application/javascript',headers={'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'})
+
 @app.get('/property/{slug}',response_class=HTMLResponse)
 def seo_property(slug:str,preview_token:str|None=None,db:Session=Depends(get_db)):
     p=db.scalar(select(Property).where(Property.slug==slug))
-    if not p:raise HTTPException(404,'Page not found')
+    if not p:return _redirect_or_404(db,'/property/'+slug) if not preview_token else _not_found()
     preview=False
     if preview_token:
         try:
@@ -1033,11 +1386,13 @@ def seo_property(slug:str,preview_token:str|None=None,db:Session=Depends(get_db)
                 and user is not None and user.active and user.role in ('admin','editor')
                 and user.auth_version==claim.get('av'))
         except Exception:preview=False
-    if not preview and (not p.published or p.archived):raise HTTPException(404,'Page not found')
+    if not preview and (not p.published or p.archived or published_property(p).is_demo):return _redirect_or_404(db,'/property/'+slug) if not preview_token else _not_found()
+    if not preview:p=published_property(p)
+    directives=['noindex','nofollow'] if preview else ['noindex' if p.noindex else 'index','nofollow' if p.nofollow else 'follow']+[k for k in ('noarchive','noimageindex','nosnippet') if getattr(p,k,False)]
     return HTMLResponse(_seo_page_html(p,preview),headers={
        'Cache-Control':'no-store' if preview else 'public, max-age=60',
        'Referrer-Policy':'no-referrer' if preview else 'strict-origin-when-cross-origin',
-       'X-Robots-Tag':'noindex, nofollow' if preview or p.noindex else 'index,follow',
+       'X-Robots-Tag':','.join(directives),
        'Content-Security-Policy':"script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"})
 
 @app.post('/api/admin/properties/{id}/preview-link')
@@ -1052,11 +1407,134 @@ def property_preview_link(id:int,user:User=Depends(require_admin),db:Session=Dep
 
 @app.get('/sitemap.xml',response_class=HTMLResponse)
 def sitemap(db:Session=Depends(get_db)):
-    pages=db.scalars(select(Property).where(Property.published.is_(True),Property.archived.is_(False),Property.noindex.is_(False))).all()
+    pages=[p for p in _catalogue_rows(db) if not p.noindex]
     nodes=''.join(f'<url><loc>{escape(PUBLIC_SITE_URL+"/property/"+quote(p.slug))}</loc></url>' for p in pages)
-    editorials=db.scalars(select(EditorialPage).where(EditorialPage.published.is_(True),EditorialPage.archived.is_(False),EditorialPage.noindex.is_(False))).all()
+    editorials=db.scalars(select(EditorialPage).where(EditorialPage.published.is_(True),EditorialPage.archived.is_(False),func.coalesce(EditorialPage.published_noindex,EditorialPage.noindex).is_(False))).all()
     nodes+=''.join(f'<url><loc>{escape(PUBLIC_SITE_URL+"/site/"+quote(p.slug))}</loc></url>' for p in editorials)
+    city_keys=sorted({city_slug(p.city) for p in pages if not p.is_demo and city_slug(p.city)})
+    if city_keys:nodes+=f'<url><loc>{escape(PUBLIC_SITE_URL+"/listings")}</loc></url>'
+    nodes+=''.join(f'<url><loc>{escape(PUBLIC_SITE_URL+"/listings/"+key)}</loc></url>' for key in city_keys)
     return HTMLResponse('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+nodes+'</urlset>',media_type='application/xml')
+
+# SEO management operates only on public CMS namespaces.
+_REDIRECT_PATH=re.compile(r'^/(?:property|site|listings)/[a-z0-9][a-z0-9-]{0,239}$')
+
+def _not_found():
+    raise HTTPException(404,'Page not found')
+
+def _public_path_exists(db,path):
+    if path=='/listings':return True
+    if not _REDIRECT_PATH.fullmatch(path):return False
+    kind,slug=path.strip('/').split('/')
+    if kind=='property':
+        p=db.scalar(select(Property).where(Property.slug==slug,Property.published.is_(True),Property.archived.is_(False)))
+        return bool(p and not published_property(p).is_demo)
+    if kind=='site':
+        return db.scalar(select(EditorialPage.id).where(EditorialPage.slug==slug,EditorialPage.published.is_(True),EditorialPage.archived.is_(False))) is not None
+    return any(city_slug(p.city)==slug for p in _catalogue_rows(db))
+
+def _redirect_or_404(db,path):
+    if _REDIRECT_PATH.fullmatch(path):
+        rule=db.scalar(select(SeoRedirect).where(SeoRedirect.source==path,SeoRedirect.active.is_(True)))
+        if rule and _public_path_exists(db,rule.destination):
+            return RedirectResponse(rule.destination,status_code=rule.status_code,headers={'Cache-Control':'no-store'})
+    return _not_found()
+
+def _redirect_info(db,rule):
+    return {'id':rule.id,'source':rule.source,'destination':rule.destination,'status_code':rule.status_code,
+            'active':rule.active,'version':rule.version,'source_live':_public_path_exists(db,rule.source),
+            'destination_live':_public_path_exists(db,rule.destination)}
+
+class RedirectInput(BaseModel):
+    source:str=Field(max_length=280)
+    destination:str=Field(max_length=280)
+    status_code:Literal[301,302]=301
+    active:bool=True
+    version:int|None=Field(default=None,ge=1)
+
+def _validate_redirect(db,data,id=None):
+    if not _REDIRECT_PATH.fullmatch(data.source) or not (data.destination=='/listings' or _REDIRECT_PATH.fullmatch(data.destination)):
+        raise HTTPException(422,'Use an exact internal /property/, /site/ or /listings/ path')
+    if data.source==data.destination:raise HTTPException(422,'Source and destination must differ')
+    if _public_path_exists(db,data.source):raise HTTPException(409,'The source is a published page. Archive it before redirecting.')
+    if not _public_path_exists(db,data.destination):raise HTTPException(422,'Destination must be an existing published page')
+    conflict=db.scalar(select(SeoRedirect).where(SeoRedirect.source==data.source))
+    if conflict and conflict.id!=id:raise HTTPException(409,'Redirect source already exists')
+
+@app.get('/api/admin/seo/redirects')
+def seo_redirects(_:User=Depends(require_admin),db:Session=Depends(get_db)):
+    return [_redirect_info(db,r) for r in db.scalars(select(SeoRedirect).order_by(SeoRedirect.id.desc())).all()]
+
+@app.post('/api/admin/seo/redirects',status_code=201)
+def add_seo_redirect(data:RedirectInput,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    _validate_redirect(db,data)
+    rule=SeoRedirect(**data.model_dump(exclude={'version'}))
+    db.add(rule)
+    try:
+        db.flush();log(db,user,'seo.redirect.create',str(rule.id));db.commit()
+    except IntegrityError:
+        db.rollback();raise HTTPException(409,'Redirect source already exists')
+    return _redirect_info(db,rule)
+
+@app.patch('/api/admin/seo/redirects/{id}')
+def update_seo_redirect(id:int,data:RedirectInput,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    rule=db.scalar(select(SeoRedirect).where(SeoRedirect.id==id).with_for_update())
+    if not rule:raise HTTPException(404,'Redirect not found')
+    if data.version!=rule.version:raise HTTPException(409,'Redirect changed. Reload before editing.')
+    # A stale rule can always be disabled, even if its destination was archived.
+    if data.active or data.source!=rule.source or data.destination!=rule.destination:_validate_redirect(db,data,id)
+    for k,v in data.model_dump(exclude={'version'}).items():setattr(rule,k,v)
+    rule.version+=1
+    try:
+        log(db,user,'seo.redirect.update',str(id));db.commit()
+    except IntegrityError:
+        db.rollback();raise HTTPException(409,'Redirect source already exists')
+    return _redirect_info(db,rule)
+
+@app.delete('/api/admin/seo/redirects/{id}')
+def delete_seo_redirect(id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    rule=db.get(SeoRedirect,id)
+    if not rule:raise HTTPException(404,'Redirect not found')
+    db.delete(rule);log(db,user,'seo.redirect.delete',str(id));db.commit()
+    return {'deleted':True}
+
+def _seo_metadata(title,description,canonical,robots):
+    issues=[]
+    if not title.strip():issues.append('Missing SEO title')
+    elif len(title)>60:issues.append('Long SEO title')
+    if not description.strip():issues.append('Missing meta description')
+    elif not 70<=len(description)<=160:issues.append('Review description length')
+    return {'title':title,'description':description,'canonical':canonical,'robots':robots,'issues':issues}
+
+@app.get('/api/admin/seo/status')
+def seo_status(_:User=Depends(require_admin),db:Session=Depends(get_db)):
+    rows=[]
+    for p in db.scalars(select(Property).order_by(Property.name)).all():
+        if p.is_demo:continue
+        path='/property/'+p.slug
+        def meta(v):
+            robots=','.join(['noindex' if v.noindex else 'index','nofollow' if v.nofollow else 'follow']+[k for k in ('noarchive','noimageindex','nosnippet') if getattr(v,k,False)])
+            return _seo_metadata(v.seo_title or '',v.meta_description or '',v.canonical_override or PUBLIC_SITE_URL+path,robots)
+        live=published_property(p) if p.published and not p.archived else None
+        rows.append({'id':p.id,'kind':'property','name':p.name,'path':path,'state':'archived' if p.archived else 'published' if live else 'draft',
+                     'pending_changes':bool(live and p.edit_version!=p.published_version),'draft':meta(p),'live':meta(live) if live else None,
+                     'in_sitemap':bool(live and not live.noindex)})
+    for p in db.scalars(select(EditorialPage).order_by(EditorialPage.title)).all():
+        path='/site/'+p.slug
+        draft=_seo_metadata(p.seo_title or '',p.meta_description or '',PUBLIC_SITE_URL+path,'noindex,nofollow' if p.noindex else 'index,follow')
+        live=None
+        if p.published and not p.archived:
+            html=BeautifulSoup(p.published_html or '', 'html.parser')
+            title=html.title.get_text() if html.title else p.seo_title
+            desc=html.select_one('meta[name=description]')
+            robots=html.select_one('meta[name=robots]')
+            live=_seo_metadata(title,desc.get('content','') if desc else p.meta_description,PUBLIC_SITE_URL+path,robots.get('content','') if robots else ('noindex,nofollow' if p.published_noindex else 'index,follow'))
+        rows.append({'id':p.id,'kind':'editorial','name':p.title,'path':path,'state':'archived' if p.archived else 'published' if live else 'draft',
+                     'pending_changes':bool(live and p.edit_version!=p.published_version),'draft':draft,'live':live,
+                     'in_sitemap':bool(live and not (p.published_noindex if p.published_noindex is not None else p.noindex))})
+    cities=sorted({city_slug(p.city) for p in _catalogue_rows(db) if not p.noindex and city_slug(p.city)})
+    return {'pages':rows,'sitemap_url':PUBLIC_SITE_URL+'/sitemap.xml','robots_url':PUBLIC_SITE_URL+'/robots.txt',
+            'indexable_count':sum(row['in_sitemap'] for row in rows)+len(cities)+(1 if cities else 0),'city_count':len(cities)}
 
 @app.get('/robots.txt',response_class=PlainTextResponse)
 def robots():
@@ -1107,11 +1585,14 @@ def _extract_template(source):
             fields.append({'key':key,'section_id':sid,'label':('Image' if kind=='image' else 'Link' if kind=='link' else node.name.upper())+' '+str(j+1),'kind':kind,'tag':node.name,'attr':attr,'default':value[:4000],'mode':'page'})
     return str(soup),sections,fields
 
+def _template_revision(t):
+    return hashlib.sha256(json.dumps([t.source_html,t.sections,t.fields,t.approved],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+
 def _template_info(t):
-    return {'id':t.id,'name':t.name,'approved':t.approved,'sections':t.sections,'fields':t.fields}
+    return {'id':t.id,'name':t.name,'approved':t.approved,'sections':t.sections,'fields':t.fields,'revision':_template_revision(t)}
 
 def _editorial_info(p):
-    return {'id':p.id,'kind':'editorial','template_id':p.template_id,'title':p.title,'slug':p.slug,'values':p.values,'seo_title':p.seo_title,'meta_description':p.meta_description,'noindex':p.noindex,'published':p.published,'archived':p.archived,'edit_version':p.edit_version}
+    return {'id':p.id,'kind':'editorial','page_module':p.page_module,'template_id':p.template_id,'title':p.title,'slug':p.slug,'values':p.values,'seo_title':p.seo_title,'meta_description':p.meta_description,'noindex':p.noindex,'published':p.published,'archived':p.archived,'edit_version':p.edit_version,'published_version':p.published_version,'has_unpublished_changes':bool(p.published and p.published_version!=p.edit_version)}
 
 def _render_editorial(t,p,preview=False):
     soup=BeautifulSoup(t.source_html,'html.parser')
@@ -1189,8 +1670,107 @@ def update_template(id:int,data:TemplateMappingInput,user:User=Depends(require_m
         mode=f.get('mode')
         if mode not in ('static','page'):raise HTTPException(422,'Field mode must be static or page')
         updated.append({**prev,'mode':mode,'label':str(f.get('label') or prev['label'])[:100]})
+    if (updated!=t.fields or data.approved!=t.approved) and db.scalar(select(EditorialPage.id).where(EditorialPage.template_id==id).limit(1)):
+        raise HTTPException(409,'Template is in use. Duplicate it before changing field permissions.')
     t.fields=updated;t.approved=data.approved;t.updated_at=datetime.now(timezone.utc)
     log(db,user,'template.mapping',str(t.id));db.commit();return _template_info(t)
+
+
+class TemplateSectionInput(BaseModel):
+    operation: Literal['reorder','delete','duplicate','import']
+    revision: str
+    section_id: str = ''
+    source_template_id: int | None = None
+    ordered_section_ids: list[str] = Field(default_factory=list,max_length=120)
+
+def _section_nodes(soup,sections):
+    ids=[s['id'] for s in sections]
+    nodes=[soup.find(attrs={'data-ac-section':sid}) for sid in ids]
+    if not nodes or any(n is None or n.name!='section' for n in nodes) or any(n.parent is not nodes[0].parent for n in nodes):
+        raise HTTPException(422,'Structural editing requires sibling HTML section elements. Import a flat section layout first.')
+    if len(set(ids))!=len(ids):
+        raise HTTPException(422,'Duplicate section identifiers')
+    return dict(zip(ids,nodes))
+
+def _edit_template_structure(target,operation,section_id='',ordered_ids=None,source=None):
+    soup=BeautifulSoup(target.source_html,'html.parser')
+    sections=[dict(s) for s in target.sections]
+    fields=[dict(f) for f in target.fields]
+    nodes=_section_nodes(soup,sections)
+    ids=list(nodes)
+    if operation=='reorder':
+        order=ordered_ids or []
+        if len(order)!=len(ids) or set(order)!=set(ids):
+            raise HTTPException(422,'Every section must appear exactly once')
+        # Keep unrelated siblings in their original slots.
+        placeholders=[]
+        for sid in ids:
+            marker=soup.new_tag('span')
+            nodes[sid].replace_with(marker)
+            placeholders.append(marker)
+        for marker,sid in zip(placeholders,order):marker.replace_with(nodes[sid])
+        by_id={s['id']:s for s in sections}
+        sections=[by_id[sid] for sid in order]
+    elif operation=='delete':
+        if section_id not in nodes:raise HTTPException(404,'Section not found')
+        if len(ids)<=1:raise HTTPException(422,'Keep at least one section')
+        nodes[section_id].decompose()
+        sections=[s for s in sections if s['id']!=section_id]
+        fields=[f for f in fields if f['section_id']!=section_id]
+    else:
+        origin=source if operation=='import' else target
+        if origin is None:raise HTTPException(422,'Choose a source template')
+        source_soup=BeautifulSoup(origin.source_html,'html.parser')
+        origin_nodes=_section_nodes(source_soup,origin.sections)
+        if section_id not in origin_nodes:raise HTTPException(404,'Source section not found')
+        if len(sections)>=120:raise HTTPException(422,'Maximum 120 sections')
+        source_fields=[f for f in origin.fields if f['section_id']==section_id]
+        if len(fields)+len(source_fields)>240:raise HTTPException(422,'Maximum 240 fields')
+        new_id='section_'+uuid.uuid4().hex[:16]
+        copied=origin_nodes[section_id].extract()
+        copied['data-ac-section']=new_id
+        keys={f['key']:new_id+'_field_'+str(i+1) for i,f in enumerate(source_fields)}
+        for node in [copied,*copied.find_all(True)]:
+            node.attrs.pop('id',None)
+            if node.has_attr('data-ac-field'):
+                old=node['data-ac-field']
+                if old in keys:node['data-ac-field']=keys[old]
+                else:node.attrs.pop('data-ac-field',None)
+        for f in source_fields:fields.append({**f,'key':keys[f['key']],'section_id':new_id,'mode':'static'})
+        original=next(s for s in origin.sections if s['id']==section_id)
+        new_section={'id':new_id,'name':(original['name']+(' (copy)' if operation=='duplicate' else ''))[:70],'order':0}
+        if operation=='duplicate':
+            nodes[section_id].insert_after(copied)
+            sections.insert(ids.index(section_id)+1,new_section)
+        else:
+            nodes[ids[-1]].insert_after(copied)
+            sections.append(new_section)
+    for i,s in enumerate(sections):s['order']=i+1
+    order={s['id']:s['order'] for s in sections}
+    fields.sort(key=lambda f:order[f['section_id']])
+    return str(soup),sections,fields
+
+@app.post('/api/admin/templates/{id}/fork',status_code=201)
+def fork_template(id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    t=db.get(ContentTemplate,id)
+    if not t:raise HTTPException(404,'Template not found')
+    copy=ContentTemplate(name=(t.name[:145]+' (copy)'),source_html=t.source_html,sections=t.sections,fields=t.fields,approved=False)
+    db.add(copy);db.flush();log(db,user,'template.fork',str(copy.id));db.commit()
+    return _template_info(copy)
+
+@app.post('/api/admin/templates/{id}/sections')
+def edit_template_sections(id:int,data:TemplateSectionInput,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    t=db.scalar(select(ContentTemplate).where(ContentTemplate.id==id).with_for_update())
+    if not t:raise HTTPException(404,'Template not found')
+    if data.revision!=_template_revision(t):raise HTTPException(409,'Template changed. Reload it before editing.')
+    if db.scalar(select(EditorialPage.id).where(EditorialPage.template_id==id).limit(1)):
+        raise HTTPException(409,'Template is in use. Duplicate the template before changing its structure.')
+    source=db.get(ContentTemplate,data.source_template_id) if data.source_template_id is not None else None
+    t.source_html,t.sections,t.fields=_edit_template_structure(t,data.operation,data.section_id,data.ordered_section_ids,source)
+    t.approved=False
+    t.updated_at=datetime.now(timezone.utc)
+    log(db,user,'template.section.'+data.operation,str(id));db.commit()
+    return _template_info(t)
 
 @app.get('/api/admin/templates/{id}/preview',response_class=HTMLResponse)
 def preview_template(id:int,_:User=Depends(require_admin),db:Session=Depends(get_db)):
@@ -1201,6 +1781,7 @@ def preview_template(id:int,_:User=Depends(require_admin),db:Session=Depends(get
 
 class EditorialInput(BaseModel):
     template_id:int
+    page_module:Literal['category','solution']='category'
     title:str=Field(min_length=3,max_length=220)
     slug:str=''
     values:dict[str,str]=Field(default_factory=dict)
@@ -1221,21 +1802,25 @@ def create_editorial_page(data:EditorialInput,user:User=Depends(require_admin),d
     if not slug or db.scalar(select(EditorialPage).where(EditorialPage.slug==slug)):raise HTTPException(409,'Page slug in use')
     allowed={f['key'] for f in t.fields if f['mode']=='page'}
     if any(k not in allowed or not isinstance(v,str) for k,v in data.values.items()):raise HTTPException(422,'Values contain fields that are not editable')
-    p=EditorialPage(template_id=t.id,title=data.title,slug=slug,values=data.values,seo_title=data.seo_title,meta_description=data.meta_description,noindex=data.noindex)
+    p=EditorialPage(template_id=t.id,page_module=data.page_module,title=data.title,slug=slug,values=data.values,seo_title=data.seo_title,meta_description=data.meta_description,noindex=data.noindex)
     db.add(p);db.flush();log(db,user,'editorial.create',str(p.id));db.commit();return _editorial_info(p)
 
 @app.patch('/api/admin/pages/{id}')
 def update_editorial_page(id:int,data:EditorialInput,user:User=Depends(require_admin),db:Session=Depends(get_db)):
-    p=db.get(EditorialPage,id)
+    p=db.scalar(select(EditorialPage).where(EditorialPage.id==id).with_for_update())
     if not p:raise HTTPException(404,'Page not found')
+    if p.archived:raise HTTPException(409,'Restore the page before editing')
     if p.published and user.role!='admin':raise HTTPException(403,'Only admins can change published pages')
     if data.edit_version is None:raise HTTPException(428,'edit_version required')
     if data.edit_version!=p.edit_version:raise HTTPException(409,'Page changed by another editor')
     if data.template_id!=p.template_id:raise HTTPException(422,'Template cannot change after page creation')
+    if 'page_module' in data.model_fields_set and data.page_module!=p.page_module:raise HTTPException(422,'Page module cannot change after creation')
     t=db.get(ContentTemplate,p.template_id)
     allowed={f['key'] for f in t.fields if f['mode']=='page'}
     if any(k not in allowed or not isinstance(v,str) for k,v in data.values.items()):raise HTTPException(422,'Only approved variable fields may be edited')
     slug=slugify(data.slug or data.title)
+    if not slug:raise HTTPException(422,'Invalid slug')
+    if p.published and slug!=p.slug:raise HTTPException(409,'Published page URLs cannot be changed while live')
     if db.scalar(select(EditorialPage).where(EditorialPage.slug==slug,EditorialPage.id!=id)):raise HTTPException(409,'Slug already used')
     for k in ('title','values','seo_title','meta_description','noindex'):setattr(p,k,getattr(data,k))
     p.slug=slug;p.edit_version+=1
@@ -1243,13 +1828,33 @@ def update_editorial_page(id:int,data:EditorialInput,user:User=Depends(require_a
 
 @app.post('/api/admin/pages/{id}/publish')
 def publish_editorial(id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
-    p=db.get(EditorialPage,id)
+    p=db.scalar(select(EditorialPage).where(EditorialPage.id==id).with_for_update())
     if not p:raise HTTPException(404,'Page not found')
+    if p.archived:raise HTTPException(409,'Restore the page before publishing')
     t=db.get(ContentTemplate,p.template_id)
     if not t or not t.approved or not p.seo_title.strip() or len(p.meta_description.strip())<40:
         raise HTTPException(422,'Approve template and complete SEO title and 40+ character meta description')
     p.published=True;p.edit_version+=1
+    p.published_html=_render_editorial(t,p)
+    p.published_version=p.edit_version
+    p.published_noindex=p.noindex
     log(db,user,'editorial.publish',str(id));db.commit();return _editorial_info(p)
+
+
+@app.post('/api/admin/pages/{id}/archive')
+def archive_editorial(id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    p=db.scalar(select(EditorialPage).where(EditorialPage.id==id).with_for_update())
+    if not p:raise HTTPException(404,'Page not found')
+    p.archived=True;p.published=False;p.edit_version+=1
+    log(db,user,'editorial.archive',str(id));db.commit();return _editorial_info(p)
+
+@app.post('/api/admin/pages/{id}/restore')
+def restore_editorial(id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    p=db.scalar(select(EditorialPage).where(EditorialPage.id==id).with_for_update())
+    if not p:raise HTTPException(404,'Page not found')
+    if not p.archived:raise HTTPException(409,'Page is not archived')
+    p.archived=False;p.published=False;p.edit_version+=1
+    log(db,user,'editorial.restore',str(id));db.commit();return _editorial_info(p)
 
 @app.get('/api/admin/pages/{id}/preview',response_class=HTMLResponse)
 def preview_editorial(id:int,_:User=Depends(require_admin),db:Session=Depends(get_db)):
@@ -1261,9 +1866,9 @@ def preview_editorial(id:int,_:User=Depends(require_admin),db:Session=Depends(ge
 @app.get('/site/{slug}',response_class=HTMLResponse)
 def public_editorial(slug:str,db:Session=Depends(get_db)):
     p=db.scalar(select(EditorialPage).where(EditorialPage.slug==slug,EditorialPage.published.is_(True),EditorialPage.archived.is_(False)))
-    if not p:raise HTTPException(404,'Page not found')
+    if not p:return _redirect_or_404(db,'/site/'+slug)
     t=db.get(ContentTemplate,p.template_id)
-    return HTMLResponse(_render_editorial(t,p),headers={'Content-Security-Policy':"default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; sandbox"})
+    return HTMLResponse(p.published_html or _render_editorial(t,p),headers={'Content-Security-Policy':"default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; sandbox",'Cache-Control':'no-cache','X-Robots-Tag':'noindex, nofollow' if (p.published_noindex if p.published_noindex is not None else p.noindex) else 'index, follow'})
 
 
 def _s3():
@@ -1307,6 +1912,54 @@ async def upload_media(file:UploadFile=File(...),alt:str=Form(''),user:User=Depe
 @app.get('/api/admin/media')
 def list_media(_:User=Depends(require_admin),db:Session=Depends(get_db)):
     return [{'id':a.id,'url':'/api/media/'+str(a.id),'alt':a.alt,'filename':a.filename,'bytes':a.bytes} for a in db.scalars(select(MediaAsset).order_by(MediaAsset.id.desc()).limit(200)).all()]
+
+class MediaMetadataInput(BaseModel):
+    filename:str=Field(min_length=1,max_length=220)
+    alt:str=Field(default='',max_length=240)
+
+@app.patch('/api/admin/media/{id}')
+def update_media_metadata(id:int,data:MediaMetadataInput,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    asset=db.get(MediaAsset,id)
+    if not asset:raise HTTPException(404,'Asset not found')
+    if not data.filename.strip():raise HTTPException(422,'Filename required')
+    asset.filename=data.filename.strip();asset.alt=data.alt.strip()
+    log(db,user,'media.metadata.update',str(id));db.commit()
+    return {'id':asset.id,'url':'/api/media/'+str(asset.id),'alt':asset.alt,'filename':asset.filename,'bytes':asset.bytes}
+
+def _asset_reference(value,id):
+    if isinstance(value,dict):return any(_asset_reference(v,id) for v in value.values())
+    if isinstance(value,list):return any(_asset_reference(v,id) for v in value)
+    if not isinstance(value,str):return False
+    path='/api/media/'+str(id)
+    if value==path:return True
+    if value.startswith(PUBLIC_SITE_URL+path) and value[len(PUBLIC_SITE_URL+path):] in ('',):return True
+    return False
+
+def _html_asset_reference(html,id):
+    if not html:return False
+    soup=BeautifulSoup(html,'html.parser')
+    return any(_asset_reference(str(el.get('src','')),id) or _asset_reference(str(el.get('href','')),id)
+               for el in soup.select('[src],[href]'))
+
+@app.get('/api/admin/media/{id}/usage')
+def media_usage(id:int,_:User=Depends(require_admin),db:Session=Depends(get_db)):
+    if not db.get(MediaAsset,id):raise HTTPException(404,'Asset not found')
+    usage=[]
+    for p in db.scalars(select(Property)).all():
+        draft=capture_property_snapshot(p)
+        draft['rooms']=[room_json(r) for r in p.rooms]
+        if _asset_reference(draft,id) or _asset_reference(p.custom_layers,id):
+            usage.append({'kind':'property','id':p.id,'name':p.name,'version':'draft'})
+        if p.published and not p.archived and _asset_reference(p.published_snapshot or {},id):
+            usage.append({'kind':'property','id':p.id,'name':p.name,'version':'published'})
+    for p in db.scalars(select(EditorialPage)).all():
+        if _asset_reference(p.values,id):usage.append({'kind':'editorial','id':p.id,'name':p.title,'version':'draft'})
+        if p.published and not p.archived and _html_asset_reference(p.published_html,id):
+            usage.append({'kind':'editorial','id':p.id,'name':p.title,'version':'published'})
+    for t in db.scalars(select(ContentTemplate)).all():
+        if _asset_reference(t.fields,id) or _html_asset_reference(t.source_html,id):
+            usage.append({'kind':'template','id':t.id,'name':t.name,'version':'template'})
+    return usage
 
 @app.get('/api/media/{id}')
 def media_asset(id:int,db:Session=Depends(get_db)):

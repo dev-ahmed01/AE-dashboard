@@ -31,7 +31,7 @@ def test_draft_content_map_prefills_illustrative_demo_without_writing(client):
     result = client.get(path, headers=auth)
     assert result.status_code == 200, result.text
     content = result.json()
-    assert content["total_sections"] == 15
+    assert content["total_sections"] == 16
     assert content["auto_prefill_template"] is True
     assert content["template_sample_unverified"] is True
     assert content["template_sample"]["city"] == "Kingston upon Thames"

@@ -7,7 +7,8 @@ the original DOM; we do not recreate a lookalike page.
 from pathlib import Path
 from bs4 import BeautifulSoup
 from urllib.parse import quote
-from page_content import apply_overrides
+from page_content import apply_overrides, apply_visual_styles
+from custom_canvas import render_blocks
 import json
 import re
 
@@ -242,6 +243,23 @@ def render_property(p, payload, public_site_url, preview=False):
             fact.decompose()
 
     _details(soup, "#rules .disclosure-list", getattr(p, "policies", []), "Current property policies")
+    payment=soup.select_one("#payments")
+    if payment:
+        for old in payment.select(".accom-payment-policies"):old.decompose()
+        box=soup.new_tag("div",attrs={"class":"disclosure-list accom-payment-policies"})
+        payment.append(box)
+        _details(soup,"#payments .accom-payment-policies",getattr(p,"payment_policies",[]),"Confirm payment terms and fees")
+        ambassadors=getattr(p,"ambassadors",[]) or []
+        if ambassadors:
+            block=soup.new_tag("section",attrs={"id":"ambassadors","class":"section"})
+            heading=soup.new_tag("h2");heading.string="Meet our student ambassadors";block.append(heading)
+            for entry in ambassadors:
+                card=soup.new_tag("article")
+                url=_safe_image(entry.get("image_url"))
+                if url:card.append(soup.new_tag("img",attrs={"src":url,"alt":_text(entry.get("image_alt")) or _text(entry.get("title")),"loading":"lazy","style":"max-width:160px;border-radius:12px"}))
+                title=soup.new_tag("h3");title.string=_text(entry.get("title"));card.append(title)
+                card.append(_paragraph(soup,_text(entry.get("description"))));block.append(card)
+            payment.insert_after(block)
     _details(soup, "#faqList", getattr(p, "faq", []), "What should I confirm before moving in?")
 
     # Keep the master location explorer layout; never invent distances.
@@ -331,6 +349,8 @@ def render_property(p, payload, public_site_url, preview=False):
     # Finally apply text, link, alt and image fields against the approved DOM.
     # This never replaces markup or modifies the source master template.
     apply_overrides(soup, getattr(p, 'content_overrides', {}))
+    apply_visual_styles(soup,getattr(p,'visual_styles',{}),preview)
+    render_blocks(soup,getattr(p,'custom_layers',[]),preview)
 
     # These inline styles extend only absent-content/repeater states.
     style = soup.new_tag("style")
@@ -380,6 +400,7 @@ def render_property(p, payload, public_site_url, preview=False):
     ld.string = json.dumps(schema, ensure_ascii=False).replace("<", "\\u003c")
     soup.head.append(ld)
     data = dict(payload)
+    if not preview:data.pop('custom_layers',None)
     data.update({"name": name, "description": desc, "gallery": photos, "preview": bool(preview), "is_demo": demo})
     # Embedded original sample imagery is used for unfilled admin previews only.
     if preview and not photos:

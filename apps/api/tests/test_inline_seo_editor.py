@@ -24,6 +24,10 @@ def test_index_follow_canonical_can_be_edited_independently(client):
     assert state["nofollow"] is True
     assert state["noindex"] is False
     assert state["canonical_override"] == "https://example.org/stays/verified-room"
+    assert _meta(client.get('/property/'+p['slug']).text)[0]=='index,follow'
+    published_result=client.post(path+'/publish',headers=auth)
+    assert published_result.status_code==200
+    state=published_result.json()
     robots, canonical = _meta(client.get("/property/" + p["slug"]).text)
     assert robots == "index,nofollow"
     assert canonical == "https://example.org/stays/verified-room"
@@ -32,6 +36,7 @@ def test_index_follow_canonical_can_be_edited_independently(client):
                           json={**state, "noindex": True, "nofollow": False,
                                 "canonical_override": ""})
     assert result.status_code == 200, result.text
+    assert client.post(path+'/publish',headers=auth).status_code==200
     robots, canonical = _meta(client.get("/property/" + p["slug"]).text)
     assert robots == "noindex,follow"
     assert canonical.endswith("/property/" + p["slug"])

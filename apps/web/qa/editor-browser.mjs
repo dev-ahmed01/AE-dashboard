@@ -13,17 +13,17 @@ try {
   const guest = await browser.newPage();
   await guest.goto(base+'/admin',{waitUntil:'domcontentloaded'});
   await guest.waitForURL('**/login',{timeout:15000});
-  assert(await guest.getByText('Good to have you back.').isVisible(),'Admin must go straight to login');
+  assert(await guest.getByRole('heading',{name:'Sign in',exact:true}).isVisible(),'Admin must go straight to login');
   await guest.close();
   await page.goto(base+'/login',{waitUntil:'domcontentloaded'});
-  await page.getByLabel('Email or username').fill('Admin');
-  await page.locator('.auth-form input[type=password]').fill('Admin@123');
+  await page.getByLabel('Email or username').fill(process.env.ADMIN_USERNAME || 'admin');
+  await page.locator('.auth-form input[type=password]').fill(process.env.ADMIN_PASSWORD || 'browser-test-password-2026');
   await page.locator('.auth-form button.primary').click();
   await page.waitForURL('**/admin',{timeout:30000});
 
   await page.getByRole('tab',{name:'All Pages'}).click();
   assert(await page.getByRole('tab',{name:'Add Page'}).isVisible());
-  assert(await page.getByRole('tab',{name:'Upload Template'}).isVisible());
+  assert(await page.getByRole('tab',{name:'Edit Template'}).isVisible());
   assert.equal(await page.locator('.category-table-header').count(),1,'Minimal directory table must exist');
   assert.equal(await page.getByText('iQ Kingston',{exact:true}).count(),0,'Old seeded demo should not appear in page directory');
   await page.getByRole('tab',{name:'Add Page'}).click();
@@ -60,7 +60,7 @@ try {
   assert(appSidebar.width>=195&&stacked.x>=appSidebar.x+appSidebar.width,'Keep the original global brand sidebar');
   assert.equal(await page.locator('.accom-editor-sidebar').count(),0,'Remove the extra Edit sections sidebar entirely');
   assert(stacked.x+stacked.width <= preview.x+3,'Stacked forms must not overlap preview');
-  assert.equal(await page.locator('.accom-stack-section').count(),15,'All fifteen property sections must be visible in page order');
+  assert.equal(await page.locator('.accom-stack-section').count(),16,'All sixteen property sections must be visible in page order');
   assert.equal(await page.locator('.accom-editor-right-panel').count(),1,'Preview, SEO, and Static must share the right-hand panel');
   assert.equal(await page.locator('.accom-editor-seo-section').count(),0,'No duplicated full-width SEO area');
   assert(preview.width>=300,'Preview is too narrow for desktop');
@@ -122,6 +122,27 @@ try {
     return frame?.contentDocument?.querySelector('section.gallery > .gallery-tile img')?.getAttribute('src')==='/accom-template/assets/ensuite.webp';
   },null,{timeout:20000});
   await page.screenshot({path:'qa/evidence/editor-desktop.png'});
+  // Verify actual custom canvas authoring, persistence-ready geometry, history and visibility.
+  await page.getByRole('button',{name:'Visual editor',exact:true}).click();
+  await page.getByRole('button',{name:/Residence overview/}).click();
+  const custom=page.locator('.ae-custom-panel');
+  await custom.getByRole('button',{name:'Text',exact:true}).click();
+  await custom.getByRole('textbox',{name:'Text',exact:true}).fill('Custom canvas QA heading');
+  await custom.getByRole('spinbutton',{name:'x (%)',exact:true}).fill('20');
+  await page.waitForFunction(()=>{
+    const f=document.querySelector('iframe[title="Live property page visual preview"]');
+    const el=f?.contentDocument?.querySelector('[data-custom-section="overview"] .ae-custom-layer');
+    return el?.textContent==='Custom canvas QA heading' && el.style.left==='20%';
+  },null,{timeout:20000});
+  await custom.getByRole('button',{name:'Hide layer',exact:true}).click();
+  await page.waitForFunction(()=>!document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelector('[data-custom-section="overview"]'),null,{timeout:20000});
+  await page.getByRole('button',{name:'Undo edit',exact:true}).click();
+  await page.waitForFunction(()=>!!document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelector('[data-custom-section="overview"]'),null,{timeout:20000});
+  await page.screenshot({path:'qa/evidence/custom-canvas.png'});
+  await page.getByRole('button',{name:'Visual editor',exact:true}).click();
+  // Collapse the overview again so the original QA sequence can open it.
+  await page.getByRole('button',{name:/Residence overview/}).click();
+
 
   await page.getByRole('button',{name:/Residence overview/}).click();
   await page.locator('.accom-stack-expanded').getByRole('button',{name:'Add another'}).first().click();
@@ -131,7 +152,7 @@ try {
     return frame?.contentDocument?.body?.textContent?.includes('Premium student support');
   },null,{timeout:20000});
 
-  assert.equal(await page.locator('.accom-stack-section').count(),15,
+  assert.equal(await page.locator('.accom-stack-section').count(),16,
     'Editor navigation must reflect all fifteen editable property areas');
   await page.getByRole('button',{name:/Living experience/}).click();
   await page.locator('.accom-copy-field').first().waitFor({state:'visible',timeout:15000});
@@ -163,7 +184,7 @@ try {
 
   await page.getByRole('tab',{name:'Static'}).click();
   const staticPanel=page.locator('.accom-right-static');
-  assert.equal(await staticPanel.locator('.accom-static-row').count(),15,'Static tab shows all page sections');
+  assert.equal(await staticPanel.locator('.accom-static-row').count(),16,'Static tab shows all page sections');
   await staticPanel.getByRole('checkbox',{name:'Static Payments & fees'}).check();
   const staticRow=staticPanel.locator('.accom-static-row:has(input[aria-label="Static Payments & fees"])');
   const staticRowLayout=await staticRow.evaluate(el=>{
@@ -173,14 +194,14 @@ try {
   });
   assert(staticRowLayout.trackLeft>=staticRowLayout.labelRight-4,
     'Static switches should align to the right of row text: '+JSON.stringify(staticRowLayout));
-  await page.getByRole('button',{name:/Payments & fees/}).click();
+  await page.locator('#accom-section-payments > .accom-stack-toggle').click();
   assert((await page.locator('#accom-section-payments fieldset').getAttribute('disabled'))!==null,'Static sections must apply the native disabled fieldset attribute');
   assert(await page.locator('#accom-section-payments fieldset button').first().isDisabled(),'Locked section action buttons must be disabled');
   await page.screenshot({path:'qa/evidence/static-right-panel.png'});
   await page.getByRole('tab',{name:'Preview'}).click();
   assert(await page.locator('iframe[title="Live property page visual preview"]').count()===1,'Preview remains accessible after SEO and Static');
   await page.getByRole('button',{name:/Property identity/}).click();
-  assert.equal(await page.locator('.accom-stack-section').count(),15);
+  assert.equal(await page.locator('.accom-stack-section').count(),16);
 
   await page.setViewportSize({width:390,height:844});
   await page.waitForFunction(()=>document.querySelector('.accom-editor-device-toggle button:last-child')?.getAttribute('aria-pressed')==='true',{timeout:10000});
@@ -207,7 +228,7 @@ try {
   assert.equal(await page.getByRole('textbox',{name:'Address',exact:true}).inputValue(),
     '15 Wood Street','The inspected original address must fill the demo field');
   assert.equal(await page.getByRole('textbox',{name:'Postcode',exact:true}).inputValue(),'KT1 1TY');
-  assert.equal(await page.locator('.accom-stack-section').count(),15);
+  assert.equal(await page.locator('.accom-stack-section').count(),16);
   await page.waitForFunction(()=>{
     const frame=document.querySelector('iframe[title="Live property page visual preview"]');
     const doc=frame?.contentDocument;
@@ -229,7 +250,8 @@ try {
   await editor.waitFor({state:'hidden',timeout:20000});
   // Creating a draft with illustrative values must never publish it.
   await page.getByText('Demo_11',{exact:true}).first().waitFor({timeout:15000});
-  await page.getByRole('tab',{name:'Upload Template'}).click();
+  await page.getByRole('button',{name:'Category',exact:true}).click();
+  await page.getByRole('tab',{name:'Edit Template'}).click();
   await page.locator('.category-upload-drop input[type=file]').setInputFiles({
     name:'Listing.tsx',mimeType:'text/plain',
     buffer:Buffer.from('export default function Listing(){return <main><h1>Student living in Kingston</h1><button>Request a viewing</button><img src="/room.webp" /></main>}')
@@ -240,6 +262,22 @@ try {
   assert(await inspection.getByText('Student living in Kingston').count()>0,'Source heading must be detected');
   assert(await inspection.getByText('Build/export required for visual editing.').isVisible(),'Dynamic component cannot be represented as pixel-perfect HTML without build');
   await page.screenshot({path:'qa/evidence/category-source-inspection.png'});
+  const nav=page.getByRole('navigation',{name:'Admin navigation'});
+  assert.equal(await nav.getByRole('button').allTextContents().then(xs=>xs.map(x=>x.trim()).join('|')),'Category|Solution|Property');
+  await page.getByRole('button',{name:'Change password',exact:true}).click();
+  await page.getByRole('dialog',{name:'Change password'}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Close change password'}).click();
+  await nav.getByRole('button',{name:'Solution',exact:true}).click();
+  await page.getByRole('tab',{name:'Add Page'}).waitFor({state:'visible'});
+  await page.getByRole('tab',{name:'Edit Template'}).waitFor({state:'visible'});
+  const catalogue=await browser.newPage();
+  await catalogue.goto(base+'/listings',{waitUntil:'domcontentloaded'});
+  assert(await catalogue.locator('#archiveHeading').isVisible(),'Database-backed public archive should use the actual archive shell');
+  assert.equal(await catalogue.locator('#cards .property').count(),0,'Unpublished or demonstration QA properties must not appear publicly');
+  await catalogue.locator('#query').fill('Nonexistent residence');
+  await catalogue.locator('#reset').click();
+  assert.equal(await catalogue.locator('#query').inputValue(),'');
+  await catalogue.close();
   assert.deepEqual(errors,[],'Unexpected uncaught page exceptions');
   console.log('PASS: stacked sections with right Preview/SEO/Static tabs, robots options, lock fields, saved draft, mobile and project inspection');
 } finally {

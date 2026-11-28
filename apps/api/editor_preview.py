@@ -6,13 +6,16 @@ used by the trusted built-in template are copied from an editor draft.
 from types import SimpleNamespace
 import re
 from original_runtime import render_property
+from page_content import valid_styles
+from custom_canvas import valid_blocks
+from native_layout import validate_layout
 
 TEXT_FIELDS = {
     'name', 'city', 'country', 'address', 'postcode', 'university',
     'description', 'seo_title', 'meta_description', 'canonical_override', 'review_source_url', 'tour_url', 
 }
 COLLECTIONS = {
-    'highlights', 'highlight_descriptions', 'amenities', 'policies', 'faq', 'landmarks',
+    'highlights', 'highlight_descriptions', 'amenities', 'policies', 'payment_policies', 'ambassadors', 'faq', 'landmarks',
     'gallery', 'floorplans', 'offers', 'reviews',
 }
 WEB_IMAGE = re.compile(r'^https://[^\s<>"\']+$', re.I)
@@ -43,6 +46,8 @@ def _draft_list(key, value):
         record = {}
         expected = {
             'policies': ('question', 'answer'),
+            'payment_policies': ('question', 'answer'),
+            'ambassadors': ('title', 'description', 'image_url', 'image_alt'),
             'faq': ('question', 'answer'),
             'landmarks': ('name', 'detail'),
             'offers': ('title', 'description', 'valid_until'),
@@ -55,10 +60,10 @@ def _draft_list(key, value):
     return result
 
 
-def render_draft(property_record, changes, snapshot, public_site_url):
+def draft_values(property_record, changes, snapshot):
     if not isinstance(changes, dict):
         changes = {}
-    fields = (TEXT_FIELDS | COLLECTIONS | {'slug', 'noindex', 'nofollow', 'noarchive', 'noimageindex', 'nosnippet', 'is_demo', 'review_score', 'review_count', 'content_overrides'})
+    fields = (TEXT_FIELDS | COLLECTIONS | {'id', 'slug', 'noindex', 'nofollow', 'noarchive', 'noimageindex', 'nosnippet', 'is_demo', 'review_score', 'review_count', 'content_overrides', 'visual_styles', 'custom_layers', 'section_order'})
     transient = SimpleNamespace(**{key: getattr(property_record, key, None) for key in fields})
     for key in TEXT_FIELDS:
         value = changes.get(key)
@@ -67,8 +72,17 @@ def render_draft(property_record, changes, snapshot, public_site_url):
     for key in COLLECTIONS:
         if key in changes:
             setattr(transient, key, _draft_list(key, changes[key]))
+    if 'section_order' in changes:
+        try:transient.section_order=validate_layout(changes['section_order'])
+        except ValueError:pass
     if isinstance(changes.get('content_overrides'), dict):
         transient.content_overrides = dict(list(changes['content_overrides'].items())[:600])
+    if 'custom_layers' in changes:
+        try:transient.custom_layers=valid_blocks(changes['custom_layers'])
+        except (ValueError,TypeError):pass
+    if 'visual_styles' in changes:
+        try:transient.visual_styles=valid_styles(changes['visual_styles'])
+        except ValueError:pass
     if isinstance(changes.get('is_demo'), bool):
         transient.is_demo = changes['is_demo']
     if isinstance(changes.get('noindex'), bool):
@@ -79,6 +93,7 @@ def render_draft(property_record, changes, snapshot, public_site_url):
         if isinstance(changes.get(option), bool):
             setattr(transient, option, changes[option])
     for key in ('review_score', 'review_count'):
+        if key not in changes:continue
         value = changes.get(key)
         if value is None or isinstance(value, (int, float)):
             setattr(transient, key, value)
@@ -86,4 +101,9 @@ def render_draft(property_record, changes, snapshot, public_site_url):
     for key in fields:
         if hasattr(transient, key) and key not in ('slug',):
             snapshot[key] = getattr(transient, key)
-    return render_property(transient, snapshot, public_site_url, preview=True)
+    return transient,snapshot
+
+
+def render_draft(property_record, changes, snapshot, public_site_url):
+    transient,snapshot=draft_values(property_record,changes,snapshot)
+    return render_property(transient,snapshot,public_site_url,preview=True)

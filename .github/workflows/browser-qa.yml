@@ -15,10 +15,11 @@ jobs:
       DATABASE_URL: sqlite:///./browser-qa.db
       JWT_SECRET: browser-test-secret-32-characters-only-not-for-production
       ADMIN_EMAIL: admin@example.test
+      ADMIN_USERNAME: admin
       ADMIN_PASSWORD: browser-test-password-2026
       APP_ENVIRONMENT: development
       LOCAL_DEMO_MODE: "1"
-      DEMO_ADMIN_USERNAME: Admin
+      DEMO_ADMIN_USERNAME: demoqa
       DEMO_ADMIN_PASSWORD: Admin@123
       SEED_ACCOM_DEMO: "1"
       CORS_ORIGIN: http://127.0.0.1:5173
@@ -60,6 +61,9 @@ jobs:
           done
           cat /tmp/accom-vite-browser.log
           exit 1
+      - name: Exercise public login bridge, real staff login, session and logout
+        working-directory: apps/web
+        run: node qa/login-e2e.mjs
       - name: Exercise Category editor in desktop and mobile Chromium
         working-directory: apps/web
         run: node qa/editor-browser.mjs
