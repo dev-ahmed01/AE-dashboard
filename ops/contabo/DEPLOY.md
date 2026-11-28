@@ -119,3 +119,18 @@ Changes can continue after hosting through reviewed Git commits. For each releas
 Set alerts for disk exhaustion, DB/MinIO/API readiness, 5xx, TLS renewal, unauthorized login attempts and failed backups, and drill off-host restore periodically. Set explicit records retention/privacy and independent reviewer signoff.
 
 **Not completed by source merge:** live Contabo verification, DNS/TLS, admin identity-aware perimeter, real credentials, existing-data source snapshot, offsite backups, disaster recovery acceptance, email provider (not applicable), external partner/content approval, and final stakeholder UAT. These are operational gates, not code issues that can be truthfully marked complete from GitHub.
+
+## Skill Salazar login bridge activation
+
+The public listing repository `dev-ahmed01/Clone` already contains `public/dashboard-config.js` and `public/dashboard-link.js`. The public site never receives passwords. Set the dashboard origin only after its HTTPS hostname, staff authentication, and readiness endpoint are verified. Use the existing central Caddy site for Skill Salazar to serve the runtime configuration, rather than committing a password or modifying the tracked static config during deployment. Add a route inside the existing public site's routing configuration, before its catch-all reverse proxy:
+
+```caddyfile
+handle /dashboard-config.js {
+    header Content-Type "application/javascript; charset=utf-8"
+    header Cache-Control "no-store"
+    respond "window.AE_DASHBOARD_ORIGIN = 'https://APPROVED-DASHBOARD-HOST';" 200
+}
+# Preserve the existing Skill Salazar catch-all handler.
+```
+
+Replace the illustrative hostname with the actual approved and verified origin. Do not enable the bridge while the dashboard is unavailable. Validate Caddy before reloading. The real admin username may be `admin`, but production bootstrap passwords must meet the existing security policy (at least 12 characters, deployment preflight at least 20); use a private generated secret and never commit it. Existing account passwords are not overwritten by changing bootstrap variables. Verify the public Login button, successful staff login, refresh persistence, sign-out and rejection of unauthenticated /admin access. The isolated browser QA now checks this flow with the public site's real bridge snapshot and synthetic credentials; it does not certify a live VPS deployment.

@@ -1,0 +1,1 @@
+Exact public login bridge fixture from dev-ahmed01/Clone at db5f3045a3464a83ece437eacba8e46b9ec3d0fc. The test serves a generated local origin instead of the empty tracked config. No production credentials or hostname are included.

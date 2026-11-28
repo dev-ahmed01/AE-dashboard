@@ -16,8 +16,8 @@ try {
   assert(await guest.getByRole('heading',{name:'Sign in',exact:true}).isVisible(),'Admin must go straight to login');
   await guest.close();
   await page.goto(base+'/login',{waitUntil:'domcontentloaded'});
-  await page.getByLabel('Email or username').fill('Admin');
-  await page.locator('.auth-form input[type=password]').fill('Admin@123');
+  await page.getByLabel('Email or username').fill(process.env.ADMIN_USERNAME || 'admin');
+  await page.locator('.auth-form input[type=password]').fill(process.env.ADMIN_PASSWORD || 'browser-test-password-2026');
   await page.locator('.auth-form button.primary').click();
   await page.waitForURL('**/admin',{timeout:30000});
 
@@ -194,7 +194,7 @@ try {
   });
   assert(staticRowLayout.trackLeft>=staticRowLayout.labelRight-4,
     'Static switches should align to the right of row text: '+JSON.stringify(staticRowLayout));
-  await page.getByRole('button',{name:/Payments & fees/}).click();
+  await page.locator('#accom-section-payments > .accom-stack-toggle').click();
   assert((await page.locator('#accom-section-payments fieldset').getAttribute('disabled'))!==null,'Static sections must apply the native disabled fieldset attribute');
   assert(await page.locator('#accom-section-payments fieldset button').first().isDisabled(),'Locked section action buttons must be disabled');
   await page.screenshot({path:'qa/evidence/static-right-panel.png'});
