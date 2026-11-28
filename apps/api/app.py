@@ -814,12 +814,13 @@ def public_archive(slug:str|None=None,db:Session=Depends(get_db)):
 def catalogue_cities(_:User=Depends(require_admin),db:Session=Depends(get_db)):
     rows=db.scalars(select(Property).where(Property.archived.is_(False),Property.is_demo.is_(False)).order_by(Property.city)).all()
     groups={}
+    def count(city,kind):
+        key=city_slug(city)
+        if key:groups.setdefault(key,{'slug':key,'city':city,'published':0,'drafts':0})[kind]+=1
     for p in rows:
-        key=city_slug(p.city)
-        if not key:continue
-        group=groups.setdefault(key,{'slug':key,'city':p.city,'published':0,'drafts':0})
-        group['published' if p.published else 'drafts']+=1
-    return list(groups.values())
+        if p.published:count(published_property(p).city,'published')
+        if not p.published or p.published_version!=p.edit_version:count(p.city,'drafts')
+    return sorted(groups.values(),key=lambda g:g['city'].casefold())
 
 @app.get('/archive-assets/archive.js')
 def archive_script():
@@ -1094,7 +1095,7 @@ def publish_property(id:int,user:User=Depends(require_manager),db:Session=Depend
 
 @app.post('/api/admin/properties/{id}/archive')
 def archive_property(id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
-    p=db.get(Property,id)
+    p=db.scalar(select(Property).where(Property.id==id).with_for_update())
     if not p:raise HTTPException(404,'Page not found')
     p.archived=True;p.published=False;p.edit_version+=1
     p.published_snapshot=None;p.published_version=None
@@ -1102,9 +1103,11 @@ def archive_property(id:int,user:User=Depends(require_manager),db:Session=Depend
 
 @app.post('/api/admin/properties/{id}/restore')
 def restore_property(id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
-    p=db.get(Property,id)
+    p=db.scalar(select(Property).where(Property.id==id).with_for_update())
     if not p:raise HTTPException(404,'Page not found')
-    p.archived=False;p.edit_version+=1
+    if not p.archived:raise HTTPException(409,'Only archived properties can be restored')
+    p.archived=False;p.published=False;p.edit_version+=1
+    p.published_snapshot=None;p.published_version=None
     log(db,user,'property.restore',str(id));db.commit();return prop_json(p,True,staff=True)
 
 @app.get('/api/admin/properties/{id}/preview')

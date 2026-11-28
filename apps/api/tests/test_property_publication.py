@@ -14,6 +14,9 @@ def test_property_draft_isolated_until_explicit_publish(client):
     assert draft['published_version']==p['published_version']
     assert client.get('/api/properties/'+p['slug']).json()['name']==p['name']
     assert client.get('/api/properties?city=London').json()==[]
+    cities=client.get('/api/admin/cms/cities',headers=auth).json()
+    assert any(c['city']=='London' and c['drafts']==1 and c['published']==0 for c in cities)
+    assert any(c['city']=='Kingston upon Thames' and c['published']==1 for c in cities)
     assert 'Updated live residence' not in client.get('/listings').text
     assert BeautifulSoup(client.get('/property-v2/'+p['slug']).text,'html.parser').h1.get_text()==p['name']
     assert p['slug'] in client.get('/sitemap.xml').text
