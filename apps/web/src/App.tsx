@@ -9,7 +9,7 @@ import TenancyEditor, {type Tenancy} from './TenancyEditor'
 
 type Room={id:number;property_id:number;name:string;room_type:string;details:string;size_sqm:number|null;kitchen:string;bathroom:string;price:number|null;currency:string;price_period:string;available_from:string|null;availability:string;rate_checked_at:string|null;source_url:string;image_url:string;image_alt?:string;image_layout?:'regular'|'large';edit_version:number;active:boolean;tenancies?:Tenancy[]}
 type Pair={question:string;answer:string}
-type Landmark={name:string;detail:string}
+type Landmark={name:string;detail:string;category?:string}
 type Media={url:string;alt:string;category?:string;layout?:'regular'|'large'}
 type MasterField={key:string;section:string;kind:'text'|'textarea'|'cta_label'|'cta_link'|'image'|'image_alt';label:string;group:string;value:string}
 type MasterSection={id:string;title:string;fields:MasterField[]}
@@ -768,7 +768,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
        </div>}
        {activeSection==='location'&&<div className="accom-fields-group">
         <div className="ae-linked-location"><label>Property address<input readOnly value={[form.address,form.city,form.postcode,form.country].filter(Boolean).join(', ')}/></label><button type="button" className="outline tiny" onClick={()=>setActiveSection('top')}>Edit property address <ArrowRight size={14}/></button><small>Linked to Property identity. The address and map links update from the same record. Landmarks below are shared with the enquiry sidebar.</small></div>
-        <RepeatableField title="Nearby landmarks" items={form.landmarks} create={()=>({name:'',detail:''})} onChange={v=>set('landmarks',v)} describe={v=>v.name||'New landmark'} render={(v,change)=><><label>Landmark<input value={v.name} onChange={e=>change({...v,name:e.target.value})}/></label><label>Distance / description<input value={v.detail} onChange={e=>change({...v,detail:e.target.value})}/></label></>}/>
+        <RepeatableField title="Nearby landmarks" items={form.landmarks} create={()=>({name:'',detail:'',category:'Other'})} onChange={v=>set('landmarks',v)} describe={v=>v.name||'New landmark'} render={(v,change)=><><label>Category<select value={v.category||'Other'} onChange={e=>change({...v,category:e.target.value})}>{[...new Set(['Stations & transport','Universities & education','Other',v.category||'Other'])].map(c=><option key={c}>{c}</option>)}</select></label><label>Landmark<input value={v.name} onChange={e=>change({...v,name:e.target.value})}/></label><label>Distance / description<input value={v.detail} onChange={e=>change({...v,detail:e.target.value})}/></label></>}/>
        </div>}
        {activeSection==='reviews'&&<div className="accom-fields-group">
         <RepeatableField title="Student reviews" items={form.reviews} create={()=>({name:'',quote:'',source_url:''})} onChange={v=>set('reviews',v)} describe={v=>v.name||'New review'} help="Only enter reviews authorised for publication." render={(v,change)=><><label>Reviewer<input value={v.name} onChange={e=>change({...v,name:e.target.value})}/></label><label>Review<textarea rows={2} value={v.quote} onChange={e=>change({...v,quote:e.target.value})}/></label><label>Source URL<input type="url" value={v.source_url} onChange={e=>change({...v,source_url:e.target.value})}/></label></>}/>
