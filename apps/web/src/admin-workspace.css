@@ -41,3 +41,13 @@
 .ae-password-field button{position:absolute;right:.25rem;display:grid;place-items:center;width:2.75rem;height:2.75rem;color:#666}
 .ae-auth-workspace button:focus-visible,.category-shell button:focus-visible{outline:2px solid #FFB900;outline-offset:2px}
 @media(max-width:56.25em){.category-shell{grid-template-columns:minmax(0,1fr)}.category-shell .category-sidebar{display:none;position:fixed!important;inset:0 auto 0 0;width:min(18rem,85vw);z-index:90;box-shadow:0 0 0 100vmax #0005}.category-shell .category-sidebar.ae-sidebar-open{display:flex}.ae-menu-toggle{display:grid;place-items:center;min-width:2.75rem;min-height:2.75rem}.category-shell .category-content{padding:1.25rem 1rem 2rem}.category-shell :is(input:not([type=checkbox]),select,textarea),.ae-auth-workspace input{font-size:1rem!important}.category-shell .category-list-toolbar{flex-wrap:wrap}.category-shell .category-split-workspace{grid-template-columns:minmax(0,1fr)}}
+
+.ae-admin-panel{background:#fff;border:1px solid #e5e2de;border-radius:1rem;padding:1.25rem}
+.ae-account-form{display:grid;gap:1rem;max-width:28rem;margin-top:1.25rem}
+.ae-account-form button{justify-self:start}
+.ae-media-upload{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:1rem;margin-bottom:1.5rem}
+.ae-media-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,12rem),1fr));gap:1rem}
+.ae-media-item{min-width:0;display:grid;gap:.5rem;padding:.75rem;border:1px solid #e5e2de;border-radius:.75rem}
+.ae-media-item img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:.5rem}
+.ae-media-item strong,.ae-media-item small{overflow-wrap:anywhere;font-size:.75rem}
+@media(max-width:43.75em){.ae-media-upload{grid-template-columns:minmax(0,1fr)}}

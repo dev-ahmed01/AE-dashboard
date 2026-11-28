@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {ArrowRight,Check,ChevronDown,ChevronLeft,ChevronRight,Compass,Heart,Home,Image as ImageIcon,LayoutDashboard,MapPin,Menu,Search,ShieldCheck,SlidersHorizontal,Sparkles,Users,Wallet,Upload,X} from 'lucide-react'
-import {Archive,Building2,FileText,Globe,LayoutTemplate,LogOut,Eye,EyeOff,Layers,ClipboardList} from 'lucide-react'
+import {Archive,Building2,FileText,Globe,LayoutTemplate,LogOut,Eye,EyeOff,Layers,ClipboardList,Download,Settings} from 'lucide-react'
 import RepeatableField from './RepeatableField'
 import TenancyEditor, {type Tenancy} from './TenancyEditor'
 
@@ -89,8 +89,15 @@ type Editorial={id:number;kind:'editorial';template_id:number;title:string;slug:
 type CashbackRow={id:number;enquiry_id:number;amount:number|null;currency:string;status:string;notes:string}
 function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
  const [tab,setTab]=useState<'All Pages'|'Add Page'|'Edit Template'>('All Pages')
- const [module,setModule]=useState<'Category'|'Property'|'Templates'|'Saved Drafts'|'Published'|'Archived'|'SEO'|'Team Access'|'Operations'>('Property')
+ const [module,setModule]=useState<'Category'|'Property'|'Templates'|'Saved Drafts'|'Published'|'Archived'|'SEO'|'Team Access'|'Operations'|'Media Library'|'Settings'>('Property')
  const [sidebarOpen,setSidebarOpen]=useState(false)
+ const [assets,setAssets]=useState<{id:number;url:string;alt:string;filename:string;bytes:number}[]>([])
+ const [assetFile,setAssetFile]=useState<File|null>(null)
+ const [assetAlt,setAssetAlt]=useState('')
+ const [currentPassword,setCurrentPassword]=useState('')
+ const [newPassword,setNewPassword]=useState('')
+ const [confirmPassword,setConfirmPassword]=useState('')
+ useEffect(()=>{if(module!=='Media Library'||user?.role!=='admin')return;let alive=true;api<typeof assets>('/api/admin/media').then(v=>{if(alive)setAssets(v)}).catch(e=>{if(alive)setError(e.message)});return()=>{alive=false}},[module,user?.role])
  const [previewDevice,setPreviewDevice]=useState<'desktop'|'tablet'|'mobile'>('desktop')
  const deviceWidth=previewDevice==='mobile'?390:previewDevice==='tablet'?768:1280
  const [properties,setProperties]=useState<Property[]>([]),[pages,setPages]=useState<Editorial[]>([]),[templates,setTemplates]=useState<AccomTemplate[]>([])
@@ -202,12 +209,12 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
  const addNote=async()=>{if(!selectedEnquiry||!noteText.trim())return;await action(async()=>{await api('/api/admin/enquiries/'+selectedEnquiry+'/notes',{method:'POST',body:JSON.stringify({message:noteText})});setNotes(await api<typeof notes>('/api/admin/enquiries/'+selectedEnquiry+'/notes'));setNoteText('')},'Note saved')}
  const changeCashback=async(c:CashbackRow,status:string)=>{await action(()=>api('/api/admin/cashback/'+c.id,{method:'PATCH',body:JSON.stringify({...c,status})}),'Cashback updated')}
  return <main className="category-shell">
-  <aside className={"category-sidebar"+(sidebarOpen?" ae-sidebar-open":"")}><div className="category-sidebar-brand"><Logo/><small>PAGE MANAGER</small></div><nav aria-label="Admin navigation" className="ae-admin-nav"><span className="ae-nav-caption">PAGE MANAGEMENT</span>{([{name:"Category",icon:Layers},{name:"Property",icon:Building2},{name:"Templates",icon:LayoutTemplate},{name:"Saved Drafts",icon:FileText},{name:"Published",icon:Globe},{name:"Archived",icon:Archive},{name:"SEO",icon:Search},{name:"Operations",icon:ClipboardList},...(user.role==="admin"?[{name:"Team Access",icon:Users}]:[])] as {name:typeof module;icon:typeof Layers}[]).map(item=><button type="button" key={item.name} className={"category-sidebar-item"+(module===item.name?" active":"")} aria-current={module===item.name?"page":undefined} onClick={()=>navigateModule(item.name)}><item.icon size={17}/>{item.name}</button>)}</nav><div className="category-sidebar-spacer"/><div className="admin-side-bottom"><strong>{user.name}</strong><small>{user.role==='admin'?'Administrator':'Content editor'}</small></div><button className="category-exit" onClick={()=>go('/')}><Globe size={16}/> View website</button><button className="category-exit" onClick={()=>{token='';sessionStorage.removeItem('accom_token');window.location.href='/login'}}><LogOut size={16}/> Sign out</button></aside>
+  <aside className={"category-sidebar"+(sidebarOpen?" ae-sidebar-open":"")}><div className="category-sidebar-brand"><Logo/><small>PAGE MANAGER</small></div><nav aria-label="Admin navigation" className="ae-admin-nav"><span className="ae-nav-caption">PAGE MANAGEMENT</span>{([{name:"Category",icon:Layers},{name:"Property",icon:Building2},{name:"Templates",icon:LayoutTemplate},{name:"Saved Drafts",icon:FileText},{name:"Published",icon:Globe},{name:"Archived",icon:Archive},{name:"SEO",icon:Search},{name:"Operations",icon:ClipboardList},...(user.role==="admin"?[{name:"Media Library",icon:ImageIcon},{name:"Team Access",icon:Users}]:[]),{name:"Settings",icon:Settings}] as {name:typeof module;icon:typeof Layers}[]).map(item=><button type="button" key={item.name} className={"category-sidebar-item"+(module===item.name?" active":"")} aria-current={module===item.name?"page":undefined} onClick={()=>navigateModule(item.name)}><item.icon size={17}/>{item.name}</button>)}</nav><div className="category-sidebar-spacer"/><div className="admin-side-bottom"><strong>{user.name}</strong><small>{user.role==='admin'?'Administrator':'Content editor'}</small></div><button className="category-exit" onClick={()=>go('/')}><Globe size={16}/> View website</button><button className="category-exit" onClick={()=>{token='';sessionStorage.removeItem('accom_token');window.location.href='/login'}}><LogOut size={16}/> Sign out</button></aside>
   <div className="category-content"><div className="category-heading"><div className="ae-heading-title"><button type="button" className="ae-menu-toggle" aria-label="Toggle navigation" aria-expanded={sidebarOpen} onClick={()=>setSidebarOpen(v=>!v)}><Menu size={22}/></button><h1>{module}</h1></div><div className="category-heading-actions"><span className="signed-user">{user.name}</span></div></div>
   {(module==='Category'||module==='Property')&&<nav className="category-tabs" role="tablist" aria-label={module+' tabs'}>{(['All Pages','Add Page','Edit Template'] as const).map(t=><button key={t} type="button" className={tab===t?'active':''} aria-selected={tab===t} role="tab" onClick={()=>{setTab(t);setError('');setNotice('')}}>{t}</button>)}</nav>}
     {error&&<div className="error admin-message" role="alert">{error}<button onClick={()=>setError('')} aria-label="Dismiss error">×</button></div>}
   {notice&&<div className="notice admin-message" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Dismiss message">×</button></div>}
-  {tab==='All Pages'&&module!=='Team Access'&&module!=='Operations'&&<>
+  {tab==='All Pages'&&module!=='Team Access'&&module!=='Operations'&&module!=='Media Library'&&module!=='Settings'&&<>
     <div className="category-list-toolbar" role="search">
       <div className="category-filters" role="group" aria-label="Page publishing status">{((module==='Saved Drafts'?['Draft']:module==='Published'?['Published']:module==='Archived'?['Archived']:['All','Published','Draft']) as typeof filter[]).map(t=><button key={t} type="button" aria-pressed={filter===t} className={filter===t?'selected':''} onClick={()=>setFilter(t)}>{t}<small>{t==='All'?moduleRecords.filter(p=>!p.archived).length:t==='Published'?moduleRecords.filter(p=>p.published&&!p.archived).length:t==='Archived'?moduleRecords.filter(p=>p.archived).length:moduleRecords.filter(p=>!p.published&&!p.archived).length}</small></button>)}</div>
       <div className="category-search"><Search size={16}/><input aria-label="Search pages" type="search" placeholder="Search pages…" value={search} onChange={e=>setSearch(e.target.value)}/></div>
@@ -263,10 +270,10 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
     </div>
   </section>}
   {tab==='Edit Template'&&<section className="category-template-workspace">
-    <div className="category-split-workspace category-import-workspace">
+    {module!=='Property'&&<><div className="category-split-workspace category-import-workspace">
       <div className="category-form-card category-import-form">
-        <h2>Edit Template</h2>
-        <p className="category-import-subtitle">Bring in your project page, then review the detected content.</p>
+        <h2>{module==='Property'?'Property template reference':'Edit Template'}</h2>
+        <p className="category-import-subtitle">{module==='Property'?'The native property layout is managed separately from imported editorial templates.':'Import an HTML template or select an existing one.'}</p>
         <div className="category-upload-card">
           <label className="category-upload-drop">
             <span className="category-upload-glyph"><Upload size={25}/></span>
@@ -299,9 +306,10 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
         <div className="category-project-fields">{inspection.pages.filter(p=>p.file===selectedSource).map(p=><div key={p.file}><h4>{p.route==='(component)'?p.file:p.route}</h4><p>{p.type} · {p.fields.length} detected fields</p><div className="category-project-field-list">{p.fields.length?p.fields.map((field,i)=><div key={i}><span>{field.kind}{field.tag?' · '+field.tag:''}</span><strong>{field.value}</strong></div>):<p>No static fields found. Dynamic content may be loaded at runtime.</p>}</div>{p.renderable_html&&file?.name.endsWith('.zip')?<button type="button" className="primary" disabled={busy} onClick={importSelectedSource}>Import this HTML page <ArrowRight size={15}/></button>:<div className="category-project-note"><strong>Build/export required for visual editing.</strong><p>The source was analyzed, but it cannot be rendered as the original site without its compiled assets and runtime. {inspection.recommended_build_command} and upload the output ZIP.</p></div>}</div>)}</div>
       </div>
     </section>}
+    </>}
     <div className="accom-native-template-card"><div><strong>Approved Accom master template</strong><p>Keep the complete original page available as the design reference while importing additional pages.</p></div><button type="button" className="outline" onClick={()=>setShowApprovedDesign(true)}>View original <ArrowRight size={15}/></button></div>
-    {!!templates.length&&<div className="category-template-library"><div className="category-subheading"><h3>Uploaded templates</h3><span>{templates.length} total</span></div><div className="category-template-list">{templates.map(t=><button key={t.id} type="button" className={selectedTemplate?.id===t.id?'selected':''} aria-pressed={selectedTemplate?.id===t.id} onClick={()=>openTemplate(t)}><strong>{t.name}</strong><small>{t.sections.length} sections · {t.fields.length} fields · {t.approved?'Approved':'Needs review'}</small></button>)}</div></div>}
-   {selectedTemplate&&<div className="category-detection-results">
+    {module!=='Property'&&!!templates.length&&<div className="category-template-library"><div className="category-subheading"><h3>Uploaded templates</h3><span>{templates.length} total</span></div><div className="category-template-list">{templates.map(t=><button key={t.id} type="button" className={selectedTemplate?.id===t.id?'selected':''} aria-pressed={selectedTemplate?.id===t.id} onClick={()=>openTemplate(t)}><strong>{t.name}</strong><small>{t.sections.length} sections · {t.fields.length} fields · {t.approved?'Approved':'Needs review'}</small></button>)}</div></div>}
+   {module!=='Property'&&selectedTemplate&&<div className="category-detection-results">
     <div className="category-detection-header"><div><span className="eyebrow">DETECTION RESULTS</span><h3>{selectedTemplate.name}</h3><p>Inspect all detected sections, field types, original values and edit permissions.</p></div><div className="category-detection-metrics"><div><strong>{selectedTemplate.sections.length}</strong><span>Sections</span></div><div><strong>{mappingFields.length}</strong><span>Fields</span></div><div><strong>{mappingFields.filter(f=>f.mode==='page').length}</strong><span>Editable</span></div></div></div>
     <div className="category-detection-layout">
      <div className="category-detection-map"><div className="category-map-topbar"><h4>Detected sections</h4><span>{selectedTemplate.sections.length} mapped</span></div>
@@ -319,6 +327,8 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
     </div>
    </div>}
   </section>}
+  {module==='Media Library'&&user.role==='admin'&&<section className="ae-admin-panel"><form className="ae-media-upload" onSubmit={async e=>{e.preventDefault();if(!assetFile)return;setBusy(true);setError('');try{const body=new FormData();body.append('file',assetFile);body.append('alt',assetAlt);await api('/api/admin/media',{method:'POST',body});setAssets(await api<typeof assets>('/api/admin/media'));setAssetAlt('');setAssetFile(null);setNotice('Image uploaded')}catch(e){report(e)}finally{setBusy(false)}}}><label>Image<input type="file" accept="image/jpeg,image/png,image/webp" required onChange={e=>setAssetFile(e.target.files?.[0]||null)}/></label><label>Alt text<input maxLength={240} value={assetAlt} onChange={e=>setAssetAlt(e.target.value)}/></label><button className="primary" disabled={busy||!assetFile}>Upload image</button></form><div className="ae-media-grid">{assets.map(asset=><article key={asset.id} className="ae-media-item"><img src={asset.url} alt={asset.alt||''} loading="lazy"/><strong title={asset.filename}>{asset.filename}</strong><small>{asset.alt||'No alt text'}</small><button type="button" className="outline tiny" onClick={async()=>{try{await navigator.clipboard.writeText(new URL(asset.url,window.location.origin).href);setNotice('Image URL copied')}catch(e){report(e)}}}>Copy URL</button></article>)}</div>{!assets.length&&<p>No images uploaded yet.</p>}</section>}
+  {module==='Settings'&&<section className="ae-admin-panel"><h2>Change password</h2><form className="ae-account-form" onSubmit={async e=>{e.preventDefault();if(newPassword!==confirmPassword){setError('Passwords do not match');return}setBusy(true);setError('');try{await api('/api/auth/change-password',{method:'POST',body:JSON.stringify({current_password:currentPassword,new_password:newPassword})});token='';sessionStorage.removeItem('accom_token');window.location.href='/login'}catch(e){report(e)}finally{setBusy(false)}}}><label>Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)}/></label><label>New password<input type="password" minLength={12} maxLength={128} autoComplete="new-password" required value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label><label>Confirm password<input type="password" minLength={12} maxLength={128} autoComplete="new-password" required value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)}/></label><button className="primary" disabled={busy}>Change password</button></form></section>}
   {showOperations&&<div className="ae-ops-inline">
     <section className="category-ops-dialog" aria-label={module}>
      
@@ -564,6 +574,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
   if(!tab){setPreviewError('Allow pop-ups to open the preview.');return}
   tab.document.open();tab.document.write(previewHtml);tab.document.close()
  }
+ const downloadDraft=()=>{if(!previewHtml||previewLoading)return;const url=URL.createObjectURL(new Blob([previewHtml],{type:"text/html;charset=utf-8"}));const link=document.createElement("a");link.href=url;link.download=(form.slug||"property-draft")+".html";link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000)}
  const seoPreviewTitle=form.seo_title.trim()||form.name.trim()||'Accommodation listing'
  const seoPreviewDescription=form.meta_description.trim()||form.description.trim().slice(0,155)||'Add a meta description to preview this result.'
  const seoPreviewUrl=form.canonical_override.trim()||window.location.origin+'/property/'+encodeURIComponent(form.slug||'new-page')
@@ -591,7 +602,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
     <div className="accom-editor-head-actions">
       <span className={'accom-editor-saving-state '+(dirty?'unsaved':'')}>{busy?'Saving…':dirty?'Unsaved changes':'Saved'}</span>
       <button type="button" className="outline" onClick={()=>setRightTab("seo")}><Search size={15}/> SEO settings</button>
-      <button type="button" className="outline" onClick={openFullPreview} disabled={!sourceReference&&!previewHtml}> <ImageIcon size={15}/> Preview</button>
+      <button type="button" className="outline" onClick={openFullPreview} disabled={!sourceReference&&!previewHtml}> <ImageIcon size={15}/> Preview</button><button type="button" className="outline" disabled={!previewHtml||previewLoading} onClick={downloadDraft}><Download size={15}/> HTML</button>
       <button type="submit" form="accom-property-edit-form" className="primary" disabled={busy}><Check size={15}/>{busy?'Saving…':'Save draft'}</button>
     </div>
    </header>
