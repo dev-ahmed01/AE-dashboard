@@ -93,7 +93,7 @@ export default function AddPageWorkspace({
         ?<>
           <div className="we-add-preview-frame">
             {previewUrl?<iframe title="Approved Listing Page 2 preview" sandbox="" src={previewUrl}/>:previewHtml
-              ?<iframe title="Selected template preview" sandbox="" srcDoc={previewHtml}/>
+              ?<iframe title={selected.id===-1?"Approved Listing Page 2 preview":"Selected template preview"} sandbox="" srcDoc={previewHtml}/>
               :<div className="we-add-preview-loading">Loading template preview…</div>}
           </div>
           <div className="we-add-template-info">
