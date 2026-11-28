@@ -250,7 +250,8 @@ try {
   await editor.waitFor({state:'hidden',timeout:20000});
   // Creating a draft with illustrative values must never publish it.
   await page.getByText('Demo_11',{exact:true}).first().waitFor({timeout:15000});
-  await page.getByRole('button',{name:'Templates',exact:true}).click();
+  await page.getByRole('button',{name:'Category',exact:true}).click();
+  await page.getByRole('tab',{name:'Edit Template'}).click();
   await page.locator('.category-upload-drop input[type=file]').setInputFiles({
     name:'Listing.tsx',mimeType:'text/plain',
     buffer:Buffer.from('export default function Listing(){return <main><h1>Student living in Kingston</h1><button>Request a viewing</button><img src="/room.webp" /></main>}')
@@ -262,7 +263,10 @@ try {
   assert(await inspection.getByText('Build/export required for visual editing.').isVisible(),'Dynamic component cannot be represented as pixel-perfect HTML without build');
   await page.screenshot({path:'qa/evidence/category-source-inspection.png'});
   const nav=page.getByRole('navigation',{name:'Admin navigation'});
-  assert.equal(await nav.getByRole('button').allTextContents().then(xs=>xs.map(x=>x.trim()).join('|')),'Category|Solution|Property|Templates|Saved Drafts|Published|Archived|Shared Content|SEO|Media Library');
+  assert.equal(await nav.getByRole('button').allTextContents().then(xs=>xs.map(x=>x.trim()).join('|')),'Category|Solution|Property');
+  await page.getByRole('button',{name:'Change password',exact:true}).click();
+  await page.getByRole('dialog',{name:'Change password'}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Close change password'}).click();
   await nav.getByRole('button',{name:'Solution',exact:true}).click();
   await page.getByRole('tab',{name:'Add Page'}).waitFor({state:'visible'});
   await page.getByRole('tab',{name:'Edit Template'}).waitFor({state:'visible'});
