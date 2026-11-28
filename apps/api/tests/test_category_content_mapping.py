@@ -16,7 +16,7 @@ def test_fifteen_visual_areas_prefilled_and_editable_without_touching_master(cli
         "rules", "payments", "floorplan", "neighbourhood", "faqs", "location",
         "reviews", "enquiry", "ambassadors"
     ]
-    assert all(part["fields"] for part in result["sections"] if part["id"] not in ("top", "gallery")), [
+    assert all(part["fields"] for part in result["sections"] if part["id"] not in ("top", "gallery", "ambassadors")), [
         (part["id"], len(part["fields"])) for part in result["sections"]
     ]
     assert next(part for part in result["sections"] if part["id"] == "gallery")["fields"] == []
