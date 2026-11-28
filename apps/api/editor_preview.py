@@ -49,7 +49,7 @@ def _draft_list(key, value):
             'payment_policies': ('question', 'answer'),
             'ambassadors': ('title', 'description', 'image_url', 'image_alt'),
             'faq': ('question', 'answer'),
-            'landmarks': ('name', 'detail'),
+            'landmarks': ('name', 'detail', 'category'),
             'offers': ('title', 'description', 'valid_until'),
             'reviews': ('name', 'quote', 'source_url'),
         }.get(key, ())
