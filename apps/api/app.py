@@ -42,6 +42,7 @@ from page_content import describe, valid_overrides, SECTIONS, FIELD_BY_KEY, vali
 from custom_canvas import valid_blocks
 from archive_runtime import render_archive, city_slug
 from latest_property_runtime import render_latest
+from pricing_binding import starting_rate
 from native_layout import ORDER as NATIVE_LAYOUT_ORDER,validate_layout
 from template_sample import template_sample, should_autofill_template, listing2_sample, should_prefill_listing2, listing2_photo, listing2_room_samples
 from editor_preview import render_draft, draft_values
@@ -420,13 +421,7 @@ def _public_rooms(p):
     return [r for r in p.rooms if r.active and r.availability != 'unavailable']
 
 def _headline_rate(p):
-    rated = [r for r in _public_rooms(p) if r.availability == 'available' and r.price is not None
-             and (not r.rate_checked_at or r.rate_checked_at >= date.today()-timedelta(days=30))]
-    groups = {(r.currency, r.price_period) for r in rated}
-    if not rated or len(groups) != 1:
-        return (None, 'GBP', 'week', 'Rates vary by currency or period' if len(groups)>1 else 'Ask about current rates')
-    cheapest = min(rated, key=lambda r:r.price)
-    return (float(cheapest.price), cheapest.currency, cheapest.price_period, '')
+    return starting_rate(_public_rooms(p))
 
 # Snapshot approved content and inventory. Operational room withdrawals are
 # always honoured immediately, even while a newer draft awaits publication.
