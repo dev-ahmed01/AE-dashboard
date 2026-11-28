@@ -6,6 +6,7 @@ They are offered to the editor only; opening a draft never writes to the DB.
 from functools import lru_cache
 from pathlib import Path
 import re
+import base64
 from bs4 import BeautifulSoup
 
 MASTER = Path(__file__).with_name("property_master.html")
@@ -104,9 +105,8 @@ def listing2_sample():
     landmarks=[x for x in landmarks if x['name']]
     def policies(section):
         return [{'question':value(el,'.rule-title'),'answer':value(el,'.rule-body-inner')} for el in soup.select(section+' .rule-card') if value(el,'.rule-title')]
-    # Reuse the packaged illustrative images until exact prototype image assets
-    # have a separately validated URL mapping. Never treat them as verified photos.
-    gallery=template_sample()['gallery']
+    categories=['En suites','Shared spaces','Studios','Shared spaces','Exterior']
+    gallery=[{'url':f'/api/template-assets/listing2/{i+1}','alt':el.get('alt') or 'Illustrative accommodation photo','category':categories[i],'layout':'large' if i==0 else 'regular'} for i,el in enumerate(soup.select('#weGalGrid img')[:5])]
     return {
         'city':city,'country':'United Kingdom','address':address,'postcode':postcode,
         'university':next((x['name'] for x in landmarks if 'University' in x['name']),''),
@@ -124,3 +124,16 @@ def should_prefill_listing2(p):
     """Only entirely untouched unpublished drafts; never overwrite entered details."""
     if getattr(p,'published',False):return False
     return not any(getattr(p,key,None) for key in ('city','address','postcode','university','description','gallery','highlights','amenities','landmarks','policies','payment_policies','offers','faq','reviews','rooms'))
+
+
+@lru_cache(maxsize=5)
+def listing2_photo(index):
+    if not 1<=index<=5:raise ValueError('Unknown template photo')
+    soup=BeautifulSoup((Path(__file__).with_name('cms_references')/'property-latest.html').read_text(encoding='utf-8'),'html.parser')
+    image=soup.select('#weGalGrid img')[index-1]
+    src=image.get('src','')
+    prefix='data:image/webp;base64,'
+    if not src.startswith(prefix):raise ValueError('Unexpected template image')
+    raw=base64.b64decode(src[len(prefix):],validate=True)
+    if len(raw)>2_000_000 or raw[:4]!=b'RIFF' or raw[8:12]!=b'WEBP':raise ValueError('Invalid template image')
+    return raw
