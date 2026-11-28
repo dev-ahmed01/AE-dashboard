@@ -298,3 +298,15 @@
 .ae-linked-location button{justify-self:start}
 .ae-listing-template .we-template-import{margin-top:16px}
 @media(max-width:600px){.ae-linked-fields-head,.ae-linked-fields-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 60px;gap:6px;padding:8px;font-size:11px}}
+
+.ae-linked-data{background:#fff;border:1px solid #e7e1dc;border-radius:13px;overflow:hidden;margin-bottom:12px}
+.ae-linked-data-groups{padding:0 15px 10px}
+.ae-linked-data-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #ece7e4}
+.ae-linked-data-row>div{min-width:0}
+.ae-linked-data-row strong{font-size:13px}
+.ae-linked-data-row p{font-size:13px;color:#161616;margin:4px 0;overflow-wrap:anywhere}
+.ae-linked-data-row small{font-size:11px;color:#777}
+.ae-linked-data-row button{flex-shrink:0}
+.ae-popup-inspector{padding:8px 12px;border-bottom:1px solid #eee}
+.ae-popup-inspector label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;font-size:12px}
+.ae-popup-inspector select{min-width:0;padding:7px;border:1px solid #e7e1dc;border-radius:8px;background:white;font:inherit}
