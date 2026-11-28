@@ -42,6 +42,7 @@ from page_content import describe, valid_overrides, SECTIONS, FIELD_BY_KEY, vali
 from custom_canvas import valid_blocks
 from archive_runtime import render_archive, city_slug
 from latest_property_runtime import render_latest
+from native_layout import ORDER as NATIVE_LAYOUT_ORDER,validate_layout
 from template_sample import template_sample, should_autofill_template
 from editor_preview import render_draft, draft_values
 from demo_seed import seed_kingston
@@ -110,6 +111,7 @@ class Property(Base):
     policies: Mapped[list] = mapped_column(JSON, default=list)
     payment_policies: Mapped[list] = mapped_column(JSON,default=list,nullable=False)
     ambassadors: Mapped[list] = mapped_column(JSON,default=list,nullable=False)
+    section_order: Mapped[list] = mapped_column(JSON,default=list,nullable=False)
     faq: Mapped[list] = mapped_column(JSON, default=list)
     landmarks: Mapped[list] = mapped_column(JSON, default=list)
     gallery: Mapped[list] = mapped_column(JSON, default=list)
@@ -264,6 +266,7 @@ class CmsDefaults(Base):
     version:Mapped[int]=mapped_column(Integer,nullable=False,default=1)
     static_sections:Mapped[list]=mapped_column(JSON,nullable=False,default=list)
     shared_copy:Mapped[dict]=mapped_column(JSON,nullable=False,default=dict)
+    section_order:Mapped[list]=mapped_column(JSON,nullable=False,default=list)
 
 class SharedBinding(Base):
     __tablename__='shared_bindings'
@@ -428,7 +431,7 @@ def _headline_rate(p):
 # Snapshot approved content and inventory. Operational room withdrawals are
 # always honoured immediately, even while a newer draft awaits publication.
 PUBLICATION_FIELDS = ('name','slug','city','country','address','postcode','university','description',
-    'gallery','highlights','highlight_descriptions','amenities','policies','payment_policies','ambassadors','faq','landmarks','floorplans',
+    'gallery','highlights','highlight_descriptions','amenities','policies','payment_policies','ambassadors','section_order','faq','landmarks','floorplans',
     'tour_url','offers','reviews','review_source_url','review_score','review_count','content_overrides',
     'visual_styles','custom_layers','seo_title','meta_description','noindex','nofollow','noarchive',
     'noimageindex','nosnippet','static_sections','canonical_override','is_demo')
@@ -446,7 +449,7 @@ def published_property(p):
     if not isinstance(data,dict):
         # Compatibility with legacy rows until their transactional migration is complete.
         data=capture_property_snapshot(p)
-    fields={key:data.get(key,[] if key in ('payment_policies','ambassadors') else None) for key in PUBLICATION_FIELDS}
+    fields={key:data.get(key,[] if key in ('payment_policies','ambassadors','section_order') else None) for key in PUBLICATION_FIELDS}
     live={r.id:r for r in p.rooms}
     rooms=[]
     for value in data.get('rooms',[]):
@@ -469,7 +472,7 @@ def prop_json(p, detail=False, staff=False):
     price,currency,period,note=_headline_rate(p)
     d={'id':p.id,'name':p.name,'slug':p.slug,'city':p.city,'country':p.country,'address':p.address,'postcode':p.postcode,'university':p.university,'description':p.description,'gallery':p.gallery,'published':p.published,'archived':p.archived,'is_demo':p.is_demo,'edit_version':p.edit_version,'verified_at':p.verified_at.isoformat() if p.verified_at else None,'from_price':price,'price_note':note,'currency':currency,'price_period':period}
     if staff and isinstance(p,Property):d.update({'published_version':p.published_version,'has_unpublished_changes':bool(p.published and p.published_version!=p.edit_version)})
-    if detail:d.update({'highlights':p.highlights,'highlight_descriptions':p.highlight_descriptions,'amenities':p.amenities,'policies':p.policies,'payment_policies':p.payment_policies or [],'ambassadors':p.ambassadors or [],'faq':p.faq,'landmarks':p.landmarks,'floorplans':p.floorplans,'tour_url':p.tour_url,'offers':p.offers,'reviews':p.reviews,'review_source_url':p.review_source_url,'review_score':float(p.review_score) if p.review_score is not None else None,'review_count':p.review_count,'content_overrides':p.content_overrides or {},'visual_styles':p.visual_styles or {},'custom_layers':(p.custom_layers or []) if staff else [b for b in (p.custom_layers or []) if not b.get('hidden')],'seo_title':p.seo_title,'meta_description':p.meta_description,'noindex':p.noindex,'nofollow':p.nofollow,'noarchive':p.noarchive,'noimageindex':p.noimageindex,'nosnippet':p.nosnippet,'static_sections':p.static_sections or [],'canonical_override':p.canonical_override,'rooms':rooms})
+    if detail:d.update({'highlights':p.highlights,'highlight_descriptions':p.highlight_descriptions,'amenities':p.amenities,'policies':p.policies,'payment_policies':p.payment_policies or [],'ambassadors':p.ambassadors or [],'section_order':p.section_order or [],'faq':p.faq,'landmarks':p.landmarks,'floorplans':p.floorplans,'tour_url':p.tour_url,'offers':p.offers,'reviews':p.reviews,'review_source_url':p.review_source_url,'review_score':float(p.review_score) if p.review_score is not None else None,'review_count':p.review_count,'content_overrides':p.content_overrides or {},'visual_styles':p.visual_styles or {},'custom_layers':(p.custom_layers or []) if staff else [b for b in (p.custom_layers or []) if not b.get('hidden')],'seo_title':p.seo_title,'meta_description':p.meta_description,'noindex':p.noindex,'nofollow':p.nofollow,'noarchive':p.noarchive,'noimageindex':p.noimageindex,'nosnippet':p.nosnippet,'static_sections':p.static_sections or [],'canonical_override':p.canonical_override,'rooms':rooms})
     return d
 
 def slugify(t):
@@ -556,6 +559,11 @@ class PropertyInput(BaseModel):
     policies: list[PairInput] = Field(default_factory=list)
     payment_policies: list[PairInput] = Field(default_factory=list,max_length=30)
     ambassadors: list[AmbassadorInput] = Field(default_factory=list,max_length=12)
+    section_order:list[str]=Field(default_factory=list,max_length=11)
+
+    @field_validator('section_order')
+    @classmethod
+    def check_layout(cls,value):return validate_layout(value)
     faq: list[PairInput] = Field(default_factory=list)
     landmarks: list[LandmarkInput] = Field(default_factory=list)
     gallery: list[MediaInput] = Field(default_factory=list)
@@ -946,6 +954,11 @@ class CmsDefaultsInput(BaseModel):
     version:int=Field(ge=0)
     static_sections:list[str]=Field(default_factory=list,max_length=16)
     shared_copy:dict[str,str]=Field(default_factory=dict)
+    section_order:list[str]|None=None
+
+    @field_validator('section_order')
+    @classmethod
+    def check_layout(cls,value):return validate_layout(value) if value is not None else None
 
     @field_validator('static_sections')
     @classmethod
@@ -968,7 +981,8 @@ def _cms_defaults(db):
     record=db.get(CmsDefaults,1)
     return {'version':record.version if record else 0,
             'static_sections':list(record.static_sections) if record else [],
-            'shared_copy':dict(record.shared_copy) if record else {}}
+            'shared_copy':dict(record.shared_copy) if record else {},
+            'section_order':list(record.section_order or NATIVE_LAYOUT_ORDER) if record else list(NATIVE_LAYOUT_ORDER)}
 
 @app.get('/api/admin/cms/defaults')
 def get_cms_defaults(_:User=Depends(require_admin),db:Session=Depends(get_db)):
@@ -980,7 +994,7 @@ def get_cms_defaults(_:User=Depends(require_admin),db:Session=Depends(get_db)):
 @app.patch('/api/admin/cms/defaults')
 def save_cms_defaults(data:CmsDefaultsInput,user:User=Depends(require_manager),db:Session=Depends(get_db)):
     record=db.get(CmsDefaults,1)
-    payload={'static_sections':data.static_sections,'shared_copy':data.shared_copy,'version':data.version+1}
+    payload={'static_sections':data.static_sections,'shared_copy':data.shared_copy,'section_order':data.section_order if data.section_order is not None else _cms_defaults(db)['section_order'],'version':data.version+1}
     if record is None and data.version==0:
         db.add(CmsDefaults(id=1,**payload))
     else:
@@ -1087,7 +1101,7 @@ def create_property_draft(data:NewPropertyDraft,user:User=Depends(require_admin)
     config=_cms_defaults(db)
     page=Property(name=name,slug=candidate,city='',country='United Kingdom',
                   description='',published=False,archived=False,noindex=True,
-                  static_sections=config['static_sections'],content_overrides=config['shared_copy'])
+                  static_sections=config['static_sections'],content_overrides=config['shared_copy'],section_order=config['section_order'])
     db.add(page);db.flush();log(db,user,'property.draft.create',str(page.id));db.commit();db.refresh(page)
     return prop_json(page,True,staff=True)
 
@@ -1099,6 +1113,7 @@ def add_property(data:PropertyInput,user:User=Depends(require_admin),db:Session=
     if db.scalar(select(Property).where(Property.slug==d['slug'])):raise HTTPException(409,'Slug already in use')
     config=_cms_defaults(db)
     if 'static_sections' not in data.model_fields_set:d['static_sections']=config['static_sections']
+    if 'section_order' not in data.model_fields_set:d['section_order']=config['section_order']
     d['content_overrides']={**config['shared_copy'],**d['content_overrides']}
     p=Property(**d);db.add(p);db.flush();log(db,user,'property.create',str(p.id));db.commit();db.refresh(p)
     return prop_json(p,True,staff=True)
@@ -1121,7 +1136,7 @@ def update_property(id:int,data:PropertyInput,user:User=Depends(require_admin),d
         for key in binding.keys:
             if (d['content_overrides'] or {}).get(key)!=(p.content_overrides or {}).get(key):
                 raise HTTPException(409,'Unlink this shared field in Shared Content before editing it locally: '+key)
-    for key in ('payment_policies','ambassadors'):
+    for key in ('payment_policies','ambassadors','section_order'):
         if key not in data.model_fields_set:d.pop(key,None)
     locked=set(p.static_sections or []) & set(d.get('static_sections',[]))
     for section,key in (('payments','payment_policies'),('ambassadors','ambassadors')):

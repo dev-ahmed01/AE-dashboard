@@ -16,7 +16,7 @@ def upgrade():
         if col.name not in columns:op.add_column('properties',col)
     # The runtime model includes later additive programme fields. Ensure they
     # exist when upgrading a pre-publication database through this revision.
-    for name in ('payment_policies','ambassadors'):
+    for name in ('payment_policies','ambassadors','section_order'):
         if name not in columns:op.add_column('properties',sa.Column(name,sa.JSON(),nullable=False,server_default=sa.text("'[]'")))
     with Session(bind=bind,join_transaction_mode='rollback_only') as db:
         for p in db.scalars(sa.select(Property).where(Property.published.is_(True),Property.archived.is_(False))).all():

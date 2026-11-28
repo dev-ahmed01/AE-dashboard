@@ -7,6 +7,7 @@ import json
 from bs4 import BeautifulSoup
 from page_content import IMAGE_URL,LINK_URL,apply_overrides,apply_visual_styles
 from custom_canvas import render_blocks
+from native_layout import apply_layout
 
 @lru_cache(maxsize=1)
 def source():
@@ -215,6 +216,7 @@ def render_latest(p,data,related,public_url,preview=False):
         el.attrs.pop('onclick',None)
     apply_overrides(s,p.content_overrides or {})
     apply_visual_styles(s,p.visual_styles or {},preview)
+    apply_layout(s,getattr(p,'section_order',[]) or [])
     render_blocks(s,p.custom_layers or [],preview)
     if preview:
         notice=s.new_tag('p',attrs={'class':'ae-v2-preview','role':'status'});notice.string='Staff preview — enquiries disabled';s.body.insert(0,notice)

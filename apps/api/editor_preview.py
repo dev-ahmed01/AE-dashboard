@@ -8,6 +8,7 @@ import re
 from original_runtime import render_property
 from page_content import valid_styles
 from custom_canvas import valid_blocks
+from native_layout import validate_layout
 
 TEXT_FIELDS = {
     'name', 'city', 'country', 'address', 'postcode', 'university',
@@ -62,7 +63,7 @@ def _draft_list(key, value):
 def draft_values(property_record, changes, snapshot):
     if not isinstance(changes, dict):
         changes = {}
-    fields = (TEXT_FIELDS | COLLECTIONS | {'id', 'slug', 'noindex', 'nofollow', 'noarchive', 'noimageindex', 'nosnippet', 'is_demo', 'review_score', 'review_count', 'content_overrides', 'visual_styles', 'custom_layers'})
+    fields = (TEXT_FIELDS | COLLECTIONS | {'id', 'slug', 'noindex', 'nofollow', 'noarchive', 'noimageindex', 'nosnippet', 'is_demo', 'review_score', 'review_count', 'content_overrides', 'visual_styles', 'custom_layers', 'section_order'})
     transient = SimpleNamespace(**{key: getattr(property_record, key, None) for key in fields})
     for key in TEXT_FIELDS:
         value = changes.get(key)
@@ -71,6 +72,9 @@ def draft_values(property_record, changes, snapshot):
     for key in COLLECTIONS:
         if key in changes:
             setattr(transient, key, _draft_list(key, changes[key]))
+    if 'section_order' in changes:
+        try:transient.section_order=validate_layout(changes['section_order'])
+        except ValueError:pass
     if isinstance(changes.get('content_overrides'), dict):
         transient.content_overrides = dict(list(changes['content_overrides'].items())[:600])
     if 'custom_layers' in changes:
