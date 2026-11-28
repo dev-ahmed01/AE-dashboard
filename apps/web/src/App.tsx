@@ -465,7 +465,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
    gallery:form.gallery.filter(p=>p.url.trim()).map(p=>({...p,url:p.url.trim(),alt:p.alt?.trim()||form.name+' accommodation photo',layout:p.layout||'regular'})),
    floorplans:form.floorplans.filter(p=>p.url.trim()).map(p=>({...p,url:p.url.trim(),alt:p.alt?.trim()||'Floor plan',layout:p.layout||'regular'})),
    faq:form.faq.filter(p=>p.question.trim()||p.answer.trim()),policies:form.policies.filter(p=>p.question.trim()||p.answer.trim()),payment_policies:form.payment_policies.filter(p=>p.question.trim()||p.answer.trim()),ambassadors:form.ambassadors.filter(p=>p.title.trim()||p.description.trim()),
-   landmarks:form.landmarks.filter(p=>p.name.trim()||p.detail.trim()),offers:form.offers.filter(p=>p.title.trim()||p.description.trim()),
+   landmarks:form.landmarks.filter(p=>p.name.trim()||p.detail.trim()),offers:form.offers.filter(p=>p.title.trim()||p.description.trim()).map(p=>({...p,valid_until:p.valid_until||null})),
    reviews:form.reviews.filter(p=>p.name.trim()||p.quote.trim())}
   try{await api(source?'/api/admin/properties/'+source.id:'/api/admin/properties',{method:source?'PATCH':'POST',body:JSON.stringify(data)});saved()}
   catch(err){setError((err as Error).message)}finally{setBusy(false)}
