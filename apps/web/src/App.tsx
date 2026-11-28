@@ -365,7 +365,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
     </section>
    </div>}
   </div>
-  {(editing||creating)&&<PropertyEditor source={editing} close={()=>{setEditing(null);setCreating(false)}} saved={()=>{refresh();setEditing(null);setCreating(false);setTab('All Pages');setNotice('Property saved as draft')}} editRoom={chosen=>{if(!editing)return;setEditing(null);setRoomParent(editing);setRoom(chosen)}}/>}
+  {(editing||creating)&&<PropertyEditor source={editing} close={()=>{setEditing(null);setCreating(false)}} saved={()=>{refresh().then(()=>{setEditing(null);setCreating(false);setTab('All Pages');setNotice('Property saved as draft')})}} editRoom={chosen=>{if(!editing)return;setEditing(null);setRoomParent(editing);setRoom(chosen)}}/>}
   {roomParent&&<RoomManager p={roomParent} close={()=>setRoomParent(null)} saved={()=>{refresh();setRoomParent(null);setNotice('Room changes saved')}} current={room} setCurrent={setRoom}/>}
   {referenceLayout&&<div className="category-preview-overlay" role="dialog" aria-modal="true" aria-label="Latest design reference"><div className="category-preview-bar"><div><strong>{referenceLayout==='property'?'Latest Listing Page 2':'Latest listing archive'}</strong><small>Read-only sample design · not database-connected</small></div><button type="button" className="outline tiny" onClick={()=>{setReferenceLayout(null);setReferenceHtml('')}}>Close <X size={15}/></button></div>{referenceBusy?<div className="loading">Loading reference…</div>:<iframe className="category-preview-full" title="Latest Skill Salazar design reference" sandbox="" srcDoc={referenceHtml}/>}</div>}
   {showApprovedDesign&&<div className="category-preview-overlay accom-original-source-modal" role="dialog" aria-modal="true" aria-label="Approved Accom source design"><div className="category-preview-bar"><div><strong>Approved Accom property design</strong><small>Exact deployed page · 13 sections · interactive reference · no real enquiries are submitted</small></div><button type="button" className="outline tiny" onClick={()=>setShowApprovedDesign(false)}>Back to Category <X size={15}/></button></div><iframe className="accom-original-page-frame" title="Complete original Accom property page" src="/accom-live/index.html" sandbox="allow-scripts allow-popups"/></div>}
@@ -630,6 +630,8 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
   if(!tab){setPreviewError('Allow pop-ups to open the preview.');return}
   tab.document.open();tab.document.write(previewHtml);tab.document.close()
  }
+ const [latestPreviewOpen,setLatestPreviewOpen]=useState(false),[latestPreviewHtml,setLatestPreviewHtml]=useState('')
+ const openLatestPreview=async()=>{if(!source?.id)return;setLatestPreviewOpen(true);setLatestPreviewHtml('');try{setLatestPreviewHtml(await apiText('/api/admin/properties/'+source.id+'/latest-preview'))}catch(e){setLatestPreviewOpen(false);setPreviewError((e as Error).message)}}
  const downloadDraft=()=>{if(!previewHtml||previewLoading)return;const url=URL.createObjectURL(new Blob([previewHtml],{type:"text/html;charset=utf-8"}));const link=document.createElement("a");link.href=url;link.download=(form.slug||"property-draft")+".html";link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000)}
  const seoPreviewTitle=form.seo_title.trim()||form.name.trim()||'Accommodation listing'
  const seoPreviewDescription=form.meta_description.trim()||form.description.trim().slice(0,155)||'Add a meta description to preview this result.'
@@ -637,6 +639,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  const previewWidth=previewMode==='desktop'?1280:previewMode==='tablet'?768:390
  
  return <div className="drawer-shade accom-editor-overlay" role="presentation">
+  {latestPreviewOpen&&<div className="category-preview-overlay" role="dialog" aria-label="Listing Page 2 database preview"><div className="category-preview-bar"><div><strong>Listing Page 2</strong><small>Saved CMS data · preview only</small></div><button type="button" className="outline tiny" onClick={()=>setLatestPreviewOpen(false)}>Close <X size={15}/></button></div>{latestPreviewHtml?<iframe title="Database-connected Listing Page 2" sandbox="allow-scripts allow-forms" srcDoc={latestPreviewHtml}/>:<p>Loading saved property preview…</p>}</div>}
   <div className="accom-editor-shell" role="region" aria-label="Accom Category page editor">
    <aside className="category-sidebar accom-editor-site-sidebar" aria-label="Content manager navigation">
     <div className="category-sidebar-brand"><Logo/><small>CONTENT MANAGER</small></div>
@@ -657,6 +660,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
     </div>
     <div className="accom-editor-head-actions">
       <span className={'accom-editor-saving-state '+(dirty?'unsaved':'')}>{busy?'Saving…':dirty?'Unsaved changes':'Saved'}</span>
+      <button type="button" className="outline" disabled={!source?.id||dirty} onClick={openLatestPreview}>Listing Page 2</button>
       <button type="button" className="outline" aria-pressed={canvasMode} onClick={()=>{setCanvasMode(v=>!v);setRightTab('preview');setSourceReference(false)}}><Layers size={15}/> Visual editor</button>
       <button type="button" className="outline" onClick={()=>setRightTab("seo")}><Search size={15}/> SEO settings</button>
       <button type="button" className="outline" onClick={openFullPreview} disabled={!sourceReference&&!previewHtml}> <ImageIcon size={15}/> Preview</button><button type="button" className="outline" disabled={!previewHtml||previewLoading} onClick={downloadDraft}><Download size={15}/> HTML</button>

@@ -1,0 +1,214 @@
+"""Latest listing design, rendered exclusively from CMS facts; staged rollout."""
+from pathlib import Path
+from functools import lru_cache
+from datetime import date,timedelta
+from urllib.parse import quote
+import json
+from bs4 import BeautifulSoup
+from page_content import IMAGE_URL,LINK_URL,apply_overrides,apply_visual_styles
+from custom_canvas import render_blocks
+
+@lru_cache(maxsize=1)
+def source():
+    return (Path(__file__).with_name('cms_references')/'property-latest.html').read_text(encoding='utf-8')
+
+def put(soup,selector,value):
+    el=soup.select_one(selector)
+    if el is not None:el.clear();el.append(str(value))
+    return el
+
+def node(soup,parent,tag,text=None,**attrs):
+    el=soup.new_tag(tag,attrs=attrs)
+    if text is not None:el.string=str(text)
+    parent.append(el)
+    return el
+
+def image(soup,parent,record,**attrs):
+    url=str(record.get('url') or '')
+    if IMAGE_URL.fullmatch(url):
+        return node(soup,parent,'img',src=url,alt=record.get('alt') or 'Accommodation photo',loading='lazy',**attrs)
+
+def rate(amount,currency='GBP',period='week'):
+    if amount is None:return 'Price on request'
+    return {'GBP':'£','USD':'$','EUR':'€'}.get(currency,currency+' ')+format(amount,'.2f').rstrip('0').rstrip('.')+' / '+period
+
+def clear(soup,selector):
+    el=soup.select_one(selector)
+    if el is not None:el.clear()
+    return el
+
+def remove(soup,selector):
+    for el in soup.select(selector):el.decompose()
+
+def empty(soup,parent,text):
+    node(soup,parent,'p',text,**{'class':'ae-data-empty'})
+
+def faq(soup,parent,items):
+    for item in items:
+        d=node(soup,parent,'details',**{'class':'ae-faq-item'})
+        summary=node(soup,d,'summary',**{'class':'ae-faq-q'})
+        node(soup,summary,'span',item.get('question',''))
+        node(soup,summary,'span','+',**{'aria-hidden':'true','class':'ae-v2-plus'})
+        node(soup,d,'p',item.get('answer',''),**{'class':'ae-v2-answer'})
+
+def render_latest(p,data,related,public_url,preview=False):
+    s=BeautifulSoup(source(),'html.parser')
+    name=p.name;address=', '.join(dict.fromkeys(x for x in [p.address,p.city,p.postcode,p.country] if x))
+    # Keep the original CSS and visible section shell, not the prototype's
+    # overlays, fake facts, embedded images, scripts or external tracking.
+    for tag in list(s.body.find_all(recursive=False)):
+        if tag.name not in ('a','svg','header','nav','main','footer') and 'mobile-cta' not in tag.get('class',[]):tag.decompose()
+    for tag in s.select('script, meta[http-equiv], base, iframe'):tag.decompose()
+    for tag in s.find_all(True):
+        for attr in list(tag.attrs):
+            if attr.lower().startswith('on'):del tag[attr]
+        if tag.name=='img' and str(tag.get('src','')).startswith('data:'):tag.attrs.pop('src',None)
+    s.title.string=(p.seo_title or name)+' | Accom by Emlen'
+    for key,value in [('description',p.meta_description or p.description[:160]),('robots','noindex,follow')]:
+        el=s.find('meta',attrs={'name':key})
+        if el:el['content']=value
+        else:s.head.append(s.new_tag('meta',attrs={'name':key,'content':value}))
+    for el in s.select('link[rel=canonical]'):el.decompose()
+    s.head.append(s.new_tag('link',attrs={'rel':'canonical','href':public_url.rstrip('/')+'/property/'+quote(p.slug,safe='')}))
+    put(s,'.property-heading h1',name);put(s,'.property-address',address);put(s,'.rail-property-name',name)
+    put(s,'#property-story-heading','About '+name);put(s,'.about-editorial-lede',p.description)
+    photos=[v for v in (p.gallery or []) if IMAGE_URL.fullmatch(str(v.get('url','')))]
+    grid=clear(s,'#weGalGrid');grid['data-count']=str(min(5,len(photos)))
+    for i,photo in enumerate(photos[:5]):
+        tile=node(s,grid,'button',type='button',**{'class':'we-tile','style':'--i:'+str(i),'data-photo':str(i),'aria-label':'Open photo '+str(i+1)})
+        image(s,tile,photo)
+    if not photos:empty(s,grid,'Property photos coming soon.')
+    dock=clear(s,'#gDock')
+    if dock is not None and photos:node(s,dock,'button','View all '+str(len(photos))+' photos',type='button',**{'class':'primary-button','data-photo':'0'})
+    ribbon=s.select_one('.gallery-ribbon-tab')
+    if p.review_score is not None and p.review_count and p.review_source_url and LINK_URL.fullmatch(p.review_source_url):
+        put(s,'.gallery-ribbon-tab-score',str(p.review_score));put(s,'.gallery-ribbon-tab-stars','★')
+        ribbon['aria-label']=f'Rated {p.review_score} out of 5 from {p.review_count} reviews';ribbon['href']=p.review_source_url
+    elif ribbon:ribbon.decompose()
+    chips=clear(s,'.about-feature-pills')
+    for value in (p.highlights or [])[:10]:node(s,chips,'li',value,**{'class':'about-feature-pill'})
+    if not p.highlights:chips.decompose()
+    remove(s,'.about-editorial-actions')
+    offers=clear(s,'.offers-compact-list')
+    for offer in p.offers or []:
+        row=node(s,offers,'li',**{'class':'offers-compact-item offer-ribbon-row'})
+        body=node(s,row,'div',**{'class':'offer-ribbon-copy'})
+        node(s,body,'h3',offer.get('title',''));node(s,body,'p',offer.get('description',''))
+        if offer.get('valid_until'):node(s,body,'small','Valid until '+offer['valid_until'])
+        node(s,row,'button','Unlock offer',type='button',**{'class':'offer-unlock-button','data-enquire':'','data-offer':offer.get('title','')})
+    if not p.offers:empty(s,offers,'Ask our team about current offers.')
+    # Remove leftover prototype footnotes and overlay triggers.
+    remove(s,'#offers > p,#offers .offers-footnote,#offers .offer-terms')
+    amenities=clear(s,'.amx-groups')
+    group=node(s,amenities,'section',**{'class':'amx-group'})
+    node(s,group,'h3','Property amenities')
+    items=node(s,group,'div',**{'class':'amx-grid','role':'list'})
+    for value in p.amenities or []:node(s,items,'div',value,**{'class':'amx-item','role':'listitem'})
+    if not p.amenities:empty(s,items,'Ask about available facilities.')
+    remove(s,'#amenities button,#amenities dialog')
+    # Only an address-based map link; no inherited sample coordinates.
+    loc=clear(s,'.ae-location-grid')
+    card=node(s,loc,'article',**{'class':'ae-location-card'})
+    node(s,card,'h3',name);node(s,card,'p',address)
+    node(s,card,'a','Open in Maps',href='https://www.google.com/maps/search/?api=1&query='+quote(address),target='_blank',rel='noopener noreferrer',**{'class':'ae-location-open'})
+    landmarks=node(s,loc,'article',**{'class':'ae-location-card'})
+    node(s,landmarks,'h3','Nearby landmarks')
+    for item in p.landmarks or []:
+        row=node(s,landmarks,'div',**{'class':'ae-v2-landmark'});node(s,row,'strong',item.get('name',''));node(s,row,'span',item.get('detail',''))
+    if not p.landmarks:empty(s,landmarks,'Ask our team about nearby transport and universities.')
+    rail=clear(s,'.rail-nearby-list');put(s,'.rail-nearby-header strong','Nearby landmarks');put(s,'.rail-nearby-header span','')
+    for item in (p.landmarks or [])[:3]:
+        row=node(s,rail,'div',**{'class':'ae-v2-landmark'});node(s,row,'span',item.get('name',''));node(s,row,'strong',item.get('detail',''))
+    if not p.landmarks:remove(s,'.rail-nearby')
+    # The ambassador programme has no CMS-backed availability yet.
+    remove(s,'#ambassadors,a[href="#ambassadors"]')
+    roomlist=clear(s,'#roomList');rooms=[r for r in data.get('rooms',[]) if r.get('active') and r.get('availability')!='unavailable']
+    filters=clear(s,'.room-filter')
+    for value in ['all']+sorted({r['room_type'] for r in rooms}):node(s,filters,'button','All rooms' if value=='all' else value,type='button',**{'data-room-filter':value,'class':'selected' if value=='all' else '','aria-pressed':'true' if value=='all' else 'false'})
+    for r in rooms:
+        card=node(s,roomlist,'article',**{'class':'ae-v2-room','data-room-type':r['room_type'],'data-room-id':str(r['id'])})
+        media=node(s,card,'div',**{'class':'ae-v2-room-photo'})
+        if not image(s,media,{'url':r.get('image_url'),'alt':r.get('image_alt') or r['name']}):empty(s,media,'Room photo coming soon')
+        body=node(s,card,'div',**{'class':'ae-v2-room-body'})
+        node(s,body,'h3',r['name']);node(s,body,'p',r.get('details') or r['room_type'])
+        features=' · '.join(str(v) for v in [r.get('room_type'),r.get('kitchen'),r.get('bathroom'),f"{r['size_sqm']} m²" if r.get('size_sqm') is not None else ''] if v)
+        node(s,body,'small',features)
+        checked=r.get('rate_checked_at')
+        fresh=not checked or checked>=str(date.today()-timedelta(days=30))
+        amount=r.get('price') if fresh and r.get('availability')=='available' else None
+        node(s,body,'strong',rate(amount,r['currency'],r['price_period']),**{'class':'ae-v2-rate'})
+        for t in r.get('tenancies',[]):
+            if t.get('illustrative'):continue
+            line=' · '.join(str(v) for v in [str(t['weeks'])+' weeks' if t.get('weeks') else '',t.get('start'),t.get('end')] if v)
+            if line:node(s,body,'p',line,**{'class':'ae-v2-tenancy'})
+        node(s,body,'button','Enquire',type='button',**{'class':'primary-button','data-enquire':'','data-room':str(r['id'])})
+    if not rooms:empty(s,roomlist,'Contact our team for available room options.')
+    # The current CMS stores policies as Q&A, not separately typed payment terms.
+    rules=clear(s,'#rules .rules-stack');payments=clear(s,'#payments .rules-stack')
+    for item in p.policies or []:
+        dest=payments if any(word in item.get('question','').lower() for word in ('payment','rent','fee','deposit','guarantor','instalment')) else rules
+        faq(s,dest,[item])
+    if not rules.contents:empty(s,rules,'Ask for the current house rules and cancellation terms.')
+    if not payments.contents:empty(s,payments,'Ask for current payment schedules, fees and deposit terms.')
+    questions=clear(s,'#faqList');faq(s,questions,p.faq or [])
+    if not p.faq:empty(s,questions,'Contact our team with your questions.')
+    remove(s,'#faqs button')
+    reviews=clear(s,'#aeReviewGroup')
+    for review in p.reviews or []:
+        if not review.get('quote') or not review.get('source_url') or not LINK_URL.fullmatch(review['source_url']):continue
+        card=node(s,reviews,'article',**{'class':'ae-review-card'})
+        node(s,card,'p',review['quote']);node(s,card,'a',review.get('name') or 'Student review',href=review['source_url'],target='_blank',rel='noopener noreferrer')
+    if not reviews.contents:empty(s,reviews,'No sourced student reviews have been added.')
+    # Similar rent only where currency and period are comparable; no invented popularity.
+    similar=[r for r in related if r['id']!=p.id]
+    near=[r for r in similar if r['city'].casefold()==p.city.casefold()]
+    amount=data.get('from_price')
+    comparable=[r for r in similar if amount is not None and r.get('from_price') is not None and r.get('currency')==data.get('currency') and r.get('price_period')==data.get('price_period')]
+    comparable.sort(key=lambda r:abs(r['from_price']-amount))
+    for ident,records in [('rent',comparable[:6]),('nearby',near[:6]),('popular',[])]:
+        row=clear(s,'#aeSimRow-'+ident)
+        if not records:
+            if row:row.find_parent(class_='ae-sim-group').decompose()
+            continue
+        for r in records:
+            card=node(s,row,'article',**{'class':'ae-sim-card'})
+            link=node(s,card,'a',href='/property/'+quote(r['slug'],safe=''),**{'class':'ae-sim-media'})
+            if r.get('gallery'):image(s,link,r['gallery'][0])
+            node(s,card,'h3',r['name']);node(s,card,'p',r['city']);node(s,card,'strong',rate(r.get('from_price'),r['currency'],r['price_period']))
+            node(s,card,'a','View property',href='/property/'+quote(r['slug'],safe=''))
+    if not comparable and not near:remove(s,'#similar-properties,a[href="#similar-properties"]')
+    price=rate(data.get('from_price'),data.get('currency') or 'GBP',data.get('price_period') or 'week')
+    put(s,'#railPrice',price);put(s,'#railPriceUnit','');put(s,'#mobilePrice',price)
+    remove(s,'[data-compare-open],.compare-count')
+    for link in s.select('a[href="listing-archive.html"]'):link['href']='/listings'
+    # Remove remaining sample-only subcomponents and replace all enquiry actions.
+    for el in s.select('[data-enquire]'):
+        el.attrs.pop('onclick',None)
+    apply_overrides(s,p.content_overrides or {})
+    apply_visual_styles(s,p.visual_styles or {},preview)
+    render_blocks(s,p.custom_layers or [],preview)
+    if preview:
+        notice=s.new_tag('p',attrs={'class':'ae-v2-preview','role':'status'});notice.string='Staff preview — enquiries disabled';s.body.insert(0,notice)
+    # Lightweight native dialog, independent of the retired prototype scripts.
+    dlg=node(s,s.body,'dialog',**{'id':'aeV2Enquiry','class':'ae-v2-dialog'})
+    node(s,dlg,'button','×',type='button',**{'data-dialog-close':'','aria-label':'Close enquiry','class':'ae-v2-close'})
+    node(s,dlg,'h2','Ask about '+name)
+    form=node(s,dlg,'form',id='aeV2Form')
+    for label,key,typ,req in [('Your name','name','text',True),('Email','email','email',True),('Phone (optional)','phone','tel',False),('University (optional)','university','text',False),('Move-in date (optional)','move_in_date','date',False),('Your question','message','text',False)]:
+        lab=node(s,form,'label',label);inp=node(s,lab,'input',name=key,type=typ)
+        if req:inp['required']=''
+    lab=node(s,form,'label','I agree Accom may contact me about this enquiry.');node(s,lab,'input',name='consent',type='checkbox',required='')
+    node(s,form,'button','Send enquiry',type='submit',**{'class':'primary-button'})
+    node(s,dlg,'p','',id='aeV2Status',role='status')
+    gal=node(s,s.body,'dialog',id='aeV2Gallery',**{'class':'ae-v2-dialog ae-v2-gallery'})
+    node(s,gal,'button','×',type='button',**{'data-dialog-close':'','aria-label':'Close gallery','class':'ae-v2-close'})
+    node(s,gal,'img',id='aeV2Image',alt='')
+    controls=node(s,gal,'div',**{'class':'ae-v2-gallery-controls'})
+    node(s,controls,'button','Previous',type='button',id='aeV2Prev');node(s,controls,'span','',id='aeV2Counter');node(s,controls,'button','Next',type='button',id='aeV2Next')
+    cfg=node(s,s.body,'script',type='application/json',id='aeV2Data')
+    cfg.string=json.dumps({'id':p.id,'preview':preview,'photos':photos},ensure_ascii=False).replace('<','\\u003c')
+    s.body.append(s.new_tag('script',attrs={'src':'/archive-assets/property-v2.js','defer':''}))
+    style=s.new_tag('style')
+    style.string='[hidden]{display:none!important}.ae-v2-room{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:1rem;border:1px solid #e6e6e6;border-radius:1rem;padding:1rem;margin:0 0 1rem;background:white}.ae-v2-room-photo{min-height:10rem;border-radius:.75rem;overflow:hidden;background:#f5f5f5}.ae-v2-room-photo img{width:100%;height:100%;object-fit:cover}.ae-v2-room-body{display:grid;gap:.6rem;align-content:start}.ae-v2-room-body .primary-button{justify-self:start}.ae-v2-rate{font-size:1.5rem}.ae-v2-landmark{display:flex;justify-content:space-between;gap:.5rem;padding:.6rem 0;border-bottom:1px solid #eee}.ae-data-empty,.ae-v2-answer{padding:.8rem;color:#666}.ae-v2-dialog{width:min(92vw,36rem);max-height:88vh;overflow:auto;border:0;border-radius:1rem;padding:1.5rem}.ae-v2-dialog::backdrop{background:#16161699}.ae-v2-dialog form{display:grid;gap:.65rem;margin-top:1rem}.ae-v2-dialog label{display:grid;gap:.25rem;font-size:.85rem}.ae-v2-dialog input:not([type=checkbox]){border:1px solid #ddd;border-radius:.5rem;padding:.6rem;width:100%}.ae-v2-close{float:right;font-size:1.5rem}.ae-v2-gallery{width:min(92vw,70rem)}.ae-v2-gallery img{width:100%;max-height:70vh;object-fit:contain}.ae-v2-gallery-controls{display:flex;justify-content:space-between;padding:.75rem}.ae-v2-preview{padding:.75rem;background:#fff3c4;color:#161616}.ae-sim-media img{width:100%;height:100%;object-fit:cover}.offer-ribbon-row,.amx-item,.ae-review-card,.rule-card,.ae-sim-card{opacity:1!important;transform:none!important}@media(max-width:600px){.ae-v2-room{grid-template-columns:1fr}}'
+    s.head.append(style)
+    return str(s)

@@ -40,6 +40,7 @@ from original_runtime import render_property
 from page_content import describe, valid_overrides, SECTIONS, FIELD_BY_KEY, valid_styles
 from custom_canvas import valid_blocks
 from archive_runtime import render_archive, city_slug
+from latest_property_runtime import render_latest
 from template_sample import template_sample, should_autofill_template
 from editor_preview import render_draft
 from demo_seed import seed_kingston
@@ -1198,6 +1199,24 @@ def preview_unsaved_property(id:int, data:dict, user:User=Depends(require_admin)
         'Content-Security-Policy':"script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'",
     })
 
+
+@app.get('/property-v2/{slug}',response_class=HTMLResponse)
+def latest_public_property(slug:str,db:Session=Depends(get_db)):
+    p=db.scalar(select(Property).where(Property.slug==slug,Property.published.is_(True),Property.archived.is_(False),Property.is_demo.is_(False)))
+    if not p:raise HTTPException(404,'Listing not found')
+    html=render_latest(p,prop_json(p,detail=True),[_archive_item(x) for x in _catalogue_rows(db)],PUBLIC_SITE_URL)
+    return HTMLResponse(html,headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, follow','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'self'; form-action 'self'"})
+
+@app.get('/api/admin/properties/{id}/latest-preview',response_class=HTMLResponse)
+def latest_staff_preview(id:int,_:User=Depends(require_admin),db:Session=Depends(get_db)):
+    p=db.get(Property,id)
+    if not p:raise HTTPException(404,'Listing not found')
+    html=render_latest(p,prop_json(p,detail=True,staff=True),[_archive_item(x) for x in _catalogue_rows(db)],PUBLIC_SITE_URL,preview=True)
+    return HTMLResponse(html,headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'})
+
+@app.get('/archive-assets/property-v2.js')
+def latest_property_script():
+    return Response((Path(__file__).with_name('cms_references')/'property-v2.js').read_text(encoding='utf-8'),media_type='application/javascript',headers={'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'})
 
 @app.get('/property/{slug}',response_class=HTMLResponse)
 def seo_property(slug:str,preview_token:str|None=None,db:Session=Depends(get_db)):
