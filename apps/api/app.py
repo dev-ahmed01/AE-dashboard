@@ -4,6 +4,7 @@ This first implementation intentionally excludes rent collection and booking con
 """
 import os
 import re
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 import json
 import hashlib
@@ -100,6 +101,8 @@ class Property(Base):
     description: Mapped[str] = mapped_column(Text, default='')
     content_overrides: Mapped[dict] = mapped_column(JSON, default=dict)
     visual_styles: Mapped[dict] = mapped_column(JSON,default=dict,nullable=False)
+    published_snapshot: Mapped[dict | None] = mapped_column(JSON,nullable=True)
+    published_version: Mapped[int | None] = mapped_column(Integer,nullable=True)
     custom_layers: Mapped[list] = mapped_column(JSON,default=list,nullable=False)
     highlights: Mapped[list] = mapped_column(JSON, default=list)
     highlight_descriptions: Mapped[list] = mapped_column(JSON, default=list)
@@ -405,10 +408,50 @@ def _headline_rate(p):
     cheapest = min(rated, key=lambda r:r.price)
     return (float(cheapest.price), cheapest.currency, cheapest.price_period, '')
 
+# Snapshot approved content and inventory. Operational room withdrawals are
+# always honoured immediately, even while a newer draft awaits publication.
+PUBLICATION_FIELDS = ('name','slug','city','country','address','postcode','university','description',
+    'gallery','highlights','highlight_descriptions','amenities','policies','faq','landmarks','floorplans',
+    'tour_url','offers','reviews','review_source_url','review_score','review_count','content_overrides',
+    'visual_styles','custom_layers','seo_title','meta_description','noindex','nofollow','noarchive',
+    'noimageindex','nosnippet','static_sections','canonical_override','is_demo')
+
+def capture_property_snapshot(p):
+    fields={key:getattr(p,key) for key in PUBLICATION_FIELDS}
+    if fields['review_score'] is not None:fields['review_score']=float(fields['review_score'])
+    fields['custom_layers']=[b for b in (fields['custom_layers'] or []) if not b.get('hidden')]
+    fields['rooms']=[room_json(r) for r in p.rooms if r.active and r.availability!='unavailable']
+    return fields
+
+def published_property(p):
+    if not isinstance(p,Property):return p
+    data=p.published_snapshot
+    if not isinstance(data,dict):
+        # Compatibility with legacy rows until their transactional migration is complete.
+        data=capture_property_snapshot(p)
+    fields={key:data[key] for key in PUBLICATION_FIELDS}
+    live={r.id:r for r in p.rooms}
+    rooms=[]
+    for value in data.get('rooms',[]):
+        r=live.get(value['id'])
+        if not r or not r.active or r.availability=='unavailable':continue
+        record=dict(value)
+        # An approved room that now requires confirmation must not advertise
+        # an available rate. Conversely, newly available rooms need approval.
+        if r.availability!='available':record['availability']=r.availability
+        for key in ('available_from','rate_checked_at'):
+            record[key]=date.fromisoformat(record[key]) if record.get(key) else None
+        if record.get('price') is not None:record['price']=Decimal(str(record['price']))
+        rooms.append(SimpleNamespace(**record))
+    return SimpleNamespace(**fields,id=p.id,rooms=rooms,published=p.published,archived=p.archived,
+        edit_version=p.published_version or p.edit_version,verified_at=p.verified_at)
+
 def prop_json(p, detail=False, staff=False):
+    if not staff and isinstance(p,Property) and p.published:p=published_property(p)
     rooms=[room_json(r) for r in p.rooms if staff or (r.active and r.availability!='unavailable')]
     price,currency,period,note=_headline_rate(p)
     d={'id':p.id,'name':p.name,'slug':p.slug,'city':p.city,'country':p.country,'address':p.address,'postcode':p.postcode,'university':p.university,'description':p.description,'gallery':p.gallery,'published':p.published,'archived':p.archived,'is_demo':p.is_demo,'edit_version':p.edit_version,'verified_at':p.verified_at.isoformat() if p.verified_at else None,'from_price':price,'price_note':note,'currency':currency,'price_period':period}
+    if staff and isinstance(p,Property):d.update({'published_version':p.published_version,'has_unpublished_changes':bool(p.published and p.published_version!=p.edit_version)})
     if detail:d.update({'highlights':p.highlights,'highlight_descriptions':p.highlight_descriptions,'amenities':p.amenities,'policies':p.policies,'faq':p.faq,'landmarks':p.landmarks,'floorplans':p.floorplans,'tour_url':p.tour_url,'offers':p.offers,'reviews':p.reviews,'review_source_url':p.review_source_url,'review_score':float(p.review_score) if p.review_score is not None else None,'review_count':p.review_count,'content_overrides':p.content_overrides or {},'visual_styles':p.visual_styles or {},'custom_layers':(p.custom_layers or []) if staff else [b for b in (p.custom_layers or []) if not b.get('hidden')],'seo_title':p.seo_title,'meta_description':p.meta_description,'noindex':p.noindex,'nofollow':p.nofollow,'noarchive':p.noarchive,'noimageindex':p.noimageindex,'nosnippet':p.nosnippet,'static_sections':p.static_sections or [],'canonical_override':p.canonical_override,'rooms':rooms})
     return d
 
@@ -726,13 +769,11 @@ def me(user:User=Depends(require_user)):return user_json(user)
 
 @app.get('/api/properties')
 def properties(q:str='',city:str='',university:str='',room_type:str='',max_price:float|None=Query(default=None,ge=0),db:Session=Depends(get_db)):
-    qry=select(Property).where(Property.published.is_(True),Property.archived.is_(False))
-    if q:qry=qry.where(or_(Property.name.ilike('%'+q+'%'),Property.city.ilike('%'+q+'%'),Property.university.ilike('%'+q+'%')))
-    if city:qry=qry.where(Property.city.ilike('%'+city+'%'))
-    if university:qry=qry.where(Property.university.ilike('%'+university+'%'))
-    ps=db.scalars(qry.order_by(Property.name)).all()
     result=[]
-    for p in ps:
+    for p in _catalogue_rows(db):
+        if q and not any(q.casefold() in (getattr(p,key) or '').casefold() for key in ('name','city','university')):continue
+        if city and city.casefold() not in p.city.casefold():continue
+        if university and university.casefold() not in (p.university or '').casefold():continue
         rooms=[r for r in p.rooms if r.active and r.availability=='available']
         if room_type or max_price is not None:
             matching=[r for r in rooms if (not room_type or r.room_type.lower()==room_type.lower())
@@ -743,7 +784,8 @@ def properties(q:str='',city:str='',university:str='',room_type:str='',max_price
     return result
 
 def _catalogue_rows(db):
-    return db.scalars(select(Property).where(Property.published.is_(True),Property.archived.is_(False),Property.is_demo.is_(False)).order_by(Property.name)).all()
+    rows=db.scalars(select(Property).where(Property.published.is_(True),Property.archived.is_(False))).all()
+    return sorted((v for p in rows if not (v:=published_property(p)).is_demo),key=lambda p:p.name.casefold())
 
 def _archive_item(p):
     data=prop_json(p)
@@ -786,7 +828,7 @@ def archive_script():
 @app.get('/api/properties/{slug}')
 def public_property(slug:str,db:Session=Depends(get_db)):
     p=db.scalar(select(Property).where(Property.slug==slug,Property.published.is_(True),Property.archived.is_(False)))
-    if not p:raise HTTPException(404,'Listing not found')
+    if not p or published_property(p).is_demo:raise HTTPException(404,'Listing not found')
     return prop_json(p,True)
 
 @app.post('/api/enquiries',status_code=201)
@@ -794,10 +836,8 @@ def create_enquiry(data:EnquiryInput,request:Request,creds:HTTPAuthorizationCred
     _throttle(db,request,'enquiry',8,60)
     if not data.consent:raise HTTPException(422,'Contact consent is required')
     p=db.get(Property,data.property_id)
-    if not p or not p.published or p.archived:raise HTTPException(404,'Listing not found')
-    if data.room_id:
-        r=db.get(Room,data.room_id)
-        if not r or r.property_id!=p.id or not r.active or r.availability=='unavailable':raise HTTPException(422,'Room does not belong to listing')
+    if not p or not p.published or p.archived or published_property(p).is_demo:raise HTTPException(404,'Listing not found')
+    if data.room_id and not any(r.id==data.room_id for r in published_property(p).rooms):raise HTTPException(422,'Room is not available on the published listing')
     student=None
     if creds and len(JWT_SECRET)>=32:
         try:
@@ -824,13 +864,13 @@ def student_overview(user:User=Depends(require_user),db:Session=Depends(get_db))
     if enquiry_rows:
         ids=[e.id for e in enquiry_rows]
         cashback=[{'enquiry_id':c.enquiry_id,'amount':float(c.amount) if c.amount is not None else None,'currency':c.currency,'status':c.status} for c in db.scalars(select(Cashback).where(Cashback.enquiry_id.in_(ids))).all()]
-    return {'user':user_json(user),'saved':[prop_json(p) for s in saves if (p:=db.get(Property,s.property_id)) and p.published],'enquiries':[{'id':e.id,'property':db.get(Property,e.property_id).name,'status':e.status,'assigned_consultant':db.get(User,e.assigned_to_id).name if e.assigned_to_id and db.get(User,e.assigned_to_id) else None,'created_at':e.created_at.isoformat()} for e in enquiry_rows],'cashback':cashback}
+    return {'user':user_json(user),'saved':[prop_json(p) for s in saves if (p:=db.get(Property,s.property_id)) and p.published and not p.archived and not published_property(p).is_demo],'enquiries':[{'id':e.id,'property':db.get(Property,e.property_id).name,'status':e.status,'assigned_consultant':db.get(User,e.assigned_to_id).name if e.assigned_to_id and db.get(User,e.assigned_to_id) else None,'created_at':e.created_at.isoformat()} for e in enquiry_rows],'cashback':cashback}
 
 @app.post('/api/me/saved/{property_id}',status_code=201)
 def save_property(property_id:int,user:User=Depends(require_user),db:Session=Depends(get_db)):
     if user.role!='student':raise HTTPException(403,'Student account required')
     p=db.get(Property,property_id)
-    if not p or not p.published:raise HTTPException(404,'Listing not found')
+    if not p or not p.published or p.archived or published_property(p).is_demo:raise HTTPException(404,'Listing not found')
     if not db.scalar(select(SavedProperty).where(SavedProperty.student_id==user.id,SavedProperty.property_id==p.id)):
         db.add(SavedProperty(student_id=user.id,property_id=p.id));db.commit()
     return {'saved':True}
@@ -995,12 +1035,15 @@ def add_property(data:PropertyInput,user:User=Depends(require_admin),db:Session=
 def update_property(id:int,data:PropertyInput,user:User=Depends(require_admin),db:Session=Depends(get_db)):
     p=db.get(Property,id)
     if not p:raise HTTPException(404,'Listing not found')
+    if p.archived:raise HTTPException(409,'Restore the property before editing')
     if user.role!='admin' and (p.published or data.published):raise HTTPException(403,'An admin must review published listings')
     if data.edit_version is None:raise HTTPException(428,'Refresh listing: edit_version is required')
     d=_as_db(data);d['slug']=slugify(d['slug'] or d['name'])
     if not d['slug']:raise HTTPException(422,'Invalid slug')
     if db.scalar(select(Property).where(Property.slug==d['slug'],Property.id!=id)):raise HTTPException(409,'Slug already in use')
     if not p.published and data.published:raise HTTPException(422,'Use Publish after completing the listing checklist')
+    if p.published and (d['slug']!=p.slug or d['is_demo']):raise HTTPException(409,'Archive the property before changing its public URL or converting it to a demo')
+    d['published']=p.published
     if 'visual_styles' not in data.model_fields_set:d.pop('visual_styles',None)
     if 'custom_layers' not in data.model_fields_set:d.pop('custom_layers',None)
     if 'custom_layers' in d:
@@ -1042,10 +1085,11 @@ def update_room(id:int,data:RoomInput,user:User=Depends(require_admin),db:Sessio
 
 @app.post('/api/admin/properties/{id}/publish')
 def publish_property(id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
-    p=db.get(Property,id)
+    p=db.scalar(select(Property).where(Property.id==id).with_for_update())
     if not p or p.archived:raise HTTPException(404,'Page not found')
     _require_publish_ready(p,db)
     p.published=True;p.edit_version+=1;p.verified_at=datetime.now(timezone.utc)
+    p.published_snapshot=capture_property_snapshot(p);p.published_version=p.edit_version
     log(db,user,'property.publish',str(id));db.commit();return prop_json(p,True,staff=True)
 
 @app.post('/api/admin/properties/{id}/archive')
@@ -1053,6 +1097,7 @@ def archive_property(id:int,user:User=Depends(require_manager),db:Session=Depend
     p=db.get(Property,id)
     if not p:raise HTTPException(404,'Page not found')
     p.archived=True;p.published=False;p.edit_version+=1
+    p.published_snapshot=None;p.published_version=None
     log(db,user,'property.archive',str(id));db.commit();return prop_json(p,True,staff=True)
 
 @app.post('/api/admin/properties/{id}/restore')
@@ -1160,6 +1205,7 @@ def update_cashback(id:int,data:CashbackInput,user:User=Depends(require_manager)
 
 
 def _seo_page_html(p,preview=False):
+    if not preview:p=published_property(p)
     return render_property(p,prop_json(p,detail=True,staff=preview),PUBLIC_SITE_URL,preview=preview)
 
 @app.get('/api/admin/properties/{id}/content-map')
@@ -1204,6 +1250,7 @@ def preview_unsaved_property(id:int, data:dict, user:User=Depends(require_admin)
 def latest_public_property(slug:str,db:Session=Depends(get_db)):
     p=db.scalar(select(Property).where(Property.slug==slug,Property.published.is_(True),Property.archived.is_(False),Property.is_demo.is_(False)))
     if not p:raise HTTPException(404,'Listing not found')
+    p=published_property(p)
     html=render_latest(p,prop_json(p,detail=True),[_archive_item(x) for x in _catalogue_rows(db)],PUBLIC_SITE_URL)
     return HTMLResponse(html,headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, follow','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self'; frame-src https://maps.google.com; base-uri 'none'; object-src 'none'; frame-ancestors 'self'; form-action 'self'"})
 
@@ -1240,7 +1287,8 @@ def seo_property(slug:str,preview_token:str|None=None,db:Session=Depends(get_db)
                 and user is not None and user.active and user.role in ('admin','editor')
                 and user.auth_version==claim.get('av'))
         except Exception:preview=False
-    if not preview and (not p.published or p.archived):raise HTTPException(404,'Page not found')
+    if not preview and (not p.published or p.archived or published_property(p).is_demo):raise HTTPException(404,'Page not found')
+    if not preview:p=published_property(p)
     return HTMLResponse(_seo_page_html(p,preview),headers={
        'Cache-Control':'no-store' if preview else 'public, max-age=60',
        'Referrer-Policy':'no-referrer' if preview else 'strict-origin-when-cross-origin',
@@ -1259,7 +1307,7 @@ def property_preview_link(id:int,user:User=Depends(require_admin),db:Session=Dep
 
 @app.get('/sitemap.xml',response_class=HTMLResponse)
 def sitemap(db:Session=Depends(get_db)):
-    pages=db.scalars(select(Property).where(Property.published.is_(True),Property.archived.is_(False),Property.noindex.is_(False))).all()
+    pages=[p for p in _catalogue_rows(db) if not p.noindex]
     nodes=''.join(f'<url><loc>{escape(PUBLIC_SITE_URL+"/property/"+quote(p.slug))}</loc></url>' for p in pages)
     editorials=db.scalars(select(EditorialPage).where(EditorialPage.published.is_(True),EditorialPage.archived.is_(False),func.coalesce(EditorialPage.published_noindex,EditorialPage.noindex).is_(False))).all()
     nodes+=''.join(f'<url><loc>{escape(PUBLIC_SITE_URL+"/site/"+quote(p.slug))}</loc></url>' for p in editorials)

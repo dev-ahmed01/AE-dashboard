@@ -12,7 +12,7 @@ type Landmark={name:string;detail:string}
 type Media={url:string;alt:string;category?:string;layout?:'regular'|'large'}
 type MasterField={key:string;section:string;kind:'text'|'textarea'|'cta_label'|'cta_link'|'image'|'image_alt';label:string;group:string;value:string}
 type MasterSection={id:string;title:string;fields:MasterField[]}
-type Property={id:number;name:string;slug:string;city:string;country:string;address:string;postcode:string;university:string;description:string;gallery:Media[];content_overrides?:Record<string,string>;visual_styles?:VisualStyles;custom_layers?:CustomLayer[];published:boolean;archived:boolean;is_demo?:boolean;edit_version:number;price_note?:string;verified_at:string|null;from_price:number|null;currency:string;price_period:string;highlights?:string[];highlight_descriptions?:string[];amenities?:string[];policies?:Pair[];faq?:Pair[];landmarks?:Landmark[];floorplans?:Media[];tour_url?:string;offers?:{title:string;description:string;valid_until?:string}[];reviews?:{name:string;quote:string;source_url:string}[];review_source_url?:string;review_score?:number|null;review_count?:number|null;seo_title?:string;meta_description?:string;noindex?:boolean;nofollow?:boolean;noarchive?:boolean;noimageindex?:boolean;nosnippet?:boolean;static_sections?:string[];canonical_override?:string;rooms?:Room[]}
+type Property={id:number;name:string;slug:string;city:string;country:string;address:string;postcode:string;university:string;description:string;gallery:Media[];content_overrides?:Record<string,string>;visual_styles?:VisualStyles;custom_layers?:CustomLayer[];published_version?:number|null;has_unpublished_changes?:boolean;published:boolean;archived:boolean;is_demo?:boolean;edit_version:number;price_note?:string;verified_at:string|null;from_price:number|null;currency:string;price_period:string;highlights?:string[];highlight_descriptions?:string[];amenities?:string[];policies?:Pair[];faq?:Pair[];landmarks?:Landmark[];floorplans?:Media[];tour_url?:string;offers?:{title:string;description:string;valid_until?:string}[];reviews?:{name:string;quote:string;source_url:string}[];review_source_url?:string;review_score?:number|null;review_count?:number|null;seo_title?:string;meta_description?:string;noindex?:boolean;nofollow?:boolean;noarchive?:boolean;noimageindex?:boolean;nosnippet?:boolean;static_sections?:string[];canonical_override?:string;rooms?:Room[]}
 type User={id:number;name:string;email:string;role:string}
 type LoginResult={token:string;user:User}
 type Enquiry={id:number;property:string;property_id:number;room_id:number|null;name:string;email:string;phone:string;university:string;move_in_date:string|null;message:string;status:string;assigned_to_id:number|null;created_at:string}
@@ -160,7 +160,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
  const moduleRecords=allRecords.filter(p=>module==='Category'?p.kind==='editorial':module==='Property'?p.kind==='property':true)
  const filtered=moduleRecords
   .filter(p=>(p.title+' '+p.slug).toLowerCase().includes(search.toLowerCase()))
-  .filter(p=>(filter==='All'&&!p.archived)||(filter==='Archived'&&p.archived)||(filter==='Published'&&p.published&&!p.archived)||(filter==='Draft'&&!p.published&&!p.archived))
+  .filter(p=>(filter==='All'&&!p.archived)||(filter==='Archived'&&p.archived)||(filter==='Published'&&p.published&&!p.archived)||(filter==='Draft'&&(!p.published||p.has_unpublished_changes)&&!p.archived))
  const navigateModule=(next:typeof module)=>{setModule(next);setSidebarOpen(false);setError('');setNotice('');setSearch('');setSelectedTemplate(null);setPreviewHTML('');setShowOperations(next==='Operations'||next==='Team Access');setFilter(next==='Saved Drafts'?'Draft':next==='Published'?'Published':next==='Archived'?'Archived':'All');setTab(next==='Templates'?'Edit Template':'All Pages');setPageTemplate(next==='Category'?String(templates.find(t=>t.approved)?.id||''):'native-property')}
  const startEdit=(p:Property)=>{setEditing(p);setCreating(false)}
  const create=async()=>{
@@ -235,7 +235,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
   {tab==='All Pages'&&module!=='Team Access'&&module!=='Operations'&&module!=='Media Library'&&module!=='Settings'&&module!=='Shared Content'&&<>
     {module==='Category'&&<CityCataloguePanel/>}
     <div className="category-list-toolbar" role="search">
-      <div className="category-filters" role="group" aria-label="Page publishing status">{((module==='Saved Drafts'?['Draft']:module==='Published'?['Published']:module==='Archived'?['Archived']:['All','Published','Draft']) as typeof filter[]).map(t=><button key={t} type="button" aria-pressed={filter===t} className={filter===t?'selected':''} onClick={()=>setFilter(t)}>{t}<small>{t==='All'?moduleRecords.filter(p=>!p.archived).length:t==='Published'?moduleRecords.filter(p=>p.published&&!p.archived).length:t==='Archived'?moduleRecords.filter(p=>p.archived).length:moduleRecords.filter(p=>!p.published&&!p.archived).length}</small></button>)}</div>
+      <div className="category-filters" role="group" aria-label="Page publishing status">{((module==='Saved Drafts'?['Draft']:module==='Published'?['Published']:module==='Archived'?['Archived']:['All','Published','Draft']) as typeof filter[]).map(t=><button key={t} type="button" aria-pressed={filter===t} className={filter===t?'selected':''} onClick={()=>setFilter(t)}>{t}<small>{t==='All'?moduleRecords.filter(p=>!p.archived).length:t==='Published'?moduleRecords.filter(p=>p.published&&!p.archived).length:t==='Archived'?moduleRecords.filter(p=>p.archived).length:moduleRecords.filter(p=>(!p.published||p.has_unpublished_changes)&&!p.archived).length}</small></button>)}</div>
       <div className="category-search"><Search size={16}/><input aria-label="Search pages" type="search" placeholder="Search pages…" value={search} onChange={e=>setSearch(e.target.value)}/></div>
     </div>
     <div className="category-table-wrap">
@@ -243,7 +243,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
       <div className="category-page-list">
       {filtered.map((p,i)=><article key={p.kind+'-'+p.id} className="category-page-row">
         <span className="category-table-number">{String(i+1).padStart(2,'0')}</span>
-        <div className="category-table-name"><h3>{p.title}</h3><small>{p.kind==='property'?'Student accommodation':(p as Editorial).has_unpublished_changes?'Editorial page · Unpublished changes':'Editorial page'}</small></div>
+        <div className="category-table-name"><h3>{p.title}</h3><small>{(p.kind==='property'?'Student accommodation':'Editorial page')+(p.has_unpublished_changes?' · Unpublished changes':'')}</small></div>
         <span className="category-table-type">{p.kind==='property'?'Accom Property Detail':(templates.find(t=>t.id===(p as Editorial).template_id)?.name||'Imported template')}</span>
         <span className="category-table-url" title={'/'+p.slug+'/'}>/{p.slug}/</span>
         <span className={'category-page-status '+(p.archived?'archived':p.published?'published':'draft')}>{p.archived?'Archived':p.published?'Published':'Draft'}</span>
@@ -253,7 +253,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
             {!p.archived&&(user.role!=='editor'||!p.published)&&<button type="button" onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');p.kind==='property'?startEdit(p as Property):setEditEditorial(p as Editorial)}}>{module==='SEO'?'Edit SEO / page':'Edit page'}</button>}
             {p.kind==='property'&&(!p.published||user.role==='admin')&&<button type="button" onClick={()=>{setRoomParent(p as Property);setRoom(null)}}>Manage rooms</button>}
             <button type="button" onClick={()=>{if(p.kind==='property'){const w=window.open('about:blank','_blank');api<{url:string}>('/api/admin/properties/'+p.id+'/preview-link',{method:'POST'}).then(v=>{if(w)w.location.href=v.url;else window.location.href=v.url}).catch(e=>{w?.close();report(e)})}else{apiText('/api/admin/pages/'+p.id+'/preview').then(setPreviewHTML).catch(report);setSelectedTemplate(null)}}}>Preview</button>
-            {user.role==='admin'&&!p.archived&&(!p.published||(p.kind==='editorial'&&(p as Editorial).has_unpublished_changes))&&<button type="button" onClick={()=>action(()=>api('/api/admin/'+(p.kind==='property'?'properties':'pages')+'/'+p.id+'/publish',{method:'POST'}),'Page published')}>{p.published?'Publish changes':'Publish'}</button>}
+            {user.role==='admin'&&!p.archived&&(!p.published||p.has_unpublished_changes)&&<button type="button" onClick={()=>action(()=>api('/api/admin/'+(p.kind==='property'?'properties':'pages')+'/'+p.id+'/publish',{method:'POST'}),'Page published')}>{p.published?'Publish changes':'Publish'}</button>}
             {user.role==='admin'&&<button type="button" onClick={()=>{if(window.confirm(p.archived?'Restore this page?':'Archive this page?'))action(()=>api('/api/admin/'+(p.kind==='property'?'properties':'pages')+'/'+p.id+'/'+(p.archived?'restore':'archive'),{method:'POST'}),p.archived?'Restored':'Archived')}}>{p.archived?'Restore page':'Archive page'}</button>}
           </div></details>
         </div>
@@ -655,7 +655,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
    <header className="accom-editor-header">
     <div className="accom-editor-title">
      <button type="button" className="accom-editor-back" onClick={safeClose}><ChevronLeft size={15}/> Back to pages</button>
-     <div className="accom-editor-title-line"><h1>{form.name||'Untitled accommodation'}</h1><span className="accom-editor-status">{source?.published?'Published':'Draft'}</span></div>
+     <div className="accom-editor-title-line"><h1>{form.name||'Untitled accommodation'}</h1><span className="accom-editor-status">{source?.published?(source.has_unpublished_changes?'Published · Draft changes':'Published'):'Draft'}</span></div>
 
     </div>
     <div className="accom-editor-head-actions">

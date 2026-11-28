@@ -194,6 +194,9 @@ def test_property_seo_meta_and_sitemap(client):
     assert p['slug'] in client.get('/sitemap.xml').text
     changed=client.patch('/api/admin/properties/'+str(p['id']),headers=a,json={**p,'noindex':True})
     assert changed.status_code==200,changed.text
+    assert 'name="robots" content="index,follow"' in client.get('/property/'+p['slug']).text
+    assert p['slug'] in client.get('/sitemap.xml').text
+    assert client.post('/api/admin/properties/'+str(p['id'])+'/publish',headers=a).status_code==200
     assert 'noindex,follow' in client.get('/property/'+p['slug']).text
     assert p['slug'] not in client.get('/sitemap.xml').text
 
