@@ -410,7 +410,7 @@ const MASTER_PREVIEW_SELECTOR:Record<string,string> = {
 function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;close:()=>void;saved:()=>void;editRoom:(room:Room|null)=>void}){
  const [form,setForm]=useState({...defaults,...(source||{}),gallery:(source?.gallery||[]).map((photo,i):Media=>({...photo,layout:photo.layout||(i===0?'large':'regular')}))})
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
- const [activeSection,setActiveSection]=useState('gallery')
+ const [activeSection,setActiveSection]=useState('top')
  const [rightTab,setRightTab]=useState<'preview'|'seo'|'static'>('preview')
  const [contentSections,setContentSections]=useState<MasterSection[]>([])
  const [contentError,setContentError]=useState('')
@@ -535,7 +535,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
   if(!source?.id)return
   let alive=true
   setContentError('')
-  api<{sections:MasterSection[];template_sample:Record<string,unknown>|null;auto_prefill_template:boolean;listing2_sample:Record<string,unknown>|null;auto_prefill_listing2:boolean}>('/api/admin/properties/'+source.id+'/content-map')
+  api<{sections:MasterSection[];template_sample:Record<string,unknown>|null;auto_prefill_template:boolean;listing2_sample:Record<string,unknown>|null;auto_prefill_listing2:boolean}>('/api/admin/properties/'+source.id+'/content-map?layout=listing2')
    .then(data=>{
     if(!alive)return
     setContentSections(data.sections)
@@ -688,7 +688,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
        {sections.map(item=>{
         const expanded=activeSection===item.id
         const extraCount=contentSections.find(section=>section.id===item.id)?.fields.length||0
-        const detail=item.id==='gallery'?form.gallery.length+' photos':item.id==='overview'?form.highlights.length+' highlights':item.id==='rooms'?(source?.rooms?.length||0)+' room types':item.id==='faqs'?form.faq.length+' FAQs':item.id==='rules'?form.policies.length+' policies':item.id==='location'?form.landmarks.length+' landmarks':item.id==='amenities'?form.amenities.length+' amenities':item.id==='reviews'?form.reviews.length+' reviews':extraCount+' editable fields'
+        const detail=item.id==='offers'?form.offers.length+' offers':item.id==='gallery'?form.gallery.length+' photos':item.id==='overview'?form.highlights.length+' highlights':item.id==='rooms'?(source?.rooms?.length||0)+' room types':item.id==='faqs'?form.faq.length+' FAQs':item.id==='rules'?form.policies.length+' policies':item.id==='location'?form.landmarks.length+' landmarks':item.id==='amenities'?form.amenities.length+' amenities':item.id==='reviews'?form.reviews.length+' reviews':extraCount+' editable fields'
         return <section className={'accom-stack-section '+(expanded?'expanded':'')} id={'accom-section-'+item.id} key={item.id} aria-label={item.title}>
          <button type="button" className="accom-stack-toggle" aria-expanded={expanded} aria-controls={'accom-section-panel-'+item.id} onClick={()=>setActiveSection(expanded?'':item.id)}>
           <span className="accom-stack-index">{item.index}</span>
