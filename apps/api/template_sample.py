@@ -103,6 +103,17 @@ def listing2_sample():
     if city and address.endswith(', '+city):address=address[:-(len(city)+2)]
     landmarks=[{'name':value(el,'.ae-location-landmark-text strong'),'detail':value(el,'.ae-location-time')} for el in soup.select('.ae-location-landmark-list .ae-location-landmark')]
     landmarks=[x for x in landmarks if x['name']]
+    by_name={x['name'].casefold():x for x in landmarks}
+    for group in soup.select('#aeLandmarksDialog .ae-landmark-category'):
+        category=value(group,'h3')
+        for el in group.select('.ae-landmark-entry'):
+            name=value(el,'.ae-landmark-select strong');detail=value(el,'.ae-landmark-select small')
+            if not name:continue
+            key=name.casefold()
+            record=by_name.setdefault(key,{'name':name,'detail':detail})
+            record['category']=category
+            if not record['detail']:record['detail']=detail
+    landmarks=list(by_name.values())
     def policies(section):
         return [{'question':value(el,'.rule-title'),'answer':value(el,'.rule-body-inner')} for el in soup.select(section+' .rule-card') if value(el,'.rule-title')]
     categories=['En suites','Shared spaces','Studios','Shared spaces','Exterior']
@@ -113,11 +124,11 @@ def listing2_sample():
         'description':value(soup,'.about-editorial-lede'),
         'highlights':[el.get_text(' ',strip=True) for el in soup.select('.about-feature-pills li')],
         'highlight_descriptions':[],
-        'amenities':[el.get_text(' ',strip=True) for el in soup.select('.amx-groups .amx-item')],
+        'amenities':list(dict.fromkeys(el.get_text(' ',strip=True) for el in soup.select('.amx-groups .amx-item'))),
         'gallery':gallery,'landmarks':landmarks,
         'policies':policies('#rules'),'payment_policies':policies('#payments'),
         'offers':[{'title':value(el,'h3'),'description':value(el,'p'),'valid_until':None} for el in soup.select('#offers .offers-compact-item')],
-        'faq':[{'question':value(el,'summary'),'answer':value(el,'.ae-faq-a')} for el in soup.select('#faqList details')],
+        'faq':[{'question':value(el,'summary'),'answer':value(el,'.ae-faq-a')} for el in soup.select('#faqList details,#aeFaqDialog details')],
     }
 
 def should_prefill_listing2(p):
