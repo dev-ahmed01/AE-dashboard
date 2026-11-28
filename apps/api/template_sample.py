@@ -84,3 +84,43 @@ def should_autofill_template(p):
     if not (bool(getattr(p, "is_demo", False)) or re.fullmatch(r"demo[ _-]*[0-9]+", name, flags=re.I)):
         return False
     return not any(str(getattr(p, field, "") or "").strip() for field in ("city", "address", "university", "postcode"))
+
+
+@lru_cache(maxsize=1)
+def listing2_sample():
+    """Use literal visible values from the approved Listing Page 2 snapshot."""
+    soup=BeautifulSoup((Path(__file__).with_name('cms_references')/'property-latest.html').read_text(encoding='utf-8'),'html.parser')
+    def value(root,selector):
+        el=root.select_one(selector)
+        return el.get_text(' ',strip=True) if el else ''
+    full=value(soup,'.property-address')
+    city=value(soup,'.ae-location-map-head > span')
+    match=re.search(r'\b[A-Z]{1,2}[0-9][A-Z0-9]?\s*[0-9][A-Z]{2}\b',full,re.I)
+    postcode=match.group(0).upper() if match else ''
+    address=full
+    if postcode:address=re.sub(r',?\s*'+re.escape(postcode)+r'\s*$','',address,flags=re.I)
+    if city and address.endswith(', '+city):address=address[:-(len(city)+2)]
+    landmarks=[{'name':value(el,'.ae-location-landmark-text strong'),'detail':value(el,'.ae-location-time')} for el in soup.select('.ae-location-landmark-list .ae-location-landmark')]
+    landmarks=[x for x in landmarks if x['name']]
+    def policies(section):
+        return [{'question':value(el,'.rule-title'),'answer':value(el,'.rule-body-inner')} for el in soup.select(section+' .rule-card') if value(el,'.rule-title')]
+    # Reuse the packaged illustrative images until exact prototype image assets
+    # have a separately validated URL mapping. Never treat them as verified photos.
+    gallery=template_sample()['gallery']
+    return {
+        'city':city,'country':'United Kingdom','address':address,'postcode':postcode,
+        'university':next((x['name'] for x in landmarks if 'University' in x['name']),''),
+        'description':value(soup,'.about-editorial-lede'),
+        'highlights':[el.get_text(' ',strip=True) for el in soup.select('.about-feature-pills li')],
+        'highlight_descriptions':[],
+        'amenities':[el.get_text(' ',strip=True) for el in soup.select('.amx-groups .amx-item')],
+        'gallery':gallery,'landmarks':landmarks,
+        'policies':policies('#rules'),'payment_policies':policies('#payments'),
+        'offers':[{'title':value(el,'h3'),'description':value(el,'p'),'valid_until':''} for el in soup.select('#offers .offers-compact-item')],
+        'faq':[{'question':value(el,'summary'),'answer':value(el,'.ae-faq-a')} for el in soup.select('#faqList details')],
+    }
+
+def should_prefill_listing2(p):
+    """Only entirely untouched unpublished drafts; never overwrite entered details."""
+    if getattr(p,'published',False):return False
+    return not any(getattr(p,key,None) for key in ('city','address','postcode','university','description','gallery','highlights','amenities','landmarks','policies','payment_policies','offers','faq','reviews','rooms'))
