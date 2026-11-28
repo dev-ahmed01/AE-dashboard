@@ -69,7 +69,7 @@ try {
   await iframe.waitFor({timeout:20000});
   await page.waitForFunction(()=>{
     const frame=document.querySelector('iframe[title="Live property page visual preview"]');
-    return frame?.contentDocument?.querySelector('.property-heading h1')?.textContent==='Visual QA Residence';
+    return frame?.contentDocument?.querySelector('.property-heading h1')?.textContent==='iQ Kingston';
   },null,{timeout:20000});
   const originalSections=['overview','about','offers','amenities','rooms','rules','payments','faqs','location','reviews'];
   for(const id of originalSections){
@@ -93,7 +93,14 @@ try {
   await draftFrame.locator('#aeV2Gallery [aria-label="Close gallery"]').click();
   await draftFrame.locator('#aeV2Gallery').waitFor({state:'hidden',timeout:10000});
   await page.getByRole('button',{name:/Linked data/}).click();
-  assert(await page.locator('.ae-linked-data-row').filter({hasText:'Pricing'}).getByText('£315/wk').isVisible());
+  const linked=page.locator('.ae-linked-inline');
+  assert.equal(await linked.getByRole('textbox',{name:'Property name',exact:true}).inputValue(),'iQ Kingston');
+  assert.equal(await linked.locator('.ae-linked-inline-group').count(),4);
+  await linked.getByRole('spinbutton',{name:'Saver En Suite price',exact:true}).fill('299');
+  await page.waitForFunction(()=>document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelector('#railPrice')?.textContent.includes('£299'),null,{timeout:20000});
+  assert.equal(await linked.getByRole('textbox',{name:'Starting price (automatic)'}).inputValue(),'£299/wk');
+  await linked.getByRole('spinbutton',{name:'Saver En Suite price',exact:true}).fill('315');
+  await page.waitForFunction(()=>document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelector('#railPrice')?.textContent.includes('£315'),null,{timeout:20000});
   await page.getByLabel('Preview popup').selectOption('room');
   await draftFrame.locator('#aeV2RoomDetails[open]').waitFor({timeout:10000});
   assert((await draftFrame.locator('#aeV2RoomBody').innerText()).includes('£315'));
@@ -269,15 +276,15 @@ try {
   await page.locator('.accom-editor-head-actions .primary').click();
   await editor.waitFor({state:'hidden',timeout:20000});
   // Creating a draft with illustrative values must never publish it.
-  await page.getByText('Demo_11',{exact:true}).first().waitFor({timeout:15000});
-  const removable=page.locator('.category-page-row').filter({hasText:'Demo_11'});
+  const removable=page.locator('.category-page-row').filter({hasText:'/demo-11/'});
+  await removable.waitFor({timeout:15000});
   await removable.locator('summary[aria-label="Actions"]').click();
   page.once('dialog',dialog=>dialog.accept());
   await removable.getByRole('button',{name:'Delete page',exact:true}).click();
   await removable.waitFor({state:'detached',timeout:15000});
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('.category-table-header').waitFor({state:'visible'});
-  assert.equal(await page.getByText('Demo_11',{exact:true}).count(),0,'Deleted draft must stay gone after reload');
+  assert.equal(await page.locator('.category-page-row').filter({hasText:'/demo-11/'}).count(),0,'Deleted draft must stay gone after reload');
 
   await page.getByRole('button',{name:'Archive Listing',exact:true}).click();
   await page.getByRole('tab',{name:'Edit Template'}).click();
