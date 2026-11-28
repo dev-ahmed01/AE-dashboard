@@ -186,10 +186,11 @@ def render_latest(p,data,related,public_url,preview=False):
         node(s,body,'small',features)
         checked=r.get('rate_checked_at')
         fresh=not checked or checked>=str(date.today()-timedelta(days=30))
-        amount=r.get('price') if fresh and r.get('availability')=='available' else None
+        illustrative=preview and bool(p.is_demo) and any(t.get('illustrative') for t in r.get('tenancies',[]))
+        amount=r.get('price') if illustrative or (fresh and r.get('availability')=='available') else None
         node(s,body,'strong',rate(amount,r['currency'],r['price_period']),**{'class':'ae-v2-rate'})
         for t in r.get('tenancies',[]):
-            if t.get('illustrative'):continue
+            if t.get('illustrative') and not illustrative:continue
             line=' · '.join(str(v) for v in [str(t['weeks'])+' weeks' if t.get('weeks') else '',t.get('start'),t.get('end')] if v)
             if line:node(s,body,'p',line,**{'class':'ae-v2-tenancy'})
         node(s,body,'button','Enquire',type='button',**{'class':'primary-button','data-enquire':'','data-room':str(r['id'])})
@@ -231,7 +232,8 @@ def render_latest(p,data,related,public_url,preview=False):
             node(s,card,'h3',r['name']);node(s,card,'p',r['city']);node(s,card,'strong',rate(r.get('from_price'),r['currency'],r['price_period']))
             node(s,card,'a','View property',href='/property/'+quote(r['slug'],safe=''))
     if not comparable and not near:remove(s,'#similar-properties,a[href="#similar-properties"]')
-    price=rate(data.get('from_price'),data.get('currency') or 'GBP',data.get('price_period') or 'week')
+    sample_rates=[r['price'] for r in rooms if r.get('price') is not None and any(t.get('illustrative') for t in r.get('tenancies',[]))] if preview and p.is_demo else []
+    price=rate(min(sample_rates) if sample_rates else data.get('from_price'),data.get('currency') or 'GBP',data.get('price_period') or 'week')
     put(s,'#railPrice',price);put(s,'#railPriceUnit','');put(s,'#mobilePrice',price)
     remove(s,'[data-compare-open],.compare-count')
     for link in s.select('a[href="listing-archive.html"]'):link['href']='/listings'
@@ -244,7 +246,7 @@ def render_latest(p,data,related,public_url,preview=False):
     apply_layout(s,getattr(p,'section_order',[]) or [])
     render_blocks(s,p.custom_layers or [],preview)
     if preview:
-        notice=s.new_tag('p',attrs={'class':'ae-v2-preview','role':'status'});notice.string='Staff preview — enquiries disabled';s.body.insert(0,notice)
+        notice=s.new_tag('p',attrs={'class':'ae-v2-preview','role':'status'});notice.string='Staff preview — template examples, verify before publication; enquiries disabled' if p.is_demo else 'Staff preview — enquiries disabled';s.body.insert(0,notice)
     # Lightweight native dialog, independent of the retired prototype scripts.
     dlg=node(s,s.body,'dialog',**{'id':'aeV2Enquiry','class':'ae-v2-dialog'})
     node(s,dlg,'button','×',type='button',**{'data-dialog-close':'','aria-label':'Close enquiry','class':'ae-v2-close'})
