@@ -1206,6 +1206,26 @@ def restore_property(id:int,user:User=Depends(require_manager),db:Session=Depend
     p.published_snapshot=None;p.published_version=None
     log(db,user,'property.restore',str(id));db.commit();return prop_json(p,True,staff=True)
 
+@app.delete('/api/admin/properties/{id}')
+def delete_property(id:int,edit_version:int=Query(...,ge=1),user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    p=db.scalar(select(Property).where(Property.id==id).with_for_update())
+    if not p:raise HTTPException(404,'Page not found')
+    if p.edit_version!=edit_version:raise HTTPException(409,'Page changed. Refresh before deleting.')
+    if p.published:raise HTTPException(409,'Archive the published listing before permanently deleting it.')
+    room_ids=select(Room.id).where(Room.property_id==id)
+    linked=db.scalar(select(Enquiry.id).where(or_(Enquiry.property_id==id,Enquiry.room_id.in_(room_ids))).limit(1))
+    saved=db.scalar(select(SavedProperty.id).where(SavedProperty.property_id==id).limit(1))
+    if linked or saved:raise HTTPException(409,'This listing has enquiries or student saves. Archive it to preserve those records.')
+    binding=db.get(SharedBinding,id)
+    if binding:db.delete(binding)
+    log(db,user,'property.delete',str(id))
+    db.delete(p)
+    try:db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409,'This listing has linked records. Keep it archived instead.')
+    return {'deleted':True,'id':id}
+
 @app.get('/api/admin/properties/{id}/preview')
 def preview_property(id:int,user:User=Depends(require_admin),db:Session=Depends(get_db)):
     p=db.get(Property,id)
@@ -1855,6 +1875,20 @@ def restore_editorial(id:int,user:User=Depends(require_manager),db:Session=Depen
     if not p.archived:raise HTTPException(409,'Page is not archived')
     p.archived=False;p.published=False;p.edit_version+=1
     log(db,user,'editorial.restore',str(id));db.commit();return _editorial_info(p)
+
+@app.delete('/api/admin/pages/{id}')
+def delete_editorial(id:int,edit_version:int=Query(...,ge=1),user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    page=db.scalar(select(EditorialPage).where(EditorialPage.id==id).with_for_update())
+    if not page:raise HTTPException(404,'Page not found')
+    if page.edit_version!=edit_version:raise HTTPException(409,'Page changed. Refresh before deleting.')
+    if page.published:raise HTTPException(409,'Archive the published page before permanently deleting it.')
+    log(db,user,'editorial.delete',str(id))
+    db.delete(page)
+    try:db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409,'This page has linked records. Keep it archived instead.')
+    return {'deleted':True,'id':id}
 
 @app.get('/api/admin/pages/{id}/preview',response_class=HTMLResponse)
 def preview_editorial(id:int,_:User=Depends(require_admin),db:Session=Depends(get_db)):
