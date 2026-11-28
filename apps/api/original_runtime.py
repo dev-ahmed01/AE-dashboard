@@ -383,6 +383,7 @@ def render_property(p, payload, public_site_url, preview=False):
     ld.string = json.dumps(schema, ensure_ascii=False).replace("<", "\\u003c")
     soup.head.append(ld)
     data = dict(payload)
+    if not preview:data.pop('custom_layers',None)
     data.update({"name": name, "description": desc, "gallery": photos, "preview": bool(preview), "is_demo": demo})
     # Embedded original sample imagery is used for unfilled admin previews only.
     if preview and not photos:
