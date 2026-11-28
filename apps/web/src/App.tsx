@@ -33,7 +33,7 @@ async function uploadPhoto(file:File):Promise<string>{
  const result=await api<{url:string}>('/api/admin/media',{method:'POST',body:form})
  return result.url
 }
-const money=(amount:number|null|undefined,currency='GBP',period='week')=>amount===null||amount===undefined?'Price on request':`${new Intl.NumberFormat('en-GB',{style:'currency',currency,maximumFractionDigits:0}).format(amount)}/${period==='week'?'wk':'mo'}`
+const money=(amount:number|null|undefined,currency='GBP',period='week')=>amount===null||amount===undefined?'Price on request':`${new Intl.NumberFormat('en-GB',{style:'currency',currency,maximumFractionDigits:2,minimumFractionDigits:0}).format(amount)}/${period==='week'?'wk':'mo'}`
 const absolute=(url?:string)=>!!url&&(/^(https:\/\/|\/api\/media\/[0-9]+$|\/api\/template-assets\/listing2\/[1-5]$|\/accom-template\/assets\/[a-z0-9_-]+\.(webp|png|jpg)$)/i.test(url))
 const fmt=(d?:string|null)=>d?new Date(d).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'To confirm'
 const readPath=()=>window.location.pathname
