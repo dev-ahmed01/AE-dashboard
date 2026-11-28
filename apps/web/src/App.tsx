@@ -105,6 +105,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
  const [previewDevice,setPreviewDevice]=useState<'desktop'|'tablet'|'mobile'>('desktop')
  const deviceWidth=previewDevice==='mobile'?390:previewDevice==='tablet'?768:1280
  const [properties,setProperties]=useState<Property[]>([]),[pages,setPages]=useState<Editorial[]>([]),[templates,setTemplates]=useState<AccomTemplate[]>([])
+ const [selectedRows,setSelectedRows]=useState<string[]>([])
  const [search,setSearch]=useState(''),[filter,setFilter]=useState<'All'|'Published'|'Draft'|'Archived'>('All')
  const [editing,setEditing]=useState<Property|null>(null),[creating,setCreating]=useState(false),[roomParent,setRoomParent]=useState<Property|null>(null),[room,setRoom]=useState<Room|null>(null)
  const [editEditorial,setEditEditorial]=useState<Editorial|null>(null),[preview,setPreview]=useState<Property|null>(null),[previewHTML,setPreviewHTML]=useState('')
@@ -156,7 +157,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
  const filtered=moduleRecords
   .filter(p=>(p.title+' '+p.slug).toLowerCase().includes(search.toLowerCase()))
   .filter(p=>(filter==='All'&&!p.archived)||(filter==='Archived'&&p.archived)||(filter==='Published'&&p.published&&!p.archived)||(filter==='Draft'&&(!p.published||p.has_unpublished_changes)&&!p.archived))
- const navigateModule=(next:typeof module)=>{setModule(next);setSidebarOpen(false);setError('');setNotice('');setSearch('');setSelectedTemplate(null);setPreviewHTML('');setFilter(next==='Saved Drafts'?'Draft':next==='Published'?'Published':next==='Archived'?'Archived':'All');setTab(next==='Templates'?'Edit Template':'All Pages');setPageTitle('');setPageTemplate('')}
+ const navigateModule=(next:typeof module)=>{setSelectedRows([]);setModule(next);setSidebarOpen(false);setError('');setNotice('');setSearch('');setSelectedTemplate(null);setPreviewHTML('');setFilter(next==='Saved Drafts'?'Draft':next==='Published'?'Published':next==='Archived'?'Archived':'All');setTab(next==='Templates'?'Edit Template':'All Pages');setPageTitle('');setPageTemplate('')}
  const startEdit=(p:Property)=>{setEditing(p);setCreating(false)}
  const create=async()=>{
   if(pageTitle.trim().length<3){setError('Enter a page name of at least 3 characters.');return}
@@ -222,10 +223,11 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
       <div className="category-search"><Search size={16}/><input aria-label="Search pages" type="search" placeholder="Search pages…" value={search} onChange={e=>setSearch(e.target.value)}/></div>
     </div>
     <div className="category-table-wrap">
-      <div className="category-table-header" aria-hidden="true"><span>Page Name</span><span>Template</span><span>Status</span><span>Updated</span><span>Action</span></div>
+      {user.role==='admin'&&selectedRows.length>0&&<div className="ae-bulk-actions"><span>{selectedRows.length} selected</span><button type="button" className="outline" onClick={()=>{const records=filtered.filter(p=>selectedRows.includes(p.kind+'-'+p.id)&&!p.archived);if(!records.length||!window.confirm('Archive '+records.length+' selected page(s)?'))return;void action(async()=>{for(const p of records)await api('/api/admin/'+(p.kind==='property'?'properties':'pages')+'/'+p.id+'/archive',{method:'POST'});setSelectedRows([])},'Selected pages archived')}}>Archive selected</button><button type="button" className="outline" onClick={()=>setSelectedRows([])}>Clear</button></div>}
+      <div className="category-table-header"><span><input aria-label="Select all visible pages" type="checkbox" checked={filtered.length>0&&filtered.every(p=>selectedRows.includes(p.kind+'-'+p.id))} onChange={e=>setSelectedRows(e.target.checked?filtered.map(p=>p.kind+'-'+p.id):[])}/></span><span>Page Name</span><span>Template</span><span>Status</span><span>Updated</span><span>Action</span></div>
       <div className="category-page-list">
       {filtered.map(p=><article key={p.kind+'-'+p.id} className="category-page-row">
-        <div className="category-table-name"><h3>{p.title}</h3><small>/{p.slug}/{p.has_unpublished_changes?' · Unpublished changes':''}</small></div>
+        <span><input type="checkbox" aria-label={"Select "+p.title} checked={selectedRows.includes(p.kind+"-"+p.id)} onChange={e=>setSelectedRows(prev=>e.target.checked?[...prev,p.kind+"-"+p.id]:prev.filter(k=>k!==p.kind+"-"+p.id))}/></span><div className="category-table-name"><h3>{p.title}</h3><small>/{p.slug}/{p.has_unpublished_changes?' · Unpublished changes':''}</small></div>
         <span className="category-table-type">{p.kind==='property'?'Listing Page 2':(templates.find(t=>t.id===(p as Editorial).template_id)?.name||'Imported template')}</span>
         <span className={'category-page-status '+(p.archived?'archived':p.published?'published':'draft')}>{p.archived?'Archived':p.published?'Published':'Draft'}</span>
         <span className="category-table-date">{p.kind==='property'&&p.verified_at?fmt(p.verified_at):'—'}</span>
@@ -341,7 +343,7 @@ function ListingTemplateWorkspace({admin,preview}:{admin:boolean;preview:()=>voi
  const [data,setData]=useState<CmsDefaultsData|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const [drag,setDrag]=useState(''),[expanded,setExpanded]=useState<string[]>([])
  useEffect(()=>{api<CmsDefaultsData>('/api/admin/cms/defaults').then(setData).catch(e=>setError(e.message))},[])
- const save=async()=>{if(!data||!admin||busy)return;setBusy(true);setError('');setNotice('');try{const saved=await api<CmsDefaultsData>('/api/admin/cms/defaults',{method:'PATCH',body:JSON.stringify({version:data.version,section_order:data.section_order,static_sections:data.static_sections,shared_copy:data.shared_copy})});setData({...data,...saved});setNotice('Changes saved.')}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+ const save=async()=>{if(!data||!admin||busy)return;setBusy(true);setError('');setNotice('');try{const saved=await api<CmsDefaultsData>('/api/admin/cms/defaults',{method:'PATCH',body:JSON.stringify({version:data.version,section_order:data.section_order,static_sections:data.static_sections,shared_copy:Object.fromEntries(Object.entries(data.shared_copy).filter(([,v])=>v.trim()))})});setData({...data,...saved});setNotice('Changes saved.')}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  const order=data?.section_order?.length?data.section_order:NATIVE_ORDER
  const rows=[{id:'gallery',name:'Gallery',fixed:true},{id:'top',name:'Property identity',fixed:true},...order.map(id=>({id,name:NATIVE_LABELS[id],fixed:false})),{id:'enquiry',name:'Enquiry rail',fixed:true}]
  const move=(from:string,to:string)=>{if(!data||!admin||!order.includes(from)||!order.includes(to)||from===to)return;const next=order.filter(x=>x!==from);next.splice(order.indexOf(to),0,from);setData({...data,section_order:next})}
