@@ -310,3 +310,16 @@
 .ae-popup-inspector{padding:8px 12px;border-bottom:1px solid #eee}
 .ae-popup-inspector label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;font-size:12px}
 .ae-popup-inspector select{min-width:0;padding:7px;border:1px solid #e7e1dc;border-radius:8px;background:white;font:inherit}
+
+.ae-linked-inline{padding:0 16px 8px}
+.ae-linked-inline-group{display:grid;gap:10px;padding:16px 0;border-top:1px solid #ece7e4}
+.ae-linked-inline-group h3{font-size:15px;margin:0;font-weight:700}
+.ae-linked-inline-group fieldset{display:grid;gap:10px;min-width:0;border:0;margin:0;padding:0}
+.ae-linked-inline-group label{display:grid;gap:5px;font-size:12px;font-weight:600}
+.ae-linked-inline-group input,.ae-linked-inline-group select{width:100%;min-width:0}
+.ae-linked-inline-group>small,.ae-linked-room-price small{color:#827b76;font-size:11px;font-weight:400}
+.ae-linked-inline-group .ae-linked-room-price{display:grid;grid-template-columns:minmax(0,1fr) minmax(85px,28%);align-items:center;gap:12px}
+.ae-linked-room-price>span{display:grid;gap:3px}
+.ae-linked-inline-group .ae-linked-rate{display:block}
+.ae-linked-rate>strong{display:none}
+.ae-template-draft-label.accom-template-sample-note{display:inline-flex;width:auto;align-items:center;margin:0;padding:4px 9px;border:1px solid #e5dfda;background:#f5f2ef;border-radius:20px;color:#675f59;font-size:11px;line-height:1.2;font-weight:600}

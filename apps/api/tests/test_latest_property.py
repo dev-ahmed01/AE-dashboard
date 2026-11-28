@@ -159,3 +159,30 @@ def test_linked_price_and_popup_payload(client):
     assert starting_rate([{**available,'availability':'unavailable'}])[0] is None
     assert starting_rate([{**available,'rate_checked_at':str(date.today()-timedelta(days=31))}])[0] is None
     assert starting_rate([available,{**available,'currency':'USD'}])[0] is None
+
+
+def test_inline_linked_room_prices_saved_atomically(client):
+    auth=sign_in(client)
+    p=client.post('/api/admin/properties/draft',headers=auth,json={'name':'page 2','use_listing2_template':True}).json()
+    assert p['name']=='iQ Kingston'
+    assert p['slug']=='page-2'
+    path=f"/api/admin/properties/{p['id']}"
+    r=p['rooms'][0]
+    change={'id':r['id'],'edit_version':r['edit_version'],'price':299}
+    preview=client.post(path+'/latest-preview',headers=auth,json={'room_price_updates':[change]})
+    assert preview.status_code==200,preview.text[:300]
+    soup=BeautifulSoup(preview.text,'html.parser')
+    assert '£299' in soup.select_one('#railPrice').get_text()
+    assert '£299' in soup.select_one('#mobilePrice').get_text()
+    assert '£299' in soup.select_one('#aeV2EnquiryPrice').get_text()
+    before=client.get(path+'/latest-preview',headers=auth)
+    assert '£315' in BeautifulSoup(before.text,'html.parser').select_one('#railPrice').get_text()
+    saved=client.patch(path,headers=auth,json={**p,'room_price_updates':[change],'address':'10 Example Road'})
+    assert saved.status_code==200,saved.text
+    result=saved.json()
+    assert result['address']=='10 Example Road'
+    assert result['rooms'][0]['price']==299
+    stale=client.patch(path,headers=auth,json={**result,'room_price_updates':[change],'address':'Must not save'})
+    assert stale.status_code==409,stale.text
+    after=client.get(path+'/latest-preview',headers=auth)
+    assert '10 Example Road' in after.text and 'Must not save' not in after.text

@@ -526,7 +526,13 @@ class ReviewInput(BaseModel):
     quote: str = Field(min_length=2,max_length=2000)
     source_url: str = Field(pattern=r'^https://[^\s]+$')
 
+class LinkedRoomPriceInput(BaseModel):
+    id:int=Field(ge=1)
+    edit_version:int=Field(ge=1)
+    price:Decimal | None=Field(default=None,ge=0,le=10000000,max_digits=10,decimal_places=2)
+
 class PropertyInput(BaseModel):
+    room_price_updates:list[LinkedRoomPriceInput]=Field(default_factory=list,max_length=100)
     name: str = Field(min_length=3,max_length=220)
     slug: str = ''
     city: str = Field(min_length=2,max_length=120)
@@ -929,10 +935,10 @@ def admin_properties(_:User=Depends(require_admin),db:Session=Depends(get_db)):
     return [prop_json(p,True,staff=True) for p in db.scalars(select(Property).order_by(Property.id.desc())).all()]
 
 def _serialize_data(model):
-    return model.model_dump(mode='json',exclude={'edit_version','parent_edit_version'})
+    return model.model_dump(mode='json',exclude={'edit_version','parent_edit_version','room_price_updates'})
 
 def _as_db(model):
-    data=model.model_dump(exclude={'edit_version','parent_edit_version'})
+    data=model.model_dump(exclude={'edit_version','parent_edit_version','room_price_updates'})
     if isinstance(model,PropertyInput):data['offers']=[o.model_dump(mode='json') for o in model.offers]
     if isinstance(model,RoomInput):data['tenancies']=[t.model_dump(mode='json') for t in model.tenancies]
     return data
@@ -1108,6 +1114,7 @@ def create_property_draft(data:NewPropertyDraft,user:User=Depends(require_admin)
                   description='',published=False,archived=False,noindex=True,
                   static_sections=config['static_sections'],content_overrides=config['shared_copy'],section_order=config['section_order'])
     if data.use_listing2_template:
+        page.name='iQ Kingston'
         for key,value in listing2_sample().items():setattr(page,key,value)
         page.is_demo=True
     db.add(page);db.flush()
@@ -1119,6 +1126,7 @@ def create_property_draft(data:NewPropertyDraft,user:User=Depends(require_admin)
 
 @app.post('/api/admin/properties',status_code=201)
 def add_property(data:PropertyInput,user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    if data.room_price_updates:raise HTTPException(422,'Create the listing and room records before updating linked prices')
     if data.published:raise HTTPException(422,'Save a draft, add rooms, then publish after completing the checklist')
     d=_as_db(data);d['slug']=slugify(d['slug'] or d['name'])
     if not d['slug']:raise HTTPException(422,'Invalid slug')
@@ -1160,9 +1168,22 @@ def update_property(id:int,data:PropertyInput,user:User=Depends(require_admin),d
         before=[b for b in (p.custom_layers or []) if b['section'] in locked]
         after=[b for b in d['custom_layers'] if b['section'] in locked]
         if before!=after:raise HTTPException(409,'Unlock the section before changing its custom layers')
+    previous_static=set(p.static_sections or [])
     d['edit_version']=data.edit_version+1
     updated=db.execute(update(Property).where(Property.id==id,Property.edit_version==data.edit_version).values(**d))
     if not updated.rowcount:db.rollback();raise HTTPException(409,'This page was changed by another user. Reload before saving.')
+    if data.room_price_updates:
+        if 'rooms' in previous_static & set(data.static_sections):
+            db.rollback();raise HTTPException(409,'Unlock rooms before editing prices')
+        seen=set()
+        for entry in data.room_price_updates:
+            if entry.id in seen:
+                db.rollback();raise HTTPException(422,'Duplicate room price update')
+            seen.add(entry.id)
+            changed=db.execute(update(Room).where(Room.id==entry.id,Room.property_id==id,Room.edit_version==entry.edit_version).values(price=entry.price,edit_version=entry.edit_version+1))
+            if not changed.rowcount:
+                db.rollback();raise HTTPException(409,'Room changed or does not belong to this listing. Reload before saving.')
+            log(db,user,'room.price.update',str(entry.id))
     log(db,user,'property.update',str(id));db.commit();db.expire_all()
     return prop_json(db.get(Property,id),True,staff=True)
 

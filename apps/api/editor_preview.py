@@ -5,6 +5,7 @@ used by the trusted built-in template are copied from an editor draft.
 """
 from types import SimpleNamespace
 import re
+from decimal import Decimal,InvalidOperation
 from original_runtime import render_property
 from page_content import valid_styles
 from custom_canvas import valid_blocks
@@ -98,6 +99,18 @@ def draft_values(property_record, changes, snapshot):
         if value is None or isinstance(value, (int, float)):
             setattr(transient, key, value)
     snapshot = dict(snapshot)
+    # Only override prices of rooms already belonging to this listing.
+    edits=changes.get('room_price_updates')
+    if isinstance(edits,list):
+        overrides={}
+        for row in edits[:100]:
+            if not isinstance(row,dict) or type(row.get('id')) is not int:continue
+            try:
+                amount=None if row.get('price') is None else Decimal(str(row['price']))
+                if amount is not None and (not amount.is_finite() or not 0<=amount<=10000000):continue
+            except (InvalidOperation,ValueError):continue
+            overrides[row['id']]=None if amount is None else float(amount)
+        snapshot['rooms']=[{**room,'price':overrides[room['id']]} if room['id'] in overrides else room for room in snapshot.get('rooms',[])]
     for key in fields:
         if hasattr(transient, key) and key not in ('slug',):
             snapshot[key] = getattr(transient, key)
