@@ -39,6 +39,7 @@ from sqlalchemy.pool import StaticPool
 from original_runtime import render_property
 from page_content import describe, valid_overrides, SECTIONS, FIELD_BY_KEY, valid_styles
 from custom_canvas import valid_blocks
+from archive_runtime import render_archive, city_slug
 from template_sample import template_sample, should_autofill_template
 from editor_preview import render_draft
 from demo_seed import seed_kingston
@@ -740,6 +741,47 @@ def properties(q:str='',city:str='',university:str='',room_type:str='',max_price
         result.append(prop_json(p))
     return result
 
+def _catalogue_rows(db):
+    return db.scalars(select(Property).where(Property.published.is_(True),Property.archived.is_(False),Property.is_demo.is_(False)).order_by(Property.name)).all()
+
+def _archive_item(p):
+    data=prop_json(p)
+    data['room_types']=sorted({r.room_type for r in _public_rooms(p) if r.room_type})
+    data['highlights']=list(p.highlights or [])
+    data['bills_included']=any(str(v).strip().lower() in ('bills included','all bills included','utility bills included') for v in [*(p.highlights or []),*(p.amenities or [])])
+    return data
+
+@app.get('/listings',response_class=HTMLResponse)
+@app.get('/listings/{slug}',response_class=HTMLResponse)
+def public_archive(slug:str|None=None,db:Session=Depends(get_db)):
+    records=_catalogue_rows(db)
+    city_map={}
+    for p in records:
+        key=city_slug(p.city)
+        if key:city_map.setdefault(key,p.city)
+    city=city_map.get(slug) if slug else None
+    if slug and not city:raise HTTPException(404,'City not found')
+    selected=[p for p in records if not slug or city_slug(p.city)==slug]
+    indexable=any(not p.noindex for p in selected)
+    html=render_archive([_archive_item(p) for p in selected],sorted(city_map.items(),key=lambda item:item[1].lower()),PUBLIC_SITE_URL,city,indexable)
+    return HTMLResponse(html,headers={'Cache-Control':'no-cache','X-Robots-Tag':'index, follow' if indexable else 'noindex, follow',
+        'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'self'"})
+
+@app.get('/api/admin/cms/cities')
+def catalogue_cities(_:User=Depends(require_admin),db:Session=Depends(get_db)):
+    rows=db.scalars(select(Property).where(Property.archived.is_(False),Property.is_demo.is_(False)).order_by(Property.city)).all()
+    groups={}
+    for p in rows:
+        key=city_slug(p.city)
+        if not key:continue
+        group=groups.setdefault(key,{'slug':key,'city':p.city,'published':0,'drafts':0})
+        group['published' if p.published else 'drafts']+=1
+    return list(groups.values())
+
+@app.get('/archive-assets/archive.js')
+def archive_script():
+    return Response((Path(__file__).with_name('cms_references')/'archive.js').read_text(encoding='utf-8'),media_type='application/javascript',headers={'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'})
+
 @app.get('/api/properties/{slug}')
 def public_property(slug:str,db:Session=Depends(get_db)):
     p=db.scalar(select(Property).where(Property.slug==slug,Property.published.is_(True),Property.archived.is_(False)))
@@ -1193,6 +1235,9 @@ def sitemap(db:Session=Depends(get_db)):
     nodes=''.join(f'<url><loc>{escape(PUBLIC_SITE_URL+"/property/"+quote(p.slug))}</loc></url>' for p in pages)
     editorials=db.scalars(select(EditorialPage).where(EditorialPage.published.is_(True),EditorialPage.archived.is_(False),func.coalesce(EditorialPage.published_noindex,EditorialPage.noindex).is_(False))).all()
     nodes+=''.join(f'<url><loc>{escape(PUBLIC_SITE_URL+"/site/"+quote(p.slug))}</loc></url>' for p in editorials)
+    city_keys=sorted({city_slug(p.city) for p in pages if not p.is_demo and city_slug(p.city)})
+    if city_keys:nodes+=f'<url><loc>{escape(PUBLIC_SITE_URL+"/listings")}</loc></url>'
+    nodes+=''.join(f'<url><loc>{escape(PUBLIC_SITE_URL+"/listings/"+key)}</loc></url>' for key in city_keys)
     return HTMLResponse('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+nodes+'</urlset>',media_type='application/xml')
 
 @app.get('/robots.txt',response_class=PlainTextResponse)
