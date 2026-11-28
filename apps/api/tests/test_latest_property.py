@@ -65,3 +65,49 @@ def test_shared_location_updates_all_listing_surfaces(client):
     assert '20 Unsaved Road' in draft_soup.select_one('.ae-location-address').get_text()
     assert not draft_soup.select('iframe')
     assert '10 Example Road' in client.get('/property-v2/'+p['slug']).text
+
+
+def test_prefill_untouched_listing_from_exact_reference(client):
+    auth=sign_in(client)
+    p=client.post('/api/admin/properties/draft',headers=auth,json={'name':'page 3'}).json()
+    path=f"/api/admin/properties/{p['id']}"
+    response=client.get(path+'/content-map?layout=listing2',headers=auth)
+    assert response.status_code==200,response.text[:300]
+    mapping=response.json()
+    assert mapping['auto_prefill_listing2'] is True
+    sample=mapping['listing2_sample']
+    assert sample['address']=='15 Wood Street'
+    assert sample['city']=='Kingston upon Thames'
+    assert sample['postcode']=='KT1 1TY'
+    assert 'Explore iQ Kingston' in sample['description']
+    assert len(sample['gallery'])==5
+    assert len(sample['amenities'])>=10 and len(sample['landmarks'])>=3
+    assert len(sample['offers'])==4 and len(sample['payment_policies'])==4
+    assert len(sample['faq'])>=5
+    for photo in sample['gallery']:
+        asset=client.get(photo['url'])
+        assert asset.status_code==200 and asset.headers['content-type']=='image/webp'
+        assert asset.content[:4]==b'RIFF'
+    assert client.get('/api/template-assets/listing2/6').status_code==404
+    preview=client.post(path+'/latest-preview',headers=auth,json={**sample,'is_demo':True})
+    assert preview.status_code==200,preview.text[:300]
+    soup=BeautifulSoup(preview.text,'html.parser')
+    assert len(soup.select('#weGalGrid img'))==5
+    assert 'Kingston upon Thames' in soup.select_one('.property-address').get_text()
+    assert not soup.select('#tours,#floorplan,#neighbourhood')
+    assert soup.select_one('#aeV2Form button[type=submit]').has_attr('disabled')
+    # Loading and previewing original values must not write to the DB.
+    stored=next(x for x in client.get('/api/admin/properties',headers=auth).json() if x['id']==p['id'])
+    assert stored['city']==''
+    saved=client.patch(path,headers=auth,json={**p,**sample,'is_demo':True})
+    assert saved.status_code==200,saved.text[:300]
+    assert client.get(path+'/content-map?layout=listing2',headers=auth).json()['auto_prefill_listing2'] is False
+    publish=client.post(path+'/publish',headers=auth)
+    assert publish.status_code==422 and 'template photos' in publish.text
+
+def test_existing_partial_draft_is_not_automatically_prefilled(client):
+    auth=sign_in(client)
+    p=draft(client,auth,name='Real listing',city='Birmingham')
+    response=client.get(f"/api/admin/properties/{p['id']}/content-map?layout=listing2",headers=auth)
+    assert response.status_code==200
+    assert response.json()['auto_prefill_listing2'] is False
