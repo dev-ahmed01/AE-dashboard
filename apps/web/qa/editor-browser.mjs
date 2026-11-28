@@ -27,16 +27,20 @@ try {
   assert.equal(await page.locator('.category-table-header').count(),1,'Minimal directory table must exist');
   assert.equal(await page.getByText('iQ Kingston',{exact:true}).count(),0,'Old seeded demo should not appear in page directory');
   await page.getByRole('tab',{name:'Add Page'}).click();
+  assert(await page.getByText('Select a template',{exact:true}).isVisible(),'No template selected initially');
+  await page.getByRole('combobox',{name:'Template',exact:true}).selectOption('-1');
   const addPreview=page.frameLocator('iframe[title="Approved Listing Page 2 preview"]');
-  for(const id of ['overview','amenities','rooms','rules','payments','faqs','location']) {
-    await addPreview.locator('#'+id).waitFor({state:'attached',timeout:20000});
-  }
+  for(const id of ['overview','amenities','rooms','rules','payments','faqs','location']) await addPreview.locator('#'+id).waitFor({state:'attached',timeout:20000});
   await page.screenshot({path:'qa/evidence/listing-add-page.png'});
-  await page.getByRole('button',{name:/Expand/}).click();
+  await page.getByRole('tab',{name:'Edit Template'}).click();
+  await page.getByRole('button',{name:'Save changes',exact:true}).waitFor({state:'visible'});
+  await page.getByRole('switch',{name:'Default static Amenities'}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Preview',exact:true}).click();
   const fullSource=page.frameLocator('iframe[title="Latest Skill Salazar design reference"]');
   await fullSource.locator('#rooms').waitFor({state:'attached',timeout:20000});
   assert.equal(await fullSource.locator('script').count(),0,'Reference preview must be read-only');
   await page.getByRole('dialog',{name:'Latest design reference'}).getByRole('button',{name:/Close/}).click();
+  await page.getByRole('tab',{name:'Add Page'}).click();
   const name = page.getByRole('textbox',{name:'Page name'});
   await name.waitFor();
   const width = await name.evaluate(el=>el.getBoundingClientRect().width);
@@ -242,6 +246,15 @@ try {
   await editor.waitFor({state:'hidden',timeout:20000});
   // Creating a draft with illustrative values must never publish it.
   await page.getByText('Demo_11',{exact:true}).first().waitFor({timeout:15000});
+  const removable=page.locator('.category-page-row').filter({hasText:'Demo_11'});
+  await removable.locator('summary[aria-label="Actions"]').click();
+  page.once('dialog',dialog=>dialog.accept());
+  await removable.getByRole('button',{name:'Delete page',exact:true}).click();
+  await removable.waitFor({state:'detached',timeout:15000});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('.category-table-header').waitFor({state:'visible'});
+  assert.equal(await page.getByText('Demo_11',{exact:true}).count(),0,'Deleted draft must stay gone after reload');
+
   await page.getByRole('button',{name:'Archive Listing',exact:true}).click();
   await page.getByRole('tab',{name:'Edit Template'}).click();
   await page.locator('.category-upload-drop input[type=file]').setInputFiles({

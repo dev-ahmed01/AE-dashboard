@@ -2,6 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react'
 import {ArrowRight,Check,ChevronDown,ChevronLeft,ChevronRight,Compass,Heart,Home,Image as ImageIcon,LayoutDashboard,MapPin,Menu,Search,ShieldCheck,SlidersHorizontal,Sparkles,Users,Wallet,Upload,X} from 'lucide-react'
 import {Archive,Building2,FileText,Globe,LayoutTemplate,LogOut,Eye,EyeOff,Layers,Download,GripVertical,ArrowUp,ArrowDown,Copy,Trash2} from 'lucide-react'
 import RepeatableField from './RepeatableField'
+import AddPageWorkspace from './AddPageWorkspace'
 import VisualLayerPanel,{type VisualStyles} from './VisualLayerPanel'
 import CustomCanvasPanel,{type CustomLayer} from './CustomCanvasPanel'
 import TenancyEditor, {type Tenancy} from './TenancyEditor'
@@ -104,6 +105,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
  const [previewDevice,setPreviewDevice]=useState<'desktop'|'tablet'|'mobile'>('desktop')
  const deviceWidth=previewDevice==='mobile'?390:previewDevice==='tablet'?768:1280
  const [properties,setProperties]=useState<Property[]>([]),[pages,setPages]=useState<Editorial[]>([]),[templates,setTemplates]=useState<AccomTemplate[]>([])
+ const [selectedRows,setSelectedRows]=useState<string[]>([])
  const [search,setSearch]=useState(''),[filter,setFilter]=useState<'All'|'Published'|'Draft'|'Archived'>('All')
  const [editing,setEditing]=useState<Property|null>(null),[creating,setCreating]=useState(false),[roomParent,setRoomParent]=useState<Property|null>(null),[room,setRoom]=useState<Room|null>(null)
  const [editEditorial,setEditEditorial]=useState<Editorial|null>(null),[preview,setPreview]=useState<Property|null>(null),[previewHTML,setPreviewHTML]=useState('')
@@ -124,8 +126,9 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
    const observer=new ResizeObserver(update);observer.observe(el)
    return()=>observer.disconnect()
  },[tab,deviceWidth,module])
- const [pageTitle,setPageTitle]=useState(''),[pageTemplate,setPageTemplate]=useState('native-property')
+ const [pageTitle,setPageTitle]=useState(''),[pageTemplate,setPageTemplate]=useState('')
  useEffect(()=>{
+  setAddTemplatePreview('');if(!pageTemplate)return
   if(pageTemplate==='native-property'){let active=true;apiText('/api/admin/cms/reference-layouts/property').then(html=>{if(active)setAddTemplatePreview(html)}).catch(()=>{if(active)setAddTemplatePreview('')});return()=>{active=false}}
   let active=true
   apiText('/api/admin/templates/'+pageTemplate+'/preview').then(html=>{if(active)setAddTemplatePreview(html)}).catch(()=>{if(active)setAddTemplatePreview('')})
@@ -154,7 +157,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
  const filtered=moduleRecords
   .filter(p=>(p.title+' '+p.slug).toLowerCase().includes(search.toLowerCase()))
   .filter(p=>(filter==='All'&&!p.archived)||(filter==='Archived'&&p.archived)||(filter==='Published'&&p.published&&!p.archived)||(filter==='Draft'&&(!p.published||p.has_unpublished_changes)&&!p.archived))
- const navigateModule=(next:typeof module)=>{setModule(next);setSidebarOpen(false);setError('');setNotice('');setSearch('');setSelectedTemplate(null);setPreviewHTML('');setFilter(next==='Saved Drafts'?'Draft':next==='Published'?'Published':next==='Archived'?'Archived':'All');setTab(next==='Templates'?'Edit Template':'All Pages');setPageTemplate((next==='Category'||next==='Solution')?String(templates.find(t=>t.approved)?.id||''):'native-property')}
+ const navigateModule=(next:typeof module)=>{setSelectedRows([]);setModule(next);setSidebarOpen(false);setError('');setNotice('');setSearch('');setSelectedTemplate(null);setPreviewHTML('');setFilter(next==='Saved Drafts'?'Draft':next==='Published'?'Published':next==='Archived'?'Archived':'All');setTab(next==='Templates'?'Edit Template':'All Pages');setPageTitle('');setPageTemplate('')}
  const startEdit=(p:Property)=>{setEditing(p);setCreating(false)}
  const create=async()=>{
   if(pageTitle.trim().length<3){setError('Enter a page name of at least 3 characters.');return}
@@ -220,10 +223,11 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
       <div className="category-search"><Search size={16}/><input aria-label="Search pages" type="search" placeholder="Search pages…" value={search} onChange={e=>setSearch(e.target.value)}/></div>
     </div>
     <div className="category-table-wrap">
-      <div className="category-table-header" aria-hidden="true"><span>Page Name</span><span>Template</span><span>Status</span><span>Updated</span><span>Action</span></div>
+      {user.role==='admin'&&selectedRows.length>0&&<div className="ae-bulk-actions"><span>{selectedRows.length} selected</span><button type="button" className="outline" onClick={()=>{const records=filtered.filter(p=>selectedRows.includes(p.kind+'-'+p.id)&&!p.archived);if(!records.length||!window.confirm('Archive '+records.length+' selected page(s)?'))return;void action(async()=>{for(const p of records)await api('/api/admin/'+(p.kind==='property'?'properties':'pages')+'/'+p.id+'/archive',{method:'POST'});setSelectedRows([])},'Selected pages archived')}}>Archive selected</button><button type="button" className="outline" onClick={()=>setSelectedRows([])}>Clear</button></div>}
+      <div className="category-table-header"><span><input aria-label="Select all visible pages" type="checkbox" checked={filtered.length>0&&filtered.every(p=>selectedRows.includes(p.kind+'-'+p.id))} onChange={e=>setSelectedRows(e.target.checked?filtered.map(p=>p.kind+'-'+p.id):[])}/></span><span>Page Name</span><span>Template</span><span>Status</span><span>Updated</span><span>Action</span></div>
       <div className="category-page-list">
       {filtered.map(p=><article key={p.kind+'-'+p.id} className="category-page-row">
-        <div className="category-table-name"><h3>{p.title}</h3><small>/{p.slug}/{p.has_unpublished_changes?' · Unpublished changes':''}</small></div>
+        <span><input type="checkbox" aria-label={"Select "+p.title} checked={selectedRows.includes(p.kind+"-"+p.id)} onChange={e=>setSelectedRows(prev=>e.target.checked?[...prev,p.kind+"-"+p.id]:prev.filter(k=>k!==p.kind+"-"+p.id))}/></span><div className="category-table-name"><h3>{p.title}</h3><small>/{p.slug}/{p.has_unpublished_changes?' · Unpublished changes':''}</small></div>
         <span className="category-table-type">{p.kind==='property'?'Listing Page 2':(templates.find(t=>t.id===(p as Editorial).template_id)?.name||'Imported template')}</span>
         <span className={'category-page-status '+(p.archived?'archived':p.published?'published':'draft')}>{p.archived?'Archived':p.published?'Published':'Draft'}</span>
         <span className="category-table-date">{p.kind==='property'&&p.verified_at?fmt(p.verified_at):'—'}</span>
@@ -234,6 +238,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
             <button type="button" onClick={()=>{if(p.kind==='property'){const w=window.open('about:blank','_blank');api<{url:string}>('/api/admin/properties/'+p.id+'/preview-link',{method:'POST'}).then(v=>{if(w)w.location.href=v.url;else window.location.href=v.url}).catch(e=>{w?.close();report(e)})}else{apiText('/api/admin/pages/'+p.id+'/preview').then(setPreviewHTML).catch(report);setSelectedTemplate(null)}}}>Preview</button>
             {user.role==='admin'&&!p.archived&&(!p.published||p.has_unpublished_changes)&&<button type="button" onClick={()=>{if(window.confirm(p.published?'Publish saved changes to the live website?':'Publish this page to the live website?'))action(()=>api('/api/admin/'+(p.kind==='property'?'properties':'pages')+'/'+p.id+'/publish',{method:'POST'}),'Page published')}}>{p.published?'Publish changes':'Publish'}</button>}
             {user.role==='admin'&&<button type="button" onClick={()=>{if(window.confirm(p.archived?'Restore this page?':'Archive this page?'))action(()=>api('/api/admin/'+(p.kind==='property'?'properties':'pages')+'/'+p.id+'/'+(p.archived?'restore':'archive'),{method:'POST'}),p.archived?'Restored':'Archived')}}>{p.archived?'Restore page':'Archive page'}</button>}
+            {user.role==='admin'&&<button type="button" className="ae-delete-page" onClick={()=>{if(p.published){setError('Archive this published page before deleting it.');return}if(window.confirm('Permanently delete "'+p.title+'"? This cannot be undone.'))void action(async()=>{await api('/api/admin/'+(p.kind==='property'?'properties':'pages')+'/'+p.id+'?edit_version='+p.edit_version,{method:'DELETE'});setSelectedRows(prev=>prev.filter(k=>k!==p.kind+'-'+p.id))},'Page deleted.')}}><Trash2 size={15}/> Delete page</button>}
           </div></details>
         </div>
       </article>)}
@@ -242,30 +247,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
     </div>
     {(module==='Category'||module==='Solution'||module==='Property')&&moduleRecords.some(p=>p.archived)&&<button type="button" className="category-archived-link" onClick={()=>setFilter(cur=>cur==='Archived'?'All':'Archived')}>{filter==='Archived'?'← Back to active pages':'View archived pages'}</button>}
   </>}
-  {tab==='Add Page'&&<section className="category-split-workspace category-add-page">
-    <div className="category-form-card category-add-form">
-      <span className="eyebrow">01 / NEW PAGE</span><h2>Add Page</h2><p>Create a draft using an approved page design.</p>
-      <form className="category-create-form" onSubmit={e=>{e.preventDefault();void create()}}>
-        <label>Page name<input aria-label="Page name" required minLength={3} maxLength={220} placeholder="Enter page name" value={pageTitle} onChange={e=>setPageTitle(e.target.value)}/></label>
-        <h3>Choose template</h3><label>Template<select aria-label="Template" value={pageTemplate} onChange={e=>setPageTemplate(e.target.value)}>
-          {module==='Property'?<option value="native-property">Listing Page 2</option>:<option value="">Choose an approved template</option>}
-          {module!=='Property'&&templates.filter(t=>t.approved).map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
-        </select></label>
-
-        <div className="ae-add-actions"><button type="button" className="outline" onClick={()=>{setPageTitle("");setTab("All Pages")}}>Cancel</button><button type="submit" className="primary" disabled={busy||pageTitle.trim().length<3||!pageTemplate}>Add Page <ArrowRight size={17}/></button></div>
-      </form>
-    </div>
-    <div className="category-template-preview-pane">
-      <div className="category-preview-pane-heading"><h3>Template Preview</h3><div className="ae-device-controls" role="group" aria-label="Preview viewport">{(["desktop","tablet","mobile"] as const).map(d=><button type="button" key={d} aria-pressed={previewDevice===d} onClick={()=>setPreviewDevice(d)}>{d}</button>)}</div><button type="button" className="outline" onClick={()=>{if(pageTemplate==='native-property')void openReference('property');else if(addTemplatePreview){setPreviewHTML(addTemplatePreview);setSelectedTemplate(null)}}}>Expand <ArrowRight size={16}/></button></div>
-      <div className="category-frame-shell" ref={templateFrameContainer}>
-        <div className="category-frame-scaled" style={{width:deviceWidth*templateFrameScale,height:960*templateFrameScale}}>
-        {addTemplatePreview?<iframe title={pageTemplate==='native-property'?'Approved Listing Page 2 preview':'Selected editorial template preview'} sandbox="" srcDoc={addTemplatePreview} style={{width:deviceWidth,height:960,transform:'scale('+templateFrameScale+')',transformOrigin:'top left'}}/>:
-         <div className="category-preview-pending">Choose an approved template to see its preview.</div>}
-        </div>
-      </div>
-      
-    </div>
-  </section>}
+  {tab==='Add Page'&&(()=>{const choices=module==='Property'?[{id:-1,name:'Listing Page 2',category:'Listing',sections:[{id:'gallery',name:'Gallery'},{id:'top',name:'Property identity'},...NATIVE_ORDER.map(id=>({id,name:NATIVE_LABELS[id]})),{id:'enquiry',name:'Enquiry rail'}]}]:templates.filter(t=>t.approved).map(t=>({...t,category:moduleTitle}));const selectedId=pageTemplate==='native-property'?-1:pageTemplate?Number(pageTemplate):null;return <AddPageWorkspace name={pageTitle} selectedId={selectedId} templates={choices} selected={choices.find(t=>t.id===selectedId)||null} previewHtml={addTemplatePreview} busy={busy} isAdmin={user.role==='admin'} onNameChange={setPageTitle} onSelect={id=>setPageTemplate(id===-1?'native-property':id===null?'':String(id))} onSubmit={()=>void create()} onCancel={()=>{setPageTitle('');setPageTemplate('');setTab('All Pages')}} onUpload={()=>setTab('Edit Template')}/>})()}
   {tab==='Edit Template'&&<section className="category-template-workspace">
     {module!=='Property'&&<><div className="category-split-workspace category-import-workspace">
       <div className="category-form-card category-import-form">
@@ -304,7 +286,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
       </div>
     </section>}
     </>}
-    {module==='Property'&&<><div className="ae-template-top"><label>Template<select aria-label="Approved listing template"><option>Listing Page 2</option></select></label><button type="button" className="outline" disabled={referenceBusy} onClick={()=>openReference('property')}>Preview</button></div><CmsDefaultsPanel admin={user.role==='admin'} mode="sections"/></>}
+    {module==='Property'&&<ListingTemplateWorkspace admin={user.role==='admin'} preview={()=>void openReference('property')}/>}
     {module!=='Property'&&!!templates.length&&<div className="category-template-library"><div className="category-subheading"><h3>Uploaded templates</h3><span>{templates.length} total</span></div><div className="category-template-list">{templates.map(t=><button key={t.id} type="button" className={selectedTemplate?.id===t.id?'selected':''} aria-pressed={selectedTemplate?.id===t.id} onClick={()=>openTemplate(t)}><strong>{t.name}</strong><small>{t.sections.length} sections · {t.fields.length} fields · {t.approved?'Approved':'Needs review'}</small></button>)}</div></div>}
    {module!=='Property'&&selectedTemplate&&<div className="category-detection-results">
     <div className="category-detection-header"><div><span className="eyebrow">DETECTION RESULTS</span><h3>{selectedTemplate.name}</h3><p>Inspect all detected sections, field types, original values and edit permissions.</p></div><div className="category-detection-metrics"><div><strong>{selectedTemplate.sections.length}</strong><span>Sections</span></div><div><strong>{mappingFields.length}</strong><span>Fields</span></div><div><strong>{mappingFields.filter(f=>f.mode==='page').length}</strong><span>Editable</span></div></div></div>
@@ -357,6 +339,23 @@ function NativeOrder({order,change,disabled=false}:{order:string[];change:(v:str
  const current=order.length?order:NATIVE_ORDER;const [drag,setDrag]=useState('')
  const move=(from:string,to:string)=>{if(disabled||from===to)return;const copy=current.filter(x=>x!==from);const at=current.indexOf(to);if(at<0)return;copy.splice(at,0,from);change(copy)}
  return <div className="ae-native-order"><h3>Listing Page 2 sections</h3>{current.map((key,i)=><div key={key} className="ae-defaults-row" draggable={!disabled} onDragStart={()=>setDrag(key)} onDragOver={e=>{if(!disabled)e.preventDefault()}} onDrop={e=>{e.preventDefault();if(drag)move(drag,key);setDrag('')}}><GripVertical size={16}/><span className="category-section-number">{String(i+1).padStart(2,'0')}</span><strong>{NATIVE_LABELS[key]}</strong><button type="button" className="outline tiny" disabled={disabled||i===0} aria-label={'Move '+NATIVE_LABELS[key]+' up'} onClick={()=>move(key,current[i-1])}><ArrowUp size={14}/></button><button type="button" className="outline tiny" disabled={disabled||i===current.length-1} aria-label={'Move '+NATIVE_LABELS[key]+' down'} onClick={()=>move(key,current[i+1])}><ArrowDown size={14}/></button><button type="button" className="outline tiny" disabled={disabled||NATIVE_REQUIRED.includes(key)} aria-label={'Remove '+NATIVE_LABELS[key]} onClick={()=>change(current.filter(x=>x!==key))}><Trash2 size={14}/></button></div>)}{NATIVE_ORDER.filter(k=>!current.includes(k)).map(k=><button type="button" className="outline tiny" key={k} disabled={disabled} onClick={()=>change([...current,k])}>+ {NATIVE_LABELS[k]}</button>)}<button type="button" className="outline tiny" disabled={disabled} onClick={()=>change([...NATIVE_ORDER])}>Reset order</button></div>
+}
+function ListingTemplateWorkspace({admin,preview}:{admin:boolean;preview:()=>void}){
+ const [data,setData]=useState<CmsDefaultsData|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
+ const [drag,setDrag]=useState(''),[expanded,setExpanded]=useState<string[]>([])
+ useEffect(()=>{api<CmsDefaultsData>('/api/admin/cms/defaults').then(setData).catch(e=>setError(e.message))},[])
+ const save=async()=>{if(!data||!admin||busy)return;setBusy(true);setError('');setNotice('');try{const saved=await api<CmsDefaultsData>('/api/admin/cms/defaults',{method:'PATCH',body:JSON.stringify({version:data.version,section_order:data.section_order,static_sections:data.static_sections,shared_copy:Object.fromEntries(Object.entries(data.shared_copy).filter(([,v])=>v.trim()))})});setData({...data,...saved});setNotice('Changes saved.')}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+ const order=data?.section_order?.length?data.section_order:NATIVE_ORDER
+ const rows=[{id:'gallery',name:'Gallery',fixed:true},{id:'top',name:'Property identity',fixed:true},...order.map(id=>({id,name:NATIVE_LABELS[id],fixed:false})),{id:'enquiry',name:'Enquiry rail',fixed:true}]
+ const move=(from:string,to:string)=>{if(!data||!admin||!order.includes(from)||!order.includes(to)||from===to)return;const next=order.filter(x=>x!==from);next.splice(order.indexOf(to),0,from);setData({...data,section_order:next})}
+ const staticKey=(id:string)=>id==='overview'?'overview':id
+ return <section className="we-template-editor ae-listing-template">
+ <div className="we-template-toolbar"><label>Template<select aria-label="Approved listing template"><option>Listing Page 2</option></select></label><div className="we-template-toolbar-actions"><button type="button" className="outline" onClick={preview}><Eye size={16}/> Preview</button><button type="button" className="primary" disabled={!data||!admin||busy} onClick={()=>void save()}><Check size={16}/> {busy?'Saving…':'Save changes'}</button></div></div>
+ <div className="we-template-sections-heading"><h2>Sections <small>({rows.length})</small></h2><span className="approve"><Check size={16}/> Approved</span></div>
+ {error&&<p className="error" role="alert">{error}</p>}{notice&&<p className="notice" role="status">{notice}</p>}
+ {!data?<p>Loading sections…</p>:<div className="we-template-sections">{rows.map((row,i)=>{const key=staticKey(row.id),locked=data.static_sections.includes(key),canLock=data.sections.some(s=>s.id===key),opened=expanded.includes(row.id);return <article className={'category-section-card '+(opened?'is-open':'')} key={row.id} onDragOver={e=>{if(drag&&!row.fixed)e.preventDefault()}} onDrop={e=>{e.preventDefault();if(!row.fixed)move(drag,row.id);setDrag('')}}><div className="category-section-card-header we-template-section-row"><button className="we-template-drag" type="button" draggable={admin&&!busy&&!row.fixed} disabled={!admin||busy||row.fixed} aria-label={'Drag '+row.name} onDragStart={e=>{setDrag(row.id);e.dataTransfer.setData('text/plain',row.id)}} onDragEnd={()=>setDrag('')} onKeyDown={e=>{if(row.fixed)return;const i=order.indexOf(row.id);if(e.key==='ArrowUp'&&i>0){e.preventDefault();move(row.id,order[i-1])}if(e.key==='ArrowDown'&&i<order.length-1){e.preventDefault();move(row.id,order[i+1])}}}><GripVertical size={18}/></button><span className="category-section-number">{String(i+1).padStart(2,'0')}</span><button type="button" className="we-template-section-name" aria-expanded={opened} onClick={()=>setExpanded(prev=>opened?prev.filter(x=>x!==row.id):[...prev,row.id])}><strong>{row.name}</strong><ChevronRight size={16}/></button><button className={'ae-default-toggle we-template-toggle '+(locked?'selected':'')} role="switch" aria-checked={locked} aria-label={'Default static '+row.name} type="button" disabled={!admin||busy||!canLock} onClick={()=>setData({...data,static_sections:locked?data.static_sections.filter(x=>x!==key):[...data.static_sections,key]})}>{locked?'Static':'Editable'}<span/></button><button className="we-template-delete" type="button" aria-label={'Remove '+row.name} disabled={!admin||busy||row.fixed||NATIVE_REQUIRED.includes(row.id)} onClick={()=>{if(window.confirm('Remove '+row.name+' from the listing template?'))setData({...data,section_order:order.filter(x=>x!==row.id)})}}><Trash2 size={16}/></button></div>{opened&&<div className="ae-template-section-fields">{data.shared_fields.filter(f=>f.section===key).map(f=><label key={f.key}>{f.label}<input value={data.shared_copy[f.key]||''} disabled={!admin||busy} onChange={e=>setData({...data,shared_copy:{...data.shared_copy,[f.key]:e.target.value}})}/></label>)}{!data.shared_fields.some(f=>f.section===key)&&<small>Content is managed in the individual listing.</small>}{row.fixed&&<small>This section has a fixed placement in Listing Page 2.</small>}</div>}</article>})}
+ {NATIVE_ORDER.filter(id=>!order.includes(id)).map(id=><button key={id} type="button" className="outline" disabled={!admin||busy} onClick={()=>setData({...data,section_order:[...order,id]})}>Restore {NATIVE_LABELS[id]}</button>)}</div>}
+ </section>
 }
 function CmsDefaultsPanel({admin,mode}:{admin:boolean;mode:'copy'|'sections'}){
  const [data,setData]=useState<CmsDefaultsData|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
