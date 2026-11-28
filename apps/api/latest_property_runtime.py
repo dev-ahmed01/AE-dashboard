@@ -199,9 +199,10 @@ def render_latest(p,data,related,public_url,preview=False):
         for t in r.get('tenancies',[]):
             if t.get('illustrative') and not illustrative:continue
             line=' · '.join(str(v) for v in [str(t['weeks'])+' weeks' if t.get('weeks') else '',t.get('start'),t.get('end')] if v)
-            if t.get('weekly') is not None and (amount is not None or illustrative):
-                line+=' · '+rate(t['weekly'],r['currency'],'week')
-                total=contract_total(t,r['currency'],r['price_period'])
+            weekly=t.get('weekly') if t.get('weekly') is not None else amount if r['price_period']=='week' else None
+            if weekly is not None and (amount is not None or illustrative):
+                line+=' · '+rate(weekly,r['currency'],'week')
+                total=contract_total({**t,'weekly':weekly},r['currency'],r['price_period'])
                 if total is not None:line+=' · '+rate(total,r['currency'],'contract').replace(' / contract',' total')
             if line:
                 detail['tenancies'].append(line)
