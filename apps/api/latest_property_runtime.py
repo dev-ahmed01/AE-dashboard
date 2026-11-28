@@ -136,8 +136,18 @@ def render_latest(p,data,related,public_url,preview=False):
     for item in (p.landmarks or [])[:3]:
         row=node(s,rail,'div',**{'class':'ae-v2-landmark'});node(s,row,'span',item.get('name',''));node(s,row,'strong',item.get('detail',''))
     if not p.landmarks:remove(s,'.rail-nearby')
-    # The ambassador programme has no CMS-backed availability yet.
-    remove(s,'#ambassadors,a[href="#ambassadors"]')
+    ambassadors=getattr(p,'ambassadors',[]) or []
+    if ambassadors:
+        wrap=clear(s,'.ae-ambassador-compact')
+        header=node(s,wrap,'header',**{'class':'ae-ambassador-intro'})
+        node(s,header,'h2','Meet our student ambassadors')
+        cards=node(s,wrap,'div',**{'class':'ae-ambassador-types'})
+        for entry in ambassadors:
+            card=node(s,cards,'article',**{'class':'ae-ambassador-type'})
+            image(s,card,{'url':entry.get('image_url'),'alt':entry.get('image_alt') or entry.get('title')})
+            node(s,card,'h3',entry.get('title',''));node(s,card,'p',entry.get('description',''))
+        node(s,wrap,'button','Ask about ambassadors',type='button',**{'class':'primary-button','data-enquire':'','data-offer':'Ambassador programme'})
+    else:remove(s,'#ambassadors,a[href="#ambassadors"]')
     roomlist=clear(s,'#roomList');rooms=[r for r in data.get('rooms',[]) if r.get('active') and r.get('availability')!='unavailable']
     filters=clear(s,'.room-filter')
     for value in ['all']+sorted({r['room_type'] for r in rooms}):node(s,filters,'button','All rooms' if value=='all' else value,type='button',**{'data-room-filter':value,'class':'selected' if value=='all' else '','aria-pressed':'true' if value=='all' else 'false'})
@@ -159,11 +169,9 @@ def render_latest(p,data,related,public_url,preview=False):
             if line:node(s,body,'p',line,**{'class':'ae-v2-tenancy'})
         node(s,body,'button','Enquire',type='button',**{'class':'primary-button','data-enquire':'','data-room':str(r['id'])})
     if not rooms:empty(s,roomlist,'Contact our team for available room options.')
-    # The current CMS stores policies as Q&A, not separately typed payment terms.
     rules=clear(s,'#rules .rules-stack');payments=clear(s,'#payments .rules-stack')
-    for item in p.policies or []:
-        dest=payments if any(word in item.get('question','').lower() for word in ('payment','rent','fee','deposit','guarantor','instalment')) else rules
-        faq(s,dest,[item])
+    faq(s,rules,p.policies or [])
+    faq(s,payments,getattr(p,'payment_policies',[]) or [])
     if not rules.contents:empty(s,rules,'Ask for the current house rules and cancellation terms.')
     if not payments.contents:empty(s,payments,'Ask for current payment schedules, fees and deposit terms.')
     questions=clear(s,'#faqList');faq(s,questions,p.faq or [])

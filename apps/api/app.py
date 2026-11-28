@@ -108,6 +108,8 @@ class Property(Base):
     highlight_descriptions: Mapped[list] = mapped_column(JSON, default=list)
     amenities: Mapped[list] = mapped_column(JSON, default=list)
     policies: Mapped[list] = mapped_column(JSON, default=list)
+    payment_policies: Mapped[list] = mapped_column(JSON,default=list,nullable=False)
+    ambassadors: Mapped[list] = mapped_column(JSON,default=list,nullable=False)
     faq: Mapped[list] = mapped_column(JSON, default=list)
     landmarks: Mapped[list] = mapped_column(JSON, default=list)
     gallery: Mapped[list] = mapped_column(JSON, default=list)
@@ -425,7 +427,7 @@ def _headline_rate(p):
 # Snapshot approved content and inventory. Operational room withdrawals are
 # always honoured immediately, even while a newer draft awaits publication.
 PUBLICATION_FIELDS = ('name','slug','city','country','address','postcode','university','description',
-    'gallery','highlights','highlight_descriptions','amenities','policies','faq','landmarks','floorplans',
+    'gallery','highlights','highlight_descriptions','amenities','policies','payment_policies','ambassadors','faq','landmarks','floorplans',
     'tour_url','offers','reviews','review_source_url','review_score','review_count','content_overrides',
     'visual_styles','custom_layers','seo_title','meta_description','noindex','nofollow','noarchive',
     'noimageindex','nosnippet','static_sections','canonical_override','is_demo')
@@ -443,7 +445,7 @@ def published_property(p):
     if not isinstance(data,dict):
         # Compatibility with legacy rows until their transactional migration is complete.
         data=capture_property_snapshot(p)
-    fields={key:data[key] for key in PUBLICATION_FIELDS}
+    fields={key:data.get(key,[] if key in ('payment_policies','ambassadors') else None) for key in PUBLICATION_FIELDS}
     live={r.id:r for r in p.rooms}
     rooms=[]
     for value in data.get('rooms',[]):
@@ -466,7 +468,7 @@ def prop_json(p, detail=False, staff=False):
     price,currency,period,note=_headline_rate(p)
     d={'id':p.id,'name':p.name,'slug':p.slug,'city':p.city,'country':p.country,'address':p.address,'postcode':p.postcode,'university':p.university,'description':p.description,'gallery':p.gallery,'published':p.published,'archived':p.archived,'is_demo':p.is_demo,'edit_version':p.edit_version,'verified_at':p.verified_at.isoformat() if p.verified_at else None,'from_price':price,'price_note':note,'currency':currency,'price_period':period}
     if staff and isinstance(p,Property):d.update({'published_version':p.published_version,'has_unpublished_changes':bool(p.published and p.published_version!=p.edit_version)})
-    if detail:d.update({'highlights':p.highlights,'highlight_descriptions':p.highlight_descriptions,'amenities':p.amenities,'policies':p.policies,'faq':p.faq,'landmarks':p.landmarks,'floorplans':p.floorplans,'tour_url':p.tour_url,'offers':p.offers,'reviews':p.reviews,'review_source_url':p.review_source_url,'review_score':float(p.review_score) if p.review_score is not None else None,'review_count':p.review_count,'content_overrides':p.content_overrides or {},'visual_styles':p.visual_styles or {},'custom_layers':(p.custom_layers or []) if staff else [b for b in (p.custom_layers or []) if not b.get('hidden')],'seo_title':p.seo_title,'meta_description':p.meta_description,'noindex':p.noindex,'nofollow':p.nofollow,'noarchive':p.noarchive,'noimageindex':p.noimageindex,'nosnippet':p.nosnippet,'static_sections':p.static_sections or [],'canonical_override':p.canonical_override,'rooms':rooms})
+    if detail:d.update({'highlights':p.highlights,'highlight_descriptions':p.highlight_descriptions,'amenities':p.amenities,'policies':p.policies,'payment_policies':p.payment_policies or [],'ambassadors':p.ambassadors or [],'faq':p.faq,'landmarks':p.landmarks,'floorplans':p.floorplans,'tour_url':p.tour_url,'offers':p.offers,'reviews':p.reviews,'review_source_url':p.review_source_url,'review_score':float(p.review_score) if p.review_score is not None else None,'review_count':p.review_count,'content_overrides':p.content_overrides or {},'visual_styles':p.visual_styles or {},'custom_layers':(p.custom_layers or []) if staff else [b for b in (p.custom_layers or []) if not b.get('hidden')],'seo_title':p.seo_title,'meta_description':p.meta_description,'noindex':p.noindex,'nofollow':p.nofollow,'noarchive':p.noarchive,'noimageindex':p.noimageindex,'nosnippet':p.nosnippet,'static_sections':p.static_sections or [],'canonical_override':p.canonical_override,'rooms':rooms})
     return d
 
 def slugify(t):
@@ -499,6 +501,19 @@ class MediaInput(BaseModel):
 class PairInput(BaseModel):
     question: str = Field(min_length=2,max_length=240)
     answer: str = Field(min_length=2,max_length=3500)
+class AmbassadorInput(BaseModel):
+    title:str=Field(min_length=2,max_length=180)
+    description:str=Field(min_length=2,max_length=1500)
+    image_url:str=Field(default='',max_length=2048)
+    image_alt:str=Field(default='',max_length=240)
+
+    @field_validator('image_url')
+    @classmethod
+    def validate_photo(cls,value):
+        if value and not (re.fullmatch(r'https://[^\s<>"\']+',value) or re.fullmatch(r'/api/media/[1-9][0-9]*',value)):
+            raise ValueError('Use an HTTPS image or uploaded media URL')
+        return value
+
 class LandmarkInput(BaseModel):
     name: str = Field(min_length=2,max_length=200)
     detail: str = Field(min_length=2,max_length=240)
@@ -538,6 +553,8 @@ class PropertyInput(BaseModel):
     highlight_descriptions: list[str] = Field(default_factory=list)
     amenities: list[str] = Field(default_factory=list)
     policies: list[PairInput] = Field(default_factory=list)
+    payment_policies: list[PairInput] = Field(default_factory=list,max_length=30)
+    ambassadors: list[AmbassadorInput] = Field(default_factory=list,max_length=12)
     faq: list[PairInput] = Field(default_factory=list)
     landmarks: list[LandmarkInput] = Field(default_factory=list)
     gallery: list[MediaInput] = Field(default_factory=list)
@@ -926,7 +943,7 @@ SHARED_COPY_KEYS={
 
 class CmsDefaultsInput(BaseModel):
     version:int=Field(ge=0)
-    static_sections:list[str]=Field(default_factory=list,max_length=15)
+    static_sections:list[str]=Field(default_factory=list,max_length=16)
     shared_copy:dict[str,str]=Field(default_factory=dict)
 
     @field_validator('static_sections')
@@ -1103,6 +1120,11 @@ def update_property(id:int,data:PropertyInput,user:User=Depends(require_admin),d
         for key in binding.keys:
             if (d['content_overrides'] or {}).get(key)!=(p.content_overrides or {}).get(key):
                 raise HTTPException(409,'Unlink this shared field in Shared Content before editing it locally: '+key)
+    for key in ('payment_policies','ambassadors'):
+        if key not in data.model_fields_set:d.pop(key,None)
+    locked=set(p.static_sections or []) & set(d.get('static_sections',[]))
+    for section,key in (('payments','payment_policies'),('ambassadors','ambassadors')):
+        if section in locked and key in d and d[key]!=getattr(p,key):raise HTTPException(409,'Unlock '+section+' before editing')
     if 'visual_styles' not in data.model_fields_set:d.pop('visual_styles',None)
     if 'custom_layers' not in data.model_fields_set:d.pop('custom_layers',None)
     if 'custom_layers' in d:

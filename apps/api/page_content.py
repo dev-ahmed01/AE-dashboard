@@ -17,6 +17,7 @@ SECTIONS = [
     ("rooms", "Rooms & tenancy plans"),
     ("rules", "House rules"),
     ("payments", "Payments & fees"),
+    ("ambassadors", "Ambassador programme"),
     ("floorplan", "Floor plans"),
     ("neighbourhood", "Neighbourhood"),
     ("faqs", "Frequently asked questions"),

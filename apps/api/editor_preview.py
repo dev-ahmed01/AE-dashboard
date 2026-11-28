@@ -14,7 +14,7 @@ TEXT_FIELDS = {
     'description', 'seo_title', 'meta_description', 'canonical_override', 'review_source_url', 'tour_url', 
 }
 COLLECTIONS = {
-    'highlights', 'highlight_descriptions', 'amenities', 'policies', 'faq', 'landmarks',
+    'highlights', 'highlight_descriptions', 'amenities', 'policies', 'payment_policies', 'ambassadors', 'faq', 'landmarks',
     'gallery', 'floorplans', 'offers', 'reviews',
 }
 WEB_IMAGE = re.compile(r'^https://[^\s<>"\']+$', re.I)
@@ -45,6 +45,8 @@ def _draft_list(key, value):
         record = {}
         expected = {
             'policies': ('question', 'answer'),
+            'payment_policies': ('question', 'answer'),
+            'ambassadors': ('title', 'description', 'image_url', 'image_alt'),
             'faq': ('question', 'answer'),
             'landmarks': ('name', 'detail'),
             'offers': ('title', 'description', 'valid_until'),

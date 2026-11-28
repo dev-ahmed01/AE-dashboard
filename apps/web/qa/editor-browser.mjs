@@ -60,7 +60,7 @@ try {
   assert(appSidebar.width>=195&&stacked.x>=appSidebar.x+appSidebar.width,'Keep the original global brand sidebar');
   assert.equal(await page.locator('.accom-editor-sidebar').count(),0,'Remove the extra Edit sections sidebar entirely');
   assert(stacked.x+stacked.width <= preview.x+3,'Stacked forms must not overlap preview');
-  assert.equal(await page.locator('.accom-stack-section').count(),15,'All fifteen property sections must be visible in page order');
+  assert.equal(await page.locator('.accom-stack-section').count(),16,'All fifteen property sections must be visible in page order');
   assert.equal(await page.locator('.accom-editor-right-panel').count(),1,'Preview, SEO, and Static must share the right-hand panel');
   assert.equal(await page.locator('.accom-editor-seo-section').count(),0,'No duplicated full-width SEO area');
   assert(preview.width>=300,'Preview is too narrow for desktop');
@@ -152,7 +152,7 @@ try {
     return frame?.contentDocument?.body?.textContent?.includes('Premium student support');
   },null,{timeout:20000});
 
-  assert.equal(await page.locator('.accom-stack-section').count(),15,
+  assert.equal(await page.locator('.accom-stack-section').count(),16,
     'Editor navigation must reflect all fifteen editable property areas');
   await page.getByRole('button',{name:/Living experience/}).click();
   await page.locator('.accom-copy-field').first().waitFor({state:'visible',timeout:15000});
@@ -201,7 +201,7 @@ try {
   await page.getByRole('tab',{name:'Preview'}).click();
   assert(await page.locator('iframe[title="Live property page visual preview"]').count()===1,'Preview remains accessible after SEO and Static');
   await page.getByRole('button',{name:/Property identity/}).click();
-  assert.equal(await page.locator('.accom-stack-section').count(),15);
+  assert.equal(await page.locator('.accom-stack-section').count(),16);
 
   await page.setViewportSize({width:390,height:844});
   await page.waitForFunction(()=>document.querySelector('.accom-editor-device-toggle button:last-child')?.getAttribute('aria-pressed')==='true',{timeout:10000});
@@ -228,7 +228,7 @@ try {
   assert.equal(await page.getByRole('textbox',{name:'Address',exact:true}).inputValue(),
     '15 Wood Street','The inspected original address must fill the demo field');
   assert.equal(await page.getByRole('textbox',{name:'Postcode',exact:true}).inputValue(),'KT1 1TY');
-  assert.equal(await page.locator('.accom-stack-section').count(),15);
+  assert.equal(await page.locator('.accom-stack-section').count(),16);
   await page.waitForFunction(()=>{
     const frame=document.querySelector('iframe[title="Live property page visual preview"]');
     const doc=frame?.contentDocument;
