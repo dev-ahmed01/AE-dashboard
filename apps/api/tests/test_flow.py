@@ -264,3 +264,41 @@ def test_add_page_native_template_creates_unpublished_draft(client):
     assert first.json()['published'] is False and first.json()['city']=='' and first.json()['noindex'] is True
     second=client.post('/api/admin/properties/draft',headers=headers,json={'name':'Kingston Student Residence'})
     assert second.status_code==201 and second.json()['slug']!=first.json()['slug']
+
+
+def test_admin_delete_draft_and_preserve_linked_listing(client):
+    a=sign_in(client);e=editor(client,a)
+    p=draft(client,a,name='Delete this draft')
+    room(client,a,p)
+    p=getprop(client,a,p['id'])
+    path=f"/api/admin/properties/{p['id']}"
+    assert client.delete(path,params={'edit_version':p['edit_version']}).status_code==401
+    assert client.delete(path,params={'edit_version':p['edit_version']},headers=e).status_code==403
+    assert client.delete(path,params={'edit_version':1},headers=a).status_code==409
+    assert client.delete(path,params={'edit_version':p['edit_version']},headers=a).status_code==200
+    assert all(x['id']!=p['id'] for x in client.get('/api/admin/properties',headers=a).json())
+    with api.SessionLocal() as db:
+        assert not db.scalar(select(api.Room).where(api.Room.property_id==p['id']))
+    live,r=published(client,a)
+    path=f"/api/admin/properties/{live['id']}"
+    assert client.delete(path,params={'edit_version':live['edit_version']},headers=a).status_code==409
+    enquiry=client.post('/api/enquiries',json={'property_id':live['id'],'room_id':r['id'],'name':'Visitor','email':'visitor@example.com','consent':True})
+    assert enquiry.status_code==201,enquiry.text
+    archived=client.post(path+'/archive',headers=a).json()
+    assert client.delete(path,params={'edit_version':archived['edit_version']},headers=a).status_code==409
+    assert getprop(client,a,live['id'])['archived']
+    assert client.get('/api/admin/enquiries',headers=a).status_code==200
+
+def test_admin_delete_editorial_in_both_modules(client):
+    a=sign_in(client);e=editor(client,a)
+    html=b'<section><h1>Page</h1><p>Example editorial content.</p></section>'
+    t=client.post('/api/admin/templates',headers=a,data={'name':'Page template'},files={'file':('page.html',html,'text/html')}).json()
+    assert client.patch('/api/admin/templates/'+str(t['id']),headers=a,json={'fields':t['fields'],'approved':True}).status_code==200
+    for module in ('category','solution'):
+        p=client.post('/api/admin/pages',headers=a,json={'template_id':t['id'],'title':'Delete '+module,'page_module':module}).json()
+        path=f"/api/admin/pages/{p['id']}"
+        assert client.delete(path,params={'edit_version':p['edit_version']},headers=e).status_code==403
+        assert client.delete(path,params={'edit_version':p['edit_version']+1},headers=a).status_code==409
+        assert client.delete(path,params={'edit_version':p['edit_version']},headers=a).status_code==200
+        assert all(x['id']!=p['id'] for x in client.get('/api/admin/pages',headers=a).json())
+    assert any(x['id']==t['id'] for x in client.get('/api/admin/templates',headers=a).json())
