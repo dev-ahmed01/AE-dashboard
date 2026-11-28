@@ -92,6 +92,27 @@ try {
   await draftFrame.locator('#aeV2Gallery').waitFor({state:'visible',timeout:10000});
   await draftFrame.locator('#aeV2Gallery [aria-label="Close gallery"]').click();
   await draftFrame.locator('#aeV2Gallery').waitFor({state:'hidden',timeout:10000});
+  await page.getByRole('button',{name:/Linked data/}).click();
+  assert(await page.locator('.ae-linked-data-row').filter({hasText:'Pricing'}).getByText('£315/wk').isVisible());
+  await page.getByLabel('Preview popup').selectOption('room');
+  await draftFrame.locator('#aeV2RoomDetails[open]').waitFor({timeout:10000});
+  assert((await draftFrame.locator('#aeV2RoomBody').innerText()).includes('£315'));
+  await draftFrame.locator('#aeV2RoomDetails [aria-label="Close room details"]').click();
+  await draftFrame.locator('#aeV2RoomDetails').waitFor({state:'hidden'});
+  await page.getByLabel('Preview popup').selectOption('compare');
+  await draftFrame.locator('#aeV2Compare[open]').waitFor({timeout:10000});
+  assert((await draftFrame.locator('#aeV2CompareBody').innerText()).includes('Silver En Suite'));
+  await draftFrame.locator('#aeV2Compare [aria-label="Close comparison"]').click();
+  await draftFrame.locator('#aeV2Compare').waitFor({state:'hidden'});
+  for(const [choice,id] of [['about','aeV2About'],['amenities','aeV2Amenities'],['landmarks','aeV2Landmarks'],['faq','aeV2Faqs'],['enquiry','aeV2Enquiry']]){
+    await page.getByLabel('Preview popup').selectOption(choice);
+    await draftFrame.locator('#'+id+'[open]').waitFor({timeout:10000});
+    if(choice==='enquiry')assert(await draftFrame.locator('#aeV2Form button[type=submit]').isDisabled());
+    await draftFrame.locator('#'+id+' [data-dialog-close]').click();
+    await draftFrame.locator('#'+id).waitFor({state:'hidden'});
+  }
+  if(!(await page.getByRole('textbox',{name:'Property name',exact:true}).isVisible()))await page.locator('#accom-section-top > .accom-stack-toggle').click();
+
 
 
   await page.locator('.accom-editor-preview-controls').getByRole('button',{name:'Original',exact:true}).click();
