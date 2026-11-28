@@ -43,7 +43,7 @@ from custom_canvas import valid_blocks
 from archive_runtime import render_archive, city_slug
 from latest_property_runtime import render_latest
 from native_layout import ORDER as NATIVE_LAYOUT_ORDER,validate_layout
-from template_sample import template_sample, should_autofill_template, listing2_sample, should_prefill_listing2, listing2_photo
+from template_sample import template_sample, should_autofill_template, listing2_sample, should_prefill_listing2, listing2_photo, listing2_room_samples
 from editor_preview import render_draft, draft_values
 from demo_seed import seed_kingston
 from project_inspector import inspect_project, extract_html_from_zip
@@ -672,6 +672,7 @@ def _require_publish_ready(p, db):
     if not p.gallery:errors.append('At least one approved property photo')
     if p.is_demo:errors.append('Convert demonstration listing to verified property before publishing')
     if any(str(photo.get('url','')).startswith('/api/template-assets/listing2/') for photo in (p.gallery or [])+(p.floorplans or [])):errors.append('Replace original template photos with approved property photos')
+    if any(str(r.image_url or '').startswith('/api/template-assets/listing2/') for r in p.rooms):errors.append('Replace original template room photos with approved property photos')
     if any(t.get('illustrative') for r in p.rooms for t in (r.tenancies or [])):
         errors.append('Illustrative tenancy prices cannot be published')
     rooms=db.scalars(select(Room).where(Room.property_id==p.id,Room.active.is_(True))).all()
@@ -1091,6 +1092,7 @@ def reference_layout(kind:str,_:User=Depends(require_admin)):
 
 class NewPropertyDraft(BaseModel):
     name: str = Field(min_length=3, max_length=220)
+    use_listing2_template: bool = False
 
 @app.post('/api/admin/properties/draft',status_code=201)
 def create_property_draft(data:NewPropertyDraft,user:User=Depends(require_admin),db:Session=Depends(get_db)):
@@ -1109,7 +1111,14 @@ def create_property_draft(data:NewPropertyDraft,user:User=Depends(require_admin)
     page=Property(name=name,slug=candidate,city='',country='United Kingdom',
                   description='',published=False,archived=False,noindex=True,
                   static_sections=config['static_sections'],content_overrides=config['shared_copy'],section_order=config['section_order'])
-    db.add(page);db.flush();log(db,user,'property.draft.create',str(page.id));db.commit();db.refresh(page)
+    if data.use_listing2_template:
+        for key,value in listing2_sample().items():setattr(page,key,value)
+        page.is_demo=True
+    db.add(page);db.flush()
+    if data.use_listing2_template:
+        for sample in listing2_room_samples():
+            db.add(Room(property_id=page.id,**_as_db(RoomInput(**sample))))
+    log(db,user,'property.draft.create',str(page.id));db.commit();db.refresh(page)
     return prop_json(page,True,staff=True)
 
 @app.post('/api/admin/properties',status_code=201)
