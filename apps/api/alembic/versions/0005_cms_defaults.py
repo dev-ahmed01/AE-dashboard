@@ -12,6 +12,9 @@ branch_labels = None
 depends_on = None
 
 def upgrade():
+    # The baseline imports current metadata on a fresh install.
+    if sa.inspect(op.get_bind()).has_table('cms_defaults'):
+        return
     op.create_table('cms_defaults',
         sa.Column('id',sa.Integer(),primary_key=True),
         sa.Column('version',sa.Integer(),nullable=False),
