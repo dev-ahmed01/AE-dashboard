@@ -89,7 +89,13 @@ def render_latest(p,data,related,public_url,preview=False):
     for value in (p.highlights or [])[:10]:node(s,chips,'li',value,**{'class':'about-feature-pill'})
     if not p.highlights:chips.decompose()
     # The full description is already rendered in the section; do not expose the old prototype overlay.
-    remove(s,'.about-editorial-actions')
+    if len(p.description or '')>160:
+        put(s,'.about-editorial-lede',(p.description or '')[:160].rsplit(' ',1)[0]+'…')
+        dialog=node(s,s.body,'dialog',id='aeV2About',**{'class':'ae-v2-dialog'})
+        node(s,dialog,'button','×',type='button',**{'data-dialog-close':'','class':'ae-v2-close','aria-label':'Close description'})
+        node(s,dialog,'h2','About '+name);node(s,dialog,'p',p.description)
+        trigger=s.select_one('#aboutViewMore');trigger['aria-controls']='aeV2About';trigger['data-open-dialog']='aeV2About'
+    else:remove(s,'.about-editorial-actions')
     offers=clear(s,'.offers-compact-list')
     for offer in p.offers or []:
         row=node(s,offers,'li',**{'class':'offers-compact-item offer-ribbon-row'})
@@ -107,10 +113,19 @@ def render_latest(p,data,related,public_url,preview=False):
     for value in p.amenities or []:node(s,items,'div',value,**{'class':'amx-item','role':'listitem'})
     if not p.amenities:empty(s,items,'Ask about available facilities.')
     remove(s,'#amenities button,#amenities dialog')
-    # Only an address-based map link; no inherited sample coordinates.
+    if len(p.amenities or [])>6:
+        more=node(s,s.body,'dialog',id='aeV2Amenities',**{'class':'ae-v2-dialog'})
+        node(s,more,'button','×',type='button',**{'data-dialog-close':'','class':'ae-v2-close','aria-label':'Close amenities'});node(s,more,'h2','All amenities')
+        listing=node(s,more,'ul')
+        for value in p.amenities:node(s,listing,'li',value)
+        for item in items.select('.amx-item')[6:]:item.decompose()
+        node(s,amenities,'button','View all amenities',type='button',**{'class':'outline-button','data-open-dialog':'aeV2Amenities'})
+    # Construct the map only from the stored property address.
     loc=clear(s,'.ae-location-grid')
     card=node(s,loc,'article',**{'class':'ae-location-card'})
     node(s,card,'h3',name);node(s,card,'p',address)
+    if address and not preview:
+        node(s,card,'iframe',title='Map of '+name,src='https://maps.google.com/maps?q='+quote(address)+'&z=15&output=embed',loading='lazy',referrerpolicy='no-referrer',**{'class':'ae-v2-map'})
     node(s,card,'a','Open in Maps',href='https://www.google.com/maps/search/?api=1&query='+quote(address),target='_blank',rel='noopener noreferrer',**{'class':'ae-location-open'})
     landmarks=node(s,loc,'article',**{'class':'ae-location-card'})
     node(s,landmarks,'h3','Nearby landmarks')
@@ -154,6 +169,11 @@ def render_latest(p,data,related,public_url,preview=False):
     questions=clear(s,'#faqList');faq(s,questions,p.faq or [])
     if not p.faq:empty(s,questions,'Contact our team with your questions.')
     remove(s,'#faqs button')
+    if len(p.faq or [])>5:
+        more=node(s,s.body,'dialog',id='aeV2Faqs',**{'class':'ae-v2-dialog'})
+        node(s,more,'button','×',type='button',**{'data-dialog-close':'','class':'ae-v2-close','aria-label':'Close FAQs'});node(s,more,'h2','All FAQs');faq(s,more,p.faq)
+        for item in questions.select('details')[5:]:item.decompose()
+        node(s,s.select_one('#faqs'),'button','View all FAQs',type='button',**{'class':'outline-button','data-open-dialog':'aeV2Faqs'})
     reviews=clear(s,'#aeReviewGroup')
     for review in p.reviews or []:
         if not review.get('quote') or not review.get('source_url') or not LINK_URL.fullmatch(review['source_url']):continue
@@ -211,6 +231,6 @@ def render_latest(p,data,related,public_url,preview=False):
     cfg.string=json.dumps({'id':p.id,'preview':preview,'photos':photos},ensure_ascii=False).replace('<','\\u003c')
     s.body.append(s.new_tag('script',attrs={'src':'/archive-assets/property-v2.js','defer':''}))
     style=s.new_tag('style')
-    style.string='[hidden]{display:none!important}.ae-v2-room{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:1rem;border:1px solid #e6e6e6;border-radius:1rem;padding:1rem;margin:0 0 1rem;background:white}.ae-v2-room-photo{min-height:10rem;border-radius:.75rem;overflow:hidden;background:#f5f5f5}.ae-v2-room-photo img{width:100%;height:100%;object-fit:cover}.ae-v2-room-body{display:grid;gap:.6rem;align-content:start}.ae-v2-room-body .primary-button{justify-self:start}.ae-v2-rate{font-size:1.5rem}.ae-v2-landmark{display:flex;justify-content:space-between;gap:.5rem;padding:.6rem 0;border-bottom:1px solid #eee}.ae-data-empty,.ae-v2-answer{padding:.8rem;color:#666}.ae-v2-dialog{width:min(92vw,36rem);max-height:88vh;overflow:auto;border:0;border-radius:1rem;padding:1.5rem}.ae-v2-dialog::backdrop{background:#16161699}.ae-v2-dialog form{display:grid;gap:.65rem;margin-top:1rem}.ae-v2-dialog label{display:grid;gap:.25rem;font-size:.85rem}.ae-v2-dialog input:not([type=checkbox]){border:1px solid #ddd;border-radius:.5rem;padding:.6rem;width:100%}.ae-v2-close{float:right;font-size:1.5rem}.ae-v2-gallery{width:min(92vw,70rem)}.ae-v2-gallery img{width:100%;max-height:70vh;object-fit:contain}.ae-v2-gallery-controls{display:flex;justify-content:space-between;padding:.75rem}.ae-v2-preview{padding:.75rem;background:#fff3c4;color:#161616}.ae-sim-media img{width:100%;height:100%;object-fit:cover}.offer-ribbon-row,.amx-item,.ae-review-card,.rule-card,.ae-sim-card{opacity:1!important;transform:none!important}@media(max-width:600px){.ae-v2-room{grid-template-columns:1fr}}'
+    style.string='[hidden]{display:none!important}.ae-v2-room{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:1rem;border:1px solid #e6e6e6;border-radius:1rem;padding:1rem;margin:0 0 1rem;background:white}.ae-v2-room-photo{min-height:10rem;border-radius:.75rem;overflow:hidden;background:#f5f5f5}.ae-v2-room-photo img{width:100%;height:100%;object-fit:cover}.ae-v2-room-body{display:grid;gap:.6rem;align-content:start}.ae-v2-room-body .primary-button{justify-self:start}.ae-v2-rate{font-size:1.5rem}.ae-v2-landmark{display:flex;justify-content:space-between;gap:.5rem;padding:.6rem 0;border-bottom:1px solid #eee}.ae-data-empty,.ae-v2-answer{padding:.8rem;color:#666}.ae-v2-dialog{width:min(92vw,36rem);max-height:88vh;overflow:auto;border:0;border-radius:1rem;padding:1.5rem}.ae-v2-map{width:100%;height:15rem;border:0;border-radius:.75rem;margin:.75rem 0}.ae-v2-dialog::backdrop{background:#16161699}.ae-v2-dialog form{display:grid;gap:.65rem;margin-top:1rem}.ae-v2-dialog label{display:grid;gap:.25rem;font-size:.85rem}.ae-v2-dialog input:not([type=checkbox]){border:1px solid #ddd;border-radius:.5rem;padding:.6rem;width:100%}.ae-v2-close{float:right;font-size:1.5rem}.ae-v2-gallery{width:min(92vw,70rem)}.ae-v2-gallery img{width:100%;max-height:70vh;object-fit:contain}.ae-v2-gallery-controls{display:flex;justify-content:space-between;padding:.75rem}.ae-v2-preview{padding:.75rem;background:#fff3c4;color:#161616}.ae-sim-media img{width:100%;height:100%;object-fit:cover}.offer-ribbon-row,.amx-item,.ae-review-card,.rule-card,.ae-sim-card{opacity:1!important;transform:none!important}@media(max-width:600px){.ae-v2-room{grid-template-columns:1fr}}'
     s.head.append(style)
     return str(s)

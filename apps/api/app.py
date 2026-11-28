@@ -42,7 +42,7 @@ from custom_canvas import valid_blocks
 from archive_runtime import render_archive, city_slug
 from latest_property_runtime import render_latest
 from template_sample import template_sample, should_autofill_template
-from editor_preview import render_draft
+from editor_preview import render_draft, draft_values
 from demo_seed import seed_kingston
 from project_inspector import inspect_project, extract_html_from_zip
 
@@ -1205,13 +1205,22 @@ def latest_public_property(slug:str,db:Session=Depends(get_db)):
     p=db.scalar(select(Property).where(Property.slug==slug,Property.published.is_(True),Property.archived.is_(False),Property.is_demo.is_(False)))
     if not p:raise HTTPException(404,'Listing not found')
     html=render_latest(p,prop_json(p,detail=True),[_archive_item(x) for x in _catalogue_rows(db)],PUBLIC_SITE_URL)
-    return HTMLResponse(html,headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, follow','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'self'; form-action 'self'"})
+    return HTMLResponse(html,headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, follow','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self'; frame-src https://maps.google.com; base-uri 'none'; object-src 'none'; frame-ancestors 'self'; form-action 'self'"})
 
 @app.get('/api/admin/properties/{id}/latest-preview',response_class=HTMLResponse)
 def latest_staff_preview(id:int,_:User=Depends(require_admin),db:Session=Depends(get_db)):
     p=db.get(Property,id)
     if not p:raise HTTPException(404,'Listing not found')
     html=render_latest(p,prop_json(p,detail=True,staff=True),[_archive_item(x) for x in _catalogue_rows(db)],PUBLIC_SITE_URL,preview=True)
+    return HTMLResponse(html,headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'})
+
+@app.post('/api/admin/properties/{id}/latest-preview',response_class=HTMLResponse)
+def latest_unsaved_preview(id:int,data:dict,_:User=Depends(require_admin),db:Session=Depends(get_db)):
+    p=db.get(Property,id)
+    if not p:raise HTTPException(404,'Listing not found')
+    if len(json.dumps(data,ensure_ascii=False))>150000:raise HTTPException(413,'Preview content is too large')
+    transient,snapshot=draft_values(p,data,prop_json(p,detail=True,staff=True))
+    html=render_latest(transient,snapshot,[_archive_item(x) for x in _catalogue_rows(db)],PUBLIC_SITE_URL,preview=True)
     return HTMLResponse(html,headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'})
 
 @app.get('/archive-assets/property-v2.js')

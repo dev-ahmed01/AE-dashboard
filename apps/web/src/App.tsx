@@ -156,7 +156,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
  if(!user)return <main className="wrap empty-state"><h2>Staff sign-in required</h2><button className="primary" onClick={()=>go('/login')}>Sign in</button></main>
  if(user.role==='student')return <main className="wrap empty-state"><h2>Staff access only</h2><button onClick={()=>go('/student')} className="outline">My portal</button></main>
  const action=async(task:()=>Promise<unknown>,success:string)=>{setError('');setBusy(true);try{await task();await refresh();setNotice(success)}catch(e){report(e)}finally{setBusy(false)}}
- const allRecords=[...properties.filter(p=>!p.is_demo).map(p=>({...p,kind:'property' as const,title:p.name})),...pages.map(p=>({...p,kind:'editorial' as const,name:p.title,city:'Editorial page',rooms:[] as Room[]}))]
+ const allRecords=[...properties.filter(p=>!(p.is_demo&&p.slug==='iq-kingston'&&p.name==='iQ Kingston')).map(p=>({...p,kind:'property' as const,title:p.name})),...pages.map(p=>({...p,kind:'editorial' as const,name:p.title,city:'Editorial page',rooms:[] as Room[]}))]
  const moduleRecords=allRecords.filter(p=>module==='Category'?p.kind==='editorial':module==='Property'?p.kind==='property':true)
  const filtered=moduleRecords
   .filter(p=>(p.title+' '+p.slug).toLowerCase().includes(search.toLowerCase()))
@@ -631,7 +631,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
   tab.document.open();tab.document.write(previewHtml);tab.document.close()
  }
  const [latestPreviewOpen,setLatestPreviewOpen]=useState(false),[latestPreviewHtml,setLatestPreviewHtml]=useState('')
- const openLatestPreview=async()=>{if(!source?.id)return;setLatestPreviewOpen(true);setLatestPreviewHtml('');try{setLatestPreviewHtml(await apiText('/api/admin/properties/'+source.id+'/latest-preview'))}catch(e){setLatestPreviewOpen(false);setPreviewError((e as Error).message)}}
+ const openLatestPreview=async()=>{if(!source?.id)return;setLatestPreviewOpen(true);setLatestPreviewHtml('');try{const response=await fetch('/api/admin/properties/'+source.id+'/latest-preview',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(formRef.current)});if(!response.ok)throw new Error('Could not render Listing Page 2 ('+response.status+')');setLatestPreviewHtml(await response.text())}catch(e){setLatestPreviewOpen(false);setPreviewError((e as Error).message)}}
  const downloadDraft=()=>{if(!previewHtml||previewLoading)return;const url=URL.createObjectURL(new Blob([previewHtml],{type:"text/html;charset=utf-8"}));const link=document.createElement("a");link.href=url;link.download=(form.slug||"property-draft")+".html";link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000)}
  const seoPreviewTitle=form.seo_title.trim()||form.name.trim()||'Accommodation listing'
  const seoPreviewDescription=form.meta_description.trim()||form.description.trim().slice(0,155)||'Add a meta description to preview this result.'
@@ -639,7 +639,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  const previewWidth=previewMode==='desktop'?1280:previewMode==='tablet'?768:390
  
  return <div className="drawer-shade accom-editor-overlay" role="presentation">
-  {latestPreviewOpen&&<div className="category-preview-overlay" role="dialog" aria-label="Listing Page 2 database preview"><div className="category-preview-bar"><div><strong>Listing Page 2</strong><small>Saved CMS data · preview only</small></div><button type="button" className="outline tiny" onClick={()=>setLatestPreviewOpen(false)}>Close <X size={15}/></button></div>{latestPreviewHtml?<iframe title="Database-connected Listing Page 2" sandbox="allow-scripts allow-forms" srcDoc={latestPreviewHtml}/>:<p>Loading saved property preview…</p>}</div>}
+  {latestPreviewOpen&&<div className="category-preview-overlay" role="dialog" aria-label="Listing Page 2 database preview"><div className="category-preview-bar"><div><strong>Listing Page 2</strong><small>Unsaved CMS edits · preview only</small></div><button type="button" className="outline tiny" onClick={()=>setLatestPreviewOpen(false)}>Close <X size={15}/></button></div>{latestPreviewHtml?<iframe title="Database-connected Listing Page 2" sandbox="allow-scripts allow-forms" srcDoc={latestPreviewHtml}/>:<p>Rendering property preview…</p>}</div>}
   <div className="accom-editor-shell" role="region" aria-label="Accom Category page editor">
    <aside className="category-sidebar accom-editor-site-sidebar" aria-label="Content manager navigation">
     <div className="category-sidebar-brand"><Logo/><small>CONTENT MANAGER</small></div>
