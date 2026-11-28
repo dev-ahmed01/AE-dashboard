@@ -13,7 +13,7 @@ try {
   const guest = await browser.newPage();
   await guest.goto(base+'/admin',{waitUntil:'domcontentloaded'});
   await guest.waitForURL('**/login',{timeout:15000});
-  assert(await guest.getByText('Good to have you back.').isVisible(),'Admin must go straight to login');
+  assert(await guest.getByRole('heading',{name:'Sign in',exact:true}).isVisible(),'Admin must go straight to login');
   await guest.close();
   await page.goto(base+'/login',{waitUntil:'domcontentloaded'});
   await page.getByLabel('Email or username').fill('Admin');
@@ -23,7 +23,7 @@ try {
 
   await page.getByRole('tab',{name:'All Pages'}).click();
   assert(await page.getByRole('tab',{name:'Add Page'}).isVisible());
-  assert(await page.getByRole('tab',{name:'Upload Template'}).isVisible());
+  assert(await page.getByRole('tab',{name:'Edit Template'}).isVisible());
   assert.equal(await page.locator('.category-table-header').count(),1,'Minimal directory table must exist');
   assert.equal(await page.getByText('iQ Kingston',{exact:true}).count(),0,'Old seeded demo should not appear in page directory');
   await page.getByRole('tab',{name:'Add Page'}).click();
@@ -229,7 +229,7 @@ try {
   await editor.waitFor({state:'hidden',timeout:20000});
   // Creating a draft with illustrative values must never publish it.
   await page.getByText('Demo_11',{exact:true}).first().waitFor({timeout:15000});
-  await page.getByRole('tab',{name:'Upload Template'}).click();
+  await page.getByRole('button',{name:'Templates',exact:true}).click();
   await page.locator('.category-upload-drop input[type=file]').setInputFiles({
     name:'Listing.tsx',mimeType:'text/plain',
     buffer:Buffer.from('export default function Listing(){return <main><h1>Student living in Kingston</h1><button>Request a viewing</button><img src="/room.webp" /></main>}')

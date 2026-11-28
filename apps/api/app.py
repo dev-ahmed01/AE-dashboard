@@ -1107,8 +1107,11 @@ def _extract_template(source):
             fields.append({'key':key,'section_id':sid,'label':('Image' if kind=='image' else 'Link' if kind=='link' else node.name.upper())+' '+str(j+1),'kind':kind,'tag':node.name,'attr':attr,'default':value[:4000],'mode':'page'})
     return str(soup),sections,fields
 
+def _template_revision(t):
+    return hashlib.sha256(json.dumps([t.source_html,t.sections,t.fields,t.approved],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+
 def _template_info(t):
-    return {'id':t.id,'name':t.name,'approved':t.approved,'sections':t.sections,'fields':t.fields}
+    return {'id':t.id,'name':t.name,'approved':t.approved,'sections':t.sections,'fields':t.fields,'revision':_template_revision(t)}
 
 def _editorial_info(p):
     return {'id':p.id,'kind':'editorial','template_id':p.template_id,'title':p.title,'slug':p.slug,'values':p.values,'seo_title':p.seo_title,'meta_description':p.meta_description,'noindex':p.noindex,'published':p.published,'archived':p.archived,'edit_version':p.edit_version}
@@ -1189,8 +1192,107 @@ def update_template(id:int,data:TemplateMappingInput,user:User=Depends(require_m
         mode=f.get('mode')
         if mode not in ('static','page'):raise HTTPException(422,'Field mode must be static or page')
         updated.append({**prev,'mode':mode,'label':str(f.get('label') or prev['label'])[:100]})
+    if (updated!=t.fields or data.approved!=t.approved) and db.scalar(select(EditorialPage.id).where(EditorialPage.template_id==id).limit(1)):
+        raise HTTPException(409,'Template is in use. Duplicate it before changing field permissions.')
     t.fields=updated;t.approved=data.approved;t.updated_at=datetime.now(timezone.utc)
     log(db,user,'template.mapping',str(t.id));db.commit();return _template_info(t)
+
+
+class TemplateSectionInput(BaseModel):
+    operation: Literal['reorder','delete','duplicate','import']
+    revision: str
+    section_id: str = ''
+    source_template_id: int | None = None
+    ordered_section_ids: list[str] = Field(default_factory=list,max_length=120)
+
+def _section_nodes(soup,sections):
+    ids=[s['id'] for s in sections]
+    nodes=[soup.find(attrs={'data-ac-section':sid}) for sid in ids]
+    if not nodes or any(n is None or n.name!='section' for n in nodes) or any(n.parent is not nodes[0].parent for n in nodes):
+        raise HTTPException(422,'Structural editing requires sibling HTML section elements. Import a flat section layout first.')
+    if len(set(ids))!=len(ids):
+        raise HTTPException(422,'Duplicate section identifiers')
+    return dict(zip(ids,nodes))
+
+def _edit_template_structure(target,operation,section_id='',ordered_ids=None,source=None):
+    soup=BeautifulSoup(target.source_html,'html.parser')
+    sections=[dict(s) for s in target.sections]
+    fields=[dict(f) for f in target.fields]
+    nodes=_section_nodes(soup,sections)
+    ids=list(nodes)
+    if operation=='reorder':
+        order=ordered_ids or []
+        if len(order)!=len(ids) or set(order)!=set(ids):
+            raise HTTPException(422,'Every section must appear exactly once')
+        # Keep unrelated siblings in their original slots.
+        placeholders=[]
+        for sid in ids:
+            marker=soup.new_tag('span')
+            nodes[sid].replace_with(marker)
+            placeholders.append(marker)
+        for marker,sid in zip(placeholders,order):marker.replace_with(nodes[sid])
+        by_id={s['id']:s for s in sections}
+        sections=[by_id[sid] for sid in order]
+    elif operation=='delete':
+        if section_id not in nodes:raise HTTPException(404,'Section not found')
+        if len(ids)<=1:raise HTTPException(422,'Keep at least one section')
+        nodes[section_id].decompose()
+        sections=[s for s in sections if s['id']!=section_id]
+        fields=[f for f in fields if f['section_id']!=section_id]
+    else:
+        origin=source if operation=='import' else target
+        if origin is None:raise HTTPException(422,'Choose a source template')
+        source_soup=BeautifulSoup(origin.source_html,'html.parser')
+        origin_nodes=_section_nodes(source_soup,origin.sections)
+        if section_id not in origin_nodes:raise HTTPException(404,'Source section not found')
+        if len(sections)>=120:raise HTTPException(422,'Maximum 120 sections')
+        source_fields=[f for f in origin.fields if f['section_id']==section_id]
+        if len(fields)+len(source_fields)>240:raise HTTPException(422,'Maximum 240 fields')
+        new_id='section_'+uuid.uuid4().hex[:16]
+        copied=origin_nodes[section_id].extract()
+        copied['data-ac-section']=new_id
+        keys={f['key']:new_id+'_field_'+str(i+1) for i,f in enumerate(source_fields)}
+        for node in [copied,*copied.find_all(True)]:
+            node.attrs.pop('id',None)
+            if node.has_attr('data-ac-field'):
+                old=node['data-ac-field']
+                if old in keys:node['data-ac-field']=keys[old]
+                else:node.attrs.pop('data-ac-field',None)
+        for f in source_fields:fields.append({**f,'key':keys[f['key']],'section_id':new_id,'mode':'static'})
+        original=next(s for s in origin.sections if s['id']==section_id)
+        new_section={'id':new_id,'name':(original['name']+(' (copy)' if operation=='duplicate' else ''))[:70],'order':0}
+        if operation=='duplicate':
+            nodes[section_id].insert_after(copied)
+            sections.insert(ids.index(section_id)+1,new_section)
+        else:
+            nodes[ids[-1]].insert_after(copied)
+            sections.append(new_section)
+    for i,s in enumerate(sections):s['order']=i+1
+    order={s['id']:s['order'] for s in sections}
+    fields.sort(key=lambda f:order[f['section_id']])
+    return str(soup),sections,fields
+
+@app.post('/api/admin/templates/{id}/fork',status_code=201)
+def fork_template(id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    t=db.get(ContentTemplate,id)
+    if not t:raise HTTPException(404,'Template not found')
+    copy=ContentTemplate(name=(t.name[:145]+' (copy)'),source_html=t.source_html,sections=t.sections,fields=t.fields,approved=False)
+    db.add(copy);db.flush();log(db,user,'template.fork',str(copy.id));db.commit()
+    return _template_info(copy)
+
+@app.post('/api/admin/templates/{id}/sections')
+def edit_template_sections(id:int,data:TemplateSectionInput,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    t=db.scalar(select(ContentTemplate).where(ContentTemplate.id==id).with_for_update())
+    if not t:raise HTTPException(404,'Template not found')
+    if data.revision!=_template_revision(t):raise HTTPException(409,'Template changed. Reload it before editing.')
+    if db.scalar(select(EditorialPage.id).where(EditorialPage.template_id==id).limit(1)):
+        raise HTTPException(409,'Template is in use. Duplicate the template before changing its structure.')
+    source=db.get(ContentTemplate,data.source_template_id) if data.source_template_id is not None else None
+    t.source_html,t.sections,t.fields=_edit_template_structure(t,data.operation,data.section_id,data.ordered_section_ids,source)
+    t.approved=False
+    t.updated_at=datetime.now(timezone.utc)
+    log(db,user,'template.section.'+data.operation,str(id));db.commit()
+    return _template_info(t)
 
 @app.get('/api/admin/templates/{id}/preview',response_class=HTMLResponse)
 def preview_template(id:int,_:User=Depends(require_admin),db:Session=Depends(get_db)):
