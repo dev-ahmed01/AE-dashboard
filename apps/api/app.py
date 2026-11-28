@@ -938,7 +938,7 @@ def _serialize_data(model):
     return model.model_dump(mode='json',exclude={'edit_version','parent_edit_version','room_price_updates'})
 
 def _as_db(model):
-    data=model.model_dump(exclude={'edit_version','parent_edit_version'})
+    data=model.model_dump(exclude={'edit_version','parent_edit_version','room_price_updates'})
     if isinstance(model,PropertyInput):data['offers']=[o.model_dump(mode='json') for o in model.offers]
     if isinstance(model,RoomInput):data['tenancies']=[t.model_dump(mode='json') for t in model.tenancies]
     return data
@@ -1126,6 +1126,7 @@ def create_property_draft(data:NewPropertyDraft,user:User=Depends(require_admin)
 
 @app.post('/api/admin/properties',status_code=201)
 def add_property(data:PropertyInput,user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    if data.room_price_updates:raise HTTPException(422,'Create the listing and room records before updating linked prices')
     if data.published:raise HTTPException(422,'Save a draft, add rooms, then publish after completing the checklist')
     d=_as_db(data);d['slug']=slugify(d['slug'] or d['name'])
     if not d['slug']:raise HTTPException(422,'Invalid slug')
@@ -1167,11 +1168,12 @@ def update_property(id:int,data:PropertyInput,user:User=Depends(require_admin),d
         before=[b for b in (p.custom_layers or []) if b['section'] in locked]
         after=[b for b in d['custom_layers'] if b['section'] in locked]
         if before!=after:raise HTTPException(409,'Unlock the section before changing its custom layers')
+    previous_static=set(p.static_sections or [])
     d['edit_version']=data.edit_version+1
     updated=db.execute(update(Property).where(Property.id==id,Property.edit_version==data.edit_version).values(**d))
     if not updated.rowcount:db.rollback();raise HTTPException(409,'This page was changed by another user. Reload before saving.')
     if data.room_price_updates:
-        if 'rooms' in set(p.static_sections or []) & set(data.static_sections):
+        if 'rooms' in previous_static & set(data.static_sections):
             db.rollback();raise HTTPException(409,'Unlock rooms before editing prices')
         seen=set()
         for entry in data.room_price_updates:
