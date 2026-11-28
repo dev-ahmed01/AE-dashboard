@@ -129,3 +129,33 @@ def test_add_page_clones_original_room_records_as_draft(client):
     assert '£315' in soup.select_one('#railPrice').get_text()
     assert len(soup.select('#roomList [data-room-id]'))==5
     assert client.post(f"/api/admin/properties/{p['id']}/publish",headers=auth).status_code==422
+
+
+def test_linked_price_and_popup_payload(client):
+    import json
+    from datetime import date,timedelta
+    from pricing_binding import starting_rate
+    auth=sign_in(client)
+    p=client.post('/api/admin/properties/draft',headers=auth,json={'name':'Linked data test','use_listing2_template':True}).json()
+    room=p['rooms'][0]
+    result=client.patch('/api/admin/rooms/'+str(room['id']),headers=auth,json={**room,'price':299,'parent_edit_version':p['edit_version']})
+    assert result.status_code==200,result.text
+    preview=client.get('/api/admin/properties/'+str(p['id'])+'/latest-preview',headers=auth)
+    assert preview.status_code==200,preview.text[:300]
+    soup=BeautifulSoup(preview.text,'html.parser')
+    assert '£299' in soup.select_one('#railPrice').get_text()
+    assert '£299' in soup.select_one('#mobilePrice').get_text()
+    assert '£299' in soup.select_one('#aeV2EnquiryPrice').get_text()
+    cfg=json.loads(soup.select_one('#aeV2Data').string)
+    assert '£299' in cfg['rooms'][0]['price']
+    assert '£299' in cfg['rooms'][0]['tenancies'][0]
+    assert '£13156' in cfg['rooms'][0]['tenancies'][0]
+    for ident in ['aeV2RoomDetails','aeV2Compare','aeV2Gallery','aeV2About','aeV2Amenities','aeV2Faqs','aeV2Landmarks','aeV2Enquiry']:
+        assert soup.select_one('#'+ident),ident
+    assert len(soup.select('[data-room-details]'))==5
+    assert soup.select_one('#aeV2Form button[type=submit]').has_attr('disabled')
+    available={'active':True,'availability':'available','price':299,'currency':'GBP','price_period':'week'}
+    assert starting_rate([available])[0]==299
+    assert starting_rate([{**available,'availability':'unavailable'}])[0] is None
+    assert starting_rate([{**available,'rate_checked_at':str(date.today()-timedelta(days=31))}])[0] is None
+    assert starting_rate([available,{**available,'currency':'USD'}])[0] is None
