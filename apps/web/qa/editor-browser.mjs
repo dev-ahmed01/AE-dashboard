@@ -60,7 +60,7 @@ try {
   assert(appSidebar.width>=195&&stacked.x>=appSidebar.x+appSidebar.width,'Keep the original global brand sidebar');
   assert.equal(await page.locator('.accom-editor-sidebar').count(),0,'Remove the extra Edit sections sidebar entirely');
   assert(stacked.x+stacked.width <= preview.x+3,'Stacked forms must not overlap preview');
-  assert.equal(await page.locator('.accom-stack-section').count(),16,'All fifteen property sections must be visible in page order');
+  assert.equal(await page.locator('.accom-stack-section').count(),16,'All sixteen property sections must be visible in page order');
   assert.equal(await page.locator('.accom-editor-right-panel').count(),1,'Preview, SEO, and Static must share the right-hand panel');
   assert.equal(await page.locator('.accom-editor-seo-section').count(),0,'No duplicated full-width SEO area');
   assert(preview.width>=300,'Preview is too narrow for desktop');
@@ -184,7 +184,7 @@ try {
 
   await page.getByRole('tab',{name:'Static'}).click();
   const staticPanel=page.locator('.accom-right-static');
-  assert.equal(await staticPanel.locator('.accom-static-row').count(),15,'Static tab shows all page sections');
+  assert.equal(await staticPanel.locator('.accom-static-row').count(),16,'Static tab shows all page sections');
   await staticPanel.getByRole('checkbox',{name:'Static Payments & fees'}).check();
   const staticRow=staticPanel.locator('.accom-static-row:has(input[aria-label="Static Payments & fees"])');
   const staticRowLayout=await staticRow.evaluate(el=>{

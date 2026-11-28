@@ -17,13 +17,13 @@ SECTIONS = [
     ("rooms", "Rooms & tenancy plans"),
     ("rules", "House rules"),
     ("payments", "Payments & fees"),
-    ("ambassadors", "Ambassador programme"),
     ("floorplan", "Floor plans"),
     ("neighbourhood", "Neighbourhood"),
     ("faqs", "Frequently asked questions"),
     ("location", "Location & landmarks"),
     ("reviews", "Student reviews"),
     ("enquiry", "Enquiry & CTA panel"),
+    ("ambassadors", "Ambassador programme"),
 ]
 _SECTION_IDS = {key for key, _ in SECTIONS}
 TEXT_TAGS = frozenset(("h1", "h2", "h3", "h4", "h5", "h6", "p", "span", "strong", "em", "small",

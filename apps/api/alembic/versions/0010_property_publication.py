@@ -14,6 +14,10 @@ def upgrade():
     columns={c['name'] for c in sa.inspect(bind).get_columns('properties')}
     for col in (sa.Column('published_snapshot',sa.JSON(),nullable=True),sa.Column('published_version',sa.Integer(),nullable=True)):
         if col.name not in columns:op.add_column('properties',col)
+    # The runtime model includes later additive programme fields. Ensure they
+    # exist when upgrading a pre-publication database through this revision.
+    for name in ('payment_policies','ambassadors'):
+        if name not in columns:op.add_column('properties',sa.Column(name,sa.JSON(),nullable=False,server_default=sa.text("'[]'")))
     with Session(bind=bind,join_transaction_mode='rollback_only') as db:
         for p in db.scalars(sa.select(Property).where(Property.published.is_(True),Property.archived.is_(False))).all():
             if p.published_snapshot is None:

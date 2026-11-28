@@ -10,11 +10,11 @@ def test_fifteen_visual_areas_prefilled_and_editable_without_touching_master(cli
     mapping = client.get(url + "/content-map", headers=auth)
     assert mapping.status_code == 200, mapping.text
     result = mapping.json()
-    assert result["total_sections"] == 15
+    assert result["total_sections"] == 16
     assert [part["id"] for part in result["sections"]] == [
         "top", "gallery", "overview", "about", "tours", "amenities", "rooms",
         "rules", "payments", "floorplan", "neighbourhood", "faqs", "location",
-        "reviews", "enquiry"
+        "reviews", "enquiry", "ambassadors"
     ]
     assert all(part["fields"] for part in result["sections"] if part["id"] not in ("top", "gallery")), [
         (part["id"], len(part["fields"])) for part in result["sections"]
