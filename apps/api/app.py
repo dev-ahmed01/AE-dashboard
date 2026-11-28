@@ -858,6 +858,42 @@ def save_cms_defaults(data:CmsDefaultsInput,user:User=Depends(require_manager),d
         raise HTTPException(409,'Defaults changed. Reload before saving.')
     return get_cms_defaults(user,db)
 
+
+REFERENCE_LAYOUTS={
+    'property':{'filename':'property-latest.html','name':'Listing Page 2','source_sha':'d3356db8418a7287b35474e80448bd0dec502fb8',
+                'sections':['Gallery','Property identity','About','Offers','Amenities','Location','Ambassadors','Rooms','House rules','Payment & fees','FAQs','Reviews','Similar properties','Enquiry rail']},
+    'archive':{'filename':'archive-latest.html','name':'Listing Archive','source_sha':'55bb3fbfd70ec41ab764549649fb5f6b20e0cee5',
+               'sections':['Hero','Search and filters','Property cards','Guidance rail','Comparison controls']},
+}
+REFERENCE_CSP="default-src 'none'; img-src data: https:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; script-src 'none'"
+
+@app.get('/api/admin/cms/reference-layouts')
+def reference_layouts(_:User=Depends(require_admin)):
+    return [{'id':key,'name':item['name'],'source_sha':item['source_sha'],'sections':item['sections']}
+            for key,item in REFERENCE_LAYOUTS.items()]
+
+@app.get('/api/admin/cms/reference-layouts/{kind}',response_class=HTMLResponse)
+def reference_layout(kind:str,_:User=Depends(require_admin)):
+    if kind not in REFERENCE_LAYOUTS:raise HTTPException(404,'Unknown reference layout')
+    item=REFERENCE_LAYOUTS[kind]
+    source=Path(__file__).with_name('cms_references')/item['filename']
+    soup=BeautifulSoup(source.read_text(encoding='utf-8'),'html.parser')
+    for node in soup.select('script,iframe,object,embed,base,meta[http-equiv]'):node.decompose()
+    for node in soup.find_all(True):
+        for attr in list(node.attrs):
+            if attr.lower().startswith('on') or attr in ('action','formaction','srcdoc','target'):
+                node.attrs.pop(attr,None)
+        if node.name=='a' and not str(node.get('href','')).startswith('#'):
+            node.attrs.pop('href',None)
+    if soup.head:
+        policy=soup.new_tag('meta',attrs={'http-equiv':'Content-Security-Policy','content':REFERENCE_CSP})
+        soup.head.insert(0,policy)
+    if soup.body:
+        banner=soup.new_tag('div',attrs={'role':'note','style':'position:sticky;top:0;z-index:99999;background:#161616;color:white;text-align:center;padding:10px;font:12px Arial'})
+        banner.string='STAFF DESIGN REFERENCE — sample content, inactive controls, not a published listing'
+        soup.body.insert(0,banner)
+    return HTMLResponse(str(soup),headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow','Content-Security-Policy':REFERENCE_CSP+'; sandbox'})
+
 class NewPropertyDraft(BaseModel):
     name: str = Field(min_length=3, max_length=220)
 
