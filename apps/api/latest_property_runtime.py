@@ -8,6 +8,7 @@ from bs4 import BeautifulSoup
 from page_content import IMAGE_URL,LINK_URL,apply_overrides,apply_visual_styles
 from custom_canvas import render_blocks
 from native_layout import apply_layout
+from location_binding import property_address,map_search,map_directions
 
 @lru_cache(maxsize=1)
 def source():
@@ -54,7 +55,7 @@ def faq(soup,parent,items):
 
 def render_latest(p,data,related,public_url,preview=False):
     s=BeautifulSoup(source(),'html.parser')
-    name=p.name;address=', '.join(dict.fromkeys(x for x in [p.address,p.city,p.postcode,p.country] if x))
+    name=p.name;address=property_address(p)
     # Keep the original CSS and visible section shell, not the prototype's
     # overlays, fake facts, embedded images, scripts or external tracking.
     for tag in list(s.body.find_all(recursive=False)):
@@ -122,17 +123,27 @@ def render_latest(p,data,related,public_url,preview=False):
         for item in items.select('.amx-item')[6:]:item.decompose()
         node(s,amenities,'button','View all amenities',type='button',**{'class':'outline-button','data-open-dialog':'aeV2Amenities'})
     # Construct the map only from the stored property address.
-    loc=clear(s,'.ae-location-grid')
-    card=node(s,loc,'article',**{'class':'ae-location-card'})
-    node(s,card,'h3',name);node(s,card,'p',address)
+    loc=s.select_one('.ae-location-grid')
+    card=loc.select_one('.ae-location-card')
+    put(s,'.ae-location-map-head > span',p.city or '')
+    put(s,'.ae-location-address strong',name)
+    put(s,'.ae-location-address div > span',address)
+    frame=clear(s,'.ae-location-frame')
     if address and not preview:
-        node(s,card,'iframe',title='Map of '+name,src='https://maps.google.com/maps?q='+quote(address)+'&z=15&output=embed',loading='lazy',referrerpolicy='no-referrer',**{'class':'ae-v2-map'})
-    node(s,card,'a','Open in Maps',href='https://www.google.com/maps/search/?api=1&query='+quote(address),target='_blank',rel='noopener noreferrer',**{'class':'ae-location-open'})
-    landmarks=node(s,loc,'article',**{'class':'ae-location-card'})
-    node(s,landmarks,'h3','Nearby landmarks')
+        node(s,frame,'iframe',title='Map of '+name,src='https://maps.google.com/maps?q='+quote(address)+'&z=15&output=embed',loading='lazy',referrerpolicy='no-referrer')
+    else:
+        empty(s,frame,'Map for '+address if address else 'Enter the property address to display its map.')
+    link=s.select_one('.ae-location-open')
+    if address:link['href']=map_search(address)
+    else:link.decompose()
+    landmarks=clear(s,'.ae-location-landmark-list')
     for item in p.landmarks or []:
-        row=node(s,landmarks,'div',**{'class':'ae-v2-landmark'});node(s,row,'strong',item.get('name',''));node(s,row,'span',item.get('detail',''))
+        destination=', '.join(x for x in [item.get('name',''),p.city,p.country] if x)
+        row=node(s,landmarks,'a' if address else 'div',**({'href':map_directions(address,destination),'target':'_blank','rel':'noopener noreferrer','class':'ae-location-landmark'} if address else {'class':'ae-location-landmark'}))
+        node(s,row,'strong',item.get('name',''))
+        node(s,row,'span',item.get('detail',''))
     if not p.landmarks:empty(s,landmarks,'Ask our team about nearby transport and universities.')
+    remove(s,'#aeLocationViewAll')
     rail=clear(s,'.rail-nearby-list');put(s,'.rail-nearby-header strong','Nearby landmarks');put(s,'.rail-nearby-header span','')
     for item in (p.landmarks or [])[:3]:
         row=node(s,rail,'div',**{'class':'ae-v2-landmark'});node(s,row,'span',item.get('name',''));node(s,row,'strong',item.get('detail',''))
@@ -214,7 +225,8 @@ def render_latest(p,data,related,public_url,preview=False):
     # Remove remaining sample-only subcomponents and replace all enquiry actions.
     for el in s.select('[data-enquire]'):
         el.attrs.pop('onclick',None)
-    apply_overrides(s,p.content_overrides or {})
+    # The address and map destination are derived from the property record, not separate copy fields.
+    apply_overrides(s,{k:v for k,v in (p.content_overrides or {}).items() if k!='location.cta_link'})
     apply_visual_styles(s,p.visual_styles or {},preview)
     apply_layout(s,getattr(p,'section_order',[]) or [])
     render_blocks(s,p.custom_layers or [],preview)
