@@ -182,26 +182,8 @@ try {
     return frame?.contentDocument?.querySelector('#weGalGrid img')?.getAttribute('src')==='/api/template-assets/listing2/1';
   },null,{timeout:20000});
   await page.screenshot({path:'qa/evidence/editor-desktop.png'});
-  // Verify actual custom canvas authoring, persistence-ready geometry, history and visibility.
-  await page.getByRole('button',{name:'Visual editor',exact:true}).click();
-  await page.getByRole('button',{name:/About property/}).click();
-  const custom=page.locator('.ae-custom-panel');
-  await custom.getByRole('button',{name:'Text',exact:true}).click();
-  await custom.getByRole('textbox',{name:'Text',exact:true}).fill('Custom canvas QA heading');
-  await custom.getByRole('spinbutton',{name:'x (%)',exact:true}).fill('20');
-  await page.waitForFunction(()=>{
-    const f=document.querySelector('iframe[title="Live property page visual preview"]');
-    const el=f?.contentDocument?.querySelector('[data-custom-section="overview"] .ae-custom-layer');
-    return el?.textContent==='Custom canvas QA heading' && el.style.left==='20%';
-  },null,{timeout:20000});
-  await custom.getByRole('button',{name:'Hide layer',exact:true}).click();
-  await page.waitForFunction(()=>!document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelector('[data-custom-section="overview"]'),null,{timeout:20000});
-  await page.getByRole('button',{name:'Undo edit',exact:true}).click();
-  await page.waitForFunction(()=>!!document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelector('[data-custom-section="overview"]'),null,{timeout:20000});
-  await page.screenshot({path:'qa/evidence/custom-canvas.png'});
-  await page.getByRole('button',{name:'Visual editor',exact:true}).click();
-  // Collapse the overview again so the original QA sequence can open it.
-  await page.getByRole('button',{name:/About property/}).click();
+  assert.equal(await page.getByRole('button',{name:'Visual editor',exact:true}).count(),0,'Visual editor shortcut removed');
+  assert.equal(await page.locator('.ae-custom-panel').count(),0,'No canvas controls in content editor');
 
 
   await page.getByRole('button',{name:/About property/}).click();
@@ -228,7 +210,8 @@ try {
     return frame?.contentDocument?.querySelector('#amenitiesHeading')?.textContent?.includes('Designed around your student life');
   },null,{timeout:20000});
   await page.screenshot({path:'qa/evidence/prefilled-page-copy-edit.png'});
-  await page.getByRole('button',{name:'SEO settings',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'SEO settings',exact:true}).count(),0,'No SEO shortcut in header');
+  await page.locator('.accom-editor-seo-section').scrollIntoViewIfNeeded();
   assert(await page.locator('.accom-editor-seo-section').isVisible(),'SEO section is visible');
   const seoPanel=page.locator('.accom-right-seo');
   await seoPanel.getByRole('textbox',{name:/SEO title/}).fill('Campus ready student accommodation');
