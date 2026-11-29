@@ -148,13 +148,20 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
  const openReference=async(kind:'property'|'archive')=>{setReferenceLayout(kind);setReferenceHtml('');setReferenceBusy(true);try{setReferenceHtml(await apiText('/api/admin/cms/reference-layouts/'+kind))}catch(e){setReferenceLayout(null);setError((e as Error).message)}finally{setReferenceBusy(false)}}
  const [notice,setNotice]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const report=(e:unknown)=>setError(e instanceof Error?e.message:String(e))
+ const [loadingPages,setLoadingPages]=useState(true)
  const refresh=async()=>{
+  setLoadingPages(true)
   try{
-   const result=await Promise.all([
+   const [list,editorial,template]=await Promise.allSettled([
     api<Property[]>('/api/admin/properties'),api<Editorial[]>('/api/admin/pages'),api<AccomTemplate[]>('/api/admin/templates')
    ])
-   setProperties(result[0]);setPages(result[1]);setTemplates(result[2]);
-  }catch(e){report(e)}
+   if(list.status==='fulfilled')setProperties(list.value)
+   if(editorial.status==='fulfilled')setPages(editorial.value)
+   if(template.status==='fulfilled')setTemplates(template.value)
+   const failures=[['Listings',list],['Editorial pages',editorial],['Templates',template]] as const
+   const errors=failures.flatMap(([label,result])=>result.status==='rejected'?[label+': '+String(result.reason instanceof Error?result.reason.message:result.reason)]:[])
+   if(errors.length)setError(errors.join(' · '))
+  }finally{setLoadingPages(false)}
  }
  useEffect(()=>{if(user?.role==='admin'||user?.role==='editor')refresh()},[user])
  if(!user)return <main className="wrap empty-state"><h2>Staff sign-in required</h2><button className="primary" onClick={()=>go('/login')}>Sign in</button></main>
@@ -266,7 +273,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
           </div></details>
         </div>
       </article>)}
-      {!filtered.length&&<div className="category-empty"><strong>No pages here yet.</strong>{(module==='Category'||module==='Solution'||module==='Property')&&<button type="button" className="primary" onClick={()=>setTab('Add Page')}>Add a page <ArrowRight size={15}/></button>}</div>}
+      {!filtered.length&&<div className="category-empty"><strong>{loadingPages?'Loading pages…':error?'Could not load all page records.':'No pages here yet.'}</strong>{!loadingPages&&error&&<button type="button" className="outline" onClick={()=>{setError('');void refresh()}}>Retry loading pages</button>}{(module==='Category'||module==='Solution'||module==='Property')&&<button type="button" className="primary" onClick={()=>setTab('Add Page')}>Add a page <ArrowRight size={15}/></button>}</div>}
       </div>
     </div>
     {(module==='Category'||module==='Solution'||module==='Property')&&moduleRecords.some(p=>p.archived)&&<button type="button" className="category-archived-link" onClick={()=>setFilter(cur=>cur==='Archived'?'All':'Archived')}>{filter==='Archived'?'← Back to active pages':'View archived pages'}</button>}
@@ -339,7 +346,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
   {module==='Shared Content'&&<><CmsDefaultsPanel admin={user.role==='admin'} mode="copy"/><SharedUsagePanel admin={user.role==='admin'}/></>}
   </div>
   {passwordOpen&&<div className="drawer-shade"><div className="drawer" role="dialog" aria-modal="true" aria-label="Change password"><div className="drawer-header"><h2>Change password</h2><button onClick={()=>setPasswordOpen(false)} aria-label="Close change password"><X/></button></div><form className="drawer-form" onSubmit={async e=>{e.preventDefault();setPasswordError('');if(newPassword!==confirmPassword){setPasswordError('Passwords do not match');return}setPasswordBusy(true);try{await api('/api/auth/change-password',{method:'POST',body:JSON.stringify({current_password:currentPassword,new_password:newPassword})});token='';sessionStorage.removeItem('accom_token');window.location.href='/login'}catch(e){setPasswordError((e as Error).message)}finally{setPasswordBusy(false)}}}><label>Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)}/></label><label>New password<input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label><label>Confirm password<input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)}/></label>{passwordError&&<p className="error" role="alert">{passwordError}</p>}<div className="ae-media-actions"><button type="button" className="outline" onClick={()=>setPasswordOpen(false)}>Cancel</button><button className="primary" disabled={passwordBusy}>Change password</button></div></form></div></div>}
-  {(editing||creating)&&<PropertyEditor source={editing} close={()=>{setEditing(null);setCreating(false)}} saved={()=>{refresh().then(()=>{setEditing(null);setCreating(false);setTab('All Pages');setNotice('Property saved as draft')})}} editRoom={(chosen,property)=>{setReturnToEditor(true);setEditing(null);setRoomParent(property);setRoom(chosen?property.rooms?.find(r=>r.id===chosen.id)||chosen:null)}}/>}
+  {(editing||creating)&&<PropertyEditor source={editing} close={()=>{setEditing(null);setCreating(false);navigateModule('Property');void refresh()}} saved={()=>{refresh().then(()=>{setEditing(null);setCreating(false);setTab('All Pages');setNotice('Property saved as draft')})}} editRoom={(chosen,property)=>{setReturnToEditor(true);setEditing(null);setRoomParent(property);setRoom(chosen?property.rooms?.find(r=>r.id===chosen.id)||chosen:null)}}/>}
   {roomParent&&<RoomManager p={roomParent} close={()=>void finishRoomManager(false)} saved={()=>void finishRoomManager(true)} current={room} setCurrent={setRoom}/>}
   {referenceLayout&&<div className="category-preview-overlay" role="dialog" aria-modal="true" aria-label="Latest design reference"><div className="category-preview-bar"><div><strong>{referenceLayout==='property'?'Latest Listing Page 2':'Latest listing archive'}</strong></div><button type="button" className="outline tiny" onClick={()=>{setReferenceLayout(null);setReferenceHtml('')}}>Close <X size={15}/></button></div>{referenceBusy?<div className="loading">Loading reference…</div>:<iframe className="category-preview-full" title="Latest Skill Salazar design reference" sandbox="" srcDoc={referenceHtml}/>}</div>}
   {listingPreview&&<div className="category-preview-overlay" role="dialog" aria-modal="true" aria-label="Listing preview"><div className="category-preview-bar"><strong>{listingPreview.name}</strong><button type="button" className="outline tiny" onClick={()=>setListingPreview(null)}>Close <X size={15}/></button></div>{listingPreview.html?<iframe className="category-preview-full" title="Listing preview" sandbox="allow-scripts allow-same-origin" srcDoc={listingPreview.html}/>:<p className="loading">Loading…</p>}</div>}
@@ -439,7 +446,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  const [form,setForm]=useState({...defaults,...(source||{}),name:originalTemplateName,gallery:(source?.gallery||[]).map((photo,i):Media=>({...photo,layout:photo.layout||(i===0?'large':'regular')}))})
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
  const [activeSection,setActiveSection]=useState('top')
- const [rightTab,setRightTab]=useState<'preview'|'seo'|'static'>('preview')
+ const [rightTab,setRightTab]=useState<'preview'|'static'>('preview')
  const [linkedOpen,setLinkedOpen]=useState(false)
  const [popupChoice,setPopupChoice]=useState('')
  const popupTarget=useRef<{index:number;roomId?:number}>({index:0})
@@ -586,7 +593,6 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  const updateCustomLayers=(next:CustomLayer[])=>{const locked=formRef.current.static_sections;const before=formRef.current.custom_layers.filter(b=>locked.includes(b.section));const after=next.filter(b=>locked.includes(b.section));if(JSON.stringify(before)!==JSON.stringify(after))return;set('custom_layers',next)}
  const copyEditor=(<>
        {copyFields.length>0&&<div className="accom-copy-panel">
-        <div className="accom-copy-panel-heading"><div><strong>Section content</strong><p>Only the fields belonging to this section. Existing values are already loaded.</p></div><span>{copyFields.length} fields</span></div>
         {copyGroups.map(group=><section key={group.name} className="accom-field-frame" aria-label={group.name}>
           <div className="accom-field-frame-title"><strong>{group.name}</strong><span>{group.fields.length} {group.fields.length===1?'field':'fields'}</span></div>
           <div className="accom-field-frame-content">
@@ -691,10 +697,9 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
   <div className="accom-editor-shell" role="region" aria-label="Accom Listing page editor">
    <aside className="category-sidebar accom-editor-site-sidebar" aria-label="Content manager navigation">
     <div className="category-sidebar-brand"><Logo/><small>CONTENT MANAGER</small></div>
-    <nav aria-label="Listing"><button className="category-sidebar-item active" type="button" onClick={safeClose}>Listing</button></nav>
+    <nav aria-label="Listing"><button className="category-sidebar-item active" type="button" onClick={safeClose}><Building2 size={17}/> Listing <ChevronRight size={15} className="ae-nav-chevron"/></button></nav>
     <div className="category-sidebar-spacer"/>
-    <div className="admin-side-bottom"><strong>Content workspace</strong><small>Page editor</small></div>
-    <button type="button" className="category-exit" onClick={safeClose}>All Pages <ArrowRight size={14}/></button>
+ 
    </aside>
    <div className="accom-editor-main">
     <div className="accom-editor-topbar"><div>Listing <ChevronRight size={13}/> <strong>Page Editor</strong></div></div>
@@ -710,7 +715,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
       <span className={'accom-editor-saving-state '+(dirty?'unsaved':'')}>{busy?'Saving…':dirty?'Unsaved changes':'Saved'}</span>
 
       <button type="button" className="outline" aria-pressed={canvasMode} onClick={()=>{setCanvasMode(v=>!v);setRightTab('preview');setSourceReference(false)}}><Layers size={15}/> Visual editor</button>
-      <button type="button" className="outline" onClick={()=>setRightTab("seo")}><Search size={15}/> SEO settings</button>
+      <button type="button" className="outline" onClick={()=>document.getElementById('accom-seo-settings')?.scrollIntoView({block:'start',behavior:'smooth'})}><Search size={15}/> SEO settings</button>
       <button type="button" className="outline" onClick={source?.id?openLatestPreview:openFullPreview} disabled={!source?.id&&!previewHtml}> <ImageIcon size={15}/> Preview</button><button type="button" className="outline" disabled={!previewHtml||previewLoading} onClick={downloadDraft}><Download size={15}/> HTML</button>
       <button type="submit" form="accom-property-edit-form" className="primary" disabled={busy}><Check size={15}/>{busy?'Saving…':'Save draft'}</button>
     </div>
@@ -738,7 +743,6 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
           <ChevronDown className="accom-stack-chevron" size={17}/>
          </button>
          {expanded&&<div className="accom-stack-expanded" id={'accom-section-panel-'+item.id}>
-           <div className="accom-stack-content-intro"><h3>{item.title}</h3><p>{item.desc}</p></div>
            {form.static_sections.includes(item.id)&&<p className="accom-section-static-note">Static section · unlock it from the Static tab to edit.</p>}
            <fieldset className="accom-section-lock-fieldset" disabled={form.static_sections.includes(item.id)}><div className="accom-editor-fields-body">
        {activeSection!=='top'&&copyEditor}
@@ -830,12 +834,12 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
      </div>
      <aside className="accom-editor-right-panel" aria-label="Page tools">
       <div className="accom-editor-right-tabs" role="tablist" aria-label="Editor tools">
-       {(['preview','seo','static'] as const).map(tab=><button key={tab} type="button" role="tab" aria-selected={rightTab===tab} className={rightTab===tab?'selected':''} onClick={()=>setRightTab(tab)}>{tab==='preview'?'Preview':tab==='seo'?'SEO':'Static'}</button>)}
+       {(['preview','static'] as const).map(tab=><button key={tab} type="button" role="tab" aria-selected={rightTab===tab} className={rightTab===tab?'selected':''} onClick={()=>setRightTab(tab)}>{tab==='preview'?'Preview':'Static'}</button>)}
       </div>
       {rightTab==='preview'&&<>
      <section className="accom-editor-preview" aria-label="Complete Accom property preview">
       <div className="accom-editor-preview-head">
-        <div className="accom-editor-preview-label"><h3>Section preview</h3></div>
+        <div className="accom-editor-preview-label"><h3>Section preview</h3><small>{sections.find(item=>item.id===activeSection)?.title||'Choose a section'}</small></div>
         <div className="accom-editor-preview-controls">
          <div className="accom-preview-mode-switch" role="group" aria-label="Preview source">
           <button type="button" className={!sourceReference?'active':''} aria-pressed={!sourceReference} onClick={()=>setSourceReference(false)}>Draft</button>
@@ -858,39 +862,6 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
      </section>
 
       </>}
-      {rightTab==='seo'&&<section className="accom-right-seo" aria-label="SEO Settings">
-       <div className="accom-right-panel-intro"><strong>SEO settings</strong><span>Search appearance and crawler rules</span></div>
-       <div className="accom-right-panel-scroll">
-        <label className="accom-right-label">SEO title <small>{form.seo_title.length}/250</small>
-         <input value={form.seo_title} maxLength={250} onChange={e=>set('seo_title',e.target.value)} placeholder="Search result title"/>
-        </label>
-        <label className="accom-right-label">Meta description <small>{form.meta_description.length}/400</small>
-         <textarea rows={3} value={form.meta_description} maxLength={400} onChange={e=>set('meta_description',e.target.value)} placeholder="Short description for search results"/>
-        </label>
-        <div className="accom-robots-panel" aria-label="Robots Meta">
-         <strong>Robots meta</strong>
-         <div className="accom-robots-options">
-          <label><input type="checkbox" checked={!form.noindex} onChange={()=>set('noindex',false)}/> Index</label>
-          <label><input type="checkbox" checked={form.noindex} onChange={()=>set('noindex',true)}/> No Index</label>
-          <label><input type="checkbox" checked={form.nofollow} onChange={e=>set('nofollow',e.target.checked)}/> Nofollow</label>
-          <label title="Noarchive is ignored by Google Search but may be used by other engines."><input type="checkbox" checked={form.noarchive} onChange={e=>set('noarchive',e.target.checked)}/> No Archive</label>
-          <label><input type="checkbox" checked={form.noimageindex} onChange={e=>set('noimageindex',e.target.checked)}/> No Image Index</label>
-          <label><input type="checkbox" checked={form.nosnippet} onChange={e=>set('nosnippet',e.target.checked)}/> No Snippet</label>
-         </div>
-         <small>Draft and demonstration pages always remain noindex, nofollow. No Archive is not supported by Google Search.</small>
-        </div>
-        <label className="accom-right-label">Canonical URL (optional)
-         <input type="url" value={form.canonical_override} onChange={e=>set('canonical_override',e.target.value)} placeholder="https://example.com/page"/>
-         <small>Leave blank for the automatic canonical URL.</small>
-        </label>
-        <div className="accom-right-search-preview" aria-label="Search result preview">
-         <span>Search result preview</span>
-         <small>{seoPreviewUrl}</small>
-         <strong>{seoPreviewTitle}</strong>
-         <p>{form.nosnippet?'Text snippet disabled by the No Snippet rule.':seoPreviewDescription}</p>
-        </div>
-       </div>
-      </section>}
       {rightTab==='static'&&<section className="accom-right-static" aria-label="Static section settings"><NativeOrder order={form.section_order} change={v=>set('section_order',v)}/>
        <div className="accom-right-panel-intro"><strong>Static sections</strong><span>Keep approved content unchanged</span></div>
        <div className="accom-right-panel-scroll">
@@ -906,6 +877,41 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
       </section>}
      </aside>
      </div>
+      <section className="accom-editor-seo-section accom-right-seo" id="accom-seo-settings" aria-label="SEO Settings">
+       <header className="ae-seo-heading"><small>02 / SEARCH</small><h2>SEO Settings</h2><p>Manage search appearance and indexing for this page.</p></header>
+       <div className="ae-seo-layout"><div className="ae-seo-inputs"><div className="ae-seo-card">
+        <small className="ae-seo-kicker">PAGE METADATA</small><h3>Search appearance</h3>
+        <label className="accom-right-label">SEO title <small>{form.seo_title.length}/250</small>
+         <input value={form.seo_title} maxLength={250} onChange={e=>set('seo_title',e.target.value)} placeholder="Search result title"/>
+        </label>
+        <label className="accom-right-label">Meta description <small>{form.meta_description.length}/400</small>
+         <textarea rows={3} value={form.meta_description} maxLength={400} onChange={e=>set('meta_description',e.target.value)} placeholder="Short description for search results"/>
+        </label>
+        </div><div className="ae-seo-card"><small className="ae-seo-kicker">ROBOTS META</small><h3>Indexing &amp; visibility</h3><div className="accom-robots-panel" aria-label="Robots Meta">
+         <strong>Robots meta</strong>
+         <div className="accom-robots-options">
+          <label><input type="checkbox" checked={!form.noindex} onChange={()=>set('noindex',false)}/> Index</label>
+          <label><input type="checkbox" checked={form.noindex} onChange={()=>set('noindex',true)}/> No Index</label>
+          <label><input type="checkbox" checked={form.nofollow} onChange={e=>set('nofollow',e.target.checked)}/> Nofollow</label>
+          <label title="Noarchive is ignored by Google Search but may be used by other engines."><input type="checkbox" checked={form.noarchive} onChange={e=>set('noarchive',e.target.checked)}/> No Archive</label>
+          <label><input type="checkbox" checked={form.noimageindex} onChange={e=>set('noimageindex',e.target.checked)}/> No Image Index</label>
+          <label><input type="checkbox" checked={form.nosnippet} onChange={e=>set('nosnippet',e.target.checked)}/> No Snippet</label>
+         </div>
+         <small>Draft and demonstration pages always remain noindex, nofollow. No Archive is not supported by Google Search.</small>
+        </div>
+        </div><div className="ae-seo-card"><label className="accom-right-label">Canonical URL (optional)
+         <input type="url" value={form.canonical_override} onChange={e=>set('canonical_override',e.target.value)} placeholder="https://example.com/page"/>
+         <small>Leave blank for the automatic canonical URL.</small>
+        </label>
+        </div></div><div className="ae-seo-card ae-seo-preview"><small className="ae-seo-kicker">03 / LIVE PREVIEW</small><h3>How your page appears</h3>{form.noindex&&<p className="ae-seo-noindex">No Index is selected. This result is a draft illustration only.</p>}<div className="accom-right-search-preview" aria-label="Search result preview">
+         <span>Accom by Emlen</span>
+         <small>{seoPreviewUrl}</small>
+         <strong>{seoPreviewTitle}</strong>
+         <p>{form.nosnippet?'Text snippet disabled by the No Snippet rule.':seoPreviewDescription}</p>
+        </div>
+       <p className="ae-seo-preview-note">Uses the current unsaved page content. Search engines may display a different result.</p></div></div>
+      </section>
+
     </div>
    </form>
   </div>
