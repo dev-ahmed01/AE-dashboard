@@ -205,7 +205,7 @@ try {
 
 
   await page.getByRole('button',{name:/About property/}).click();
-  await page.locator('.accom-stack-expanded').getByRole('button',{name:'Add another'}).first().click();
+  await page.getByRole('region',{name:'Property highlights',exact:true}).getByRole('button',{name:'Add another'}).click();
   await page.getByRole('textbox',{name:'Highlight title',exact:true}).last().fill('Premium student support');
   await page.waitForFunction(()=>{
     const frame=document.querySelector('iframe[title="Live property page visual preview"]');
