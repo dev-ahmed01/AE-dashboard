@@ -113,7 +113,7 @@ try {
   const htmlFile=resolve('qa/evidence/standalone-listing.html');
   await (await downloaded).saveAs(htmlFile);
   const local=await browser.newPage({viewport:{width:1440,height:900}});
-  await local.route(/^https?:\\/\\//,route=>route.abort());
+  await local.route(/^https?:/,route=>route.abort());
   await local.goto(pathToFileURL(htmlFile).href,{waitUntil:'domcontentloaded'});
   for(const [trigger,dialog] of [
     ['#weGalGrid [data-photo]','#aeV2Gallery'],
