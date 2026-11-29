@@ -542,7 +542,7 @@ class PropertyInput(BaseModel):
     room_price_updates:list[LinkedRoomPriceInput]=Field(default_factory=list,max_length=100)
     name: str = Field(min_length=3,max_length=220)
     slug: str = ''
-    city: str = Field(min_length=2,max_length=120)
+    city: str = Field(default='',max_length=120)
     country: str = 'United Kingdom'
     address: str = ''
     postcode: str = ''
@@ -1210,6 +1210,7 @@ def update_property(id:int,data:PropertyInput,user:User=Depends(require_admin),d
 def add_room(id:int,data:RoomInput,user:User=Depends(require_admin),db:Session=Depends(get_db)):
     p=db.get(Property,id)
     if not p or p.archived:raise HTTPException(404,'Listing not found')
+    if 'rooms' in (p.static_sections or []):raise HTTPException(409,'Unlock Rooms & pricing before adding rooms')
     if p.published and user.role!='admin':raise HTTPException(403,'Only administrators can edit published rooms')
     if data.parent_edit_version is None:raise HTTPException(428,'Refresh page: parent_edit_version required')
     changed=db.execute(update(Property).where(Property.id==id,Property.edit_version==data.parent_edit_version).values(edit_version=data.parent_edit_version+1))
@@ -1223,6 +1224,7 @@ def update_room(id:int,data:RoomInput,user:User=Depends(require_admin),db:Sessio
     if not r:raise HTTPException(404,'Room not found')
     p=db.get(Property,r.property_id)
     if p.archived:raise HTTPException(403,'Restore the property before editing rooms')
+    if 'rooms' in (p.static_sections or []):raise HTTPException(409,'Unlock Rooms & pricing before editing rooms')
     if p.published and user.role!='admin':raise HTTPException(403,'Only administrators can edit published rooms')
     if data.edit_version is None or data.parent_edit_version is None:raise HTTPException(428,'Refresh page: edit versions required')
     changed_parent=db.execute(update(Property).where(Property.id==p.id,Property.edit_version==data.parent_edit_version).values(edit_version=data.parent_edit_version+1))
@@ -1492,11 +1494,15 @@ def seo_property(slug:str,preview_token:str|None=None,db:Session=Depends(get_db)
     if not preview and (not p.published or p.archived or published_property(p).is_demo):return _redirect_or_404(db,'/property/'+slug) if not preview_token else _not_found()
     if not preview:p=published_property(p)
     directives=['noindex','nofollow'] if preview else ['noindex' if p.noindex else 'index','nofollow' if p.nofollow else 'follow']+[k for k in ('noarchive','noimageindex','nosnippet') if getattr(p,k,False)]
-    return HTMLResponse(_seo_page_html(p,preview),headers={
+    # The new scalable Listing Page 2 drafts must publish the same layout that
+    # staff edit and preview. Preserve the renderer for older live records.
+    native=(p.content_overrides or {}).get('listing.clean_start')=='1'
+    html=render_latest(p,prop_json(p,detail=True,staff=preview),[_archive_item(x) for x in _catalogue_rows(db)],PUBLIC_SITE_URL,preview=preview,canonical_live=not preview) if native else _seo_page_html(p,preview)
+    return HTMLResponse(html,headers={
        'Cache-Control':'no-store' if preview else 'public, max-age=60',
        'Referrer-Policy':'no-referrer' if preview else 'strict-origin-when-cross-origin',
        'X-Robots-Tag':','.join(directives),
-       'Content-Security-Policy':"script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"})
+       'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self'; frame-src https://maps.google.com; base-uri 'none'; object-src 'none'; frame-ancestors 'self'; form-action 'self'" if native else "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"})
 
 @app.post('/api/admin/properties/{id}/preview-link')
 def property_preview_link(id:int,user:User=Depends(require_admin),db:Session=Depends(get_db)):

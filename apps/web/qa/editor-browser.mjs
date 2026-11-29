@@ -334,6 +334,18 @@ try {
   assert.equal(await page.getByRole('textbox',{name:'City',exact:true}).inputValue(),'');
   await page.waitForFunction(()=>document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelector('h1')?.textContent==='Clean QA Residence',null,{timeout:20000});
   assert.equal(await page.frameLocator('iframe[title="Live property page visual preview"]').locator('#weGalGrid img').count(),0);
+  await page.getByRole('textbox',{name:'Property name',exact:true}).fill('Clean QA Residence Updated');
+  await page.locator('#accom-section-rooms > .accom-stack-toggle').click();
+  await page.getByRole('button',{name:'Add / manage rooms and tenancy options'}).click();
+  const roomEditor=page.getByRole('dialog',{name:'Room editor'});
+  await roomEditor.waitFor({state:'visible',timeout:20000});
+  await roomEditor.getByRole('textbox',{name:'Room name',exact:true}).fill('QA En Suite');
+  await roomEditor.getByRole('button',{name:'Save room',exact:true}).click();
+  await editor.waitFor({state:'visible',timeout:20000});
+  assert.equal(await page.getByRole('textbox',{name:'Property name',exact:true}).inputValue(),'Clean QA Residence Updated');
+  assert.equal(await page.getByRole('textbox',{name:'City',exact:true}).inputValue(),'');
+  await page.locator('#accom-section-rooms > .accom-stack-toggle').click();
+  await page.locator('#accom-section-rooms').getByText('QA En Suite',{exact:true}).first().waitFor({state:'visible',timeout:15000});
   await page.getByRole('button',{name:'Archive Listing',exact:true}).count().catch(()=>0);
   await page.locator('.accom-editor-site-sidebar').getByText('All Pages',{exact:true}).click();
   await editor.waitFor({state:'hidden',timeout:20000});
