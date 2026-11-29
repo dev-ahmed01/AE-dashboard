@@ -1690,12 +1690,12 @@ def latest_staff_preview(id:int,_:User=Depends(require_admin),db:Session=Depends
     return HTMLResponse(html,headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'})
 
 @app.post('/api/admin/properties/{id}/latest-preview',response_class=HTMLResponse)
-def latest_unsaved_preview(id:int,data:dict,_:User=Depends(require_admin),db:Session=Depends(get_db)):
+def latest_unsaved_preview(id:int,data:dict,standalone:bool=False,_:User=Depends(require_admin),db:Session=Depends(get_db)):
     p=db.get(Property,id)
     if not p:raise HTTPException(404,'Listing not found')
     if len(json.dumps(data,ensure_ascii=False))>150000:raise HTTPException(413,'Preview content is too large')
     transient,snapshot=draft_values(p,data,prop_json(p,detail=True,staff=True))
-    html=render_latest(transient,snapshot,[_archive_item(x) for x in _catalogue_rows(db)],PUBLIC_SITE_URL,preview=True)
+    html=render_latest(transient,snapshot,[_archive_item(x) for x in _catalogue_rows(db)],PUBLIC_SITE_URL,preview=True,standalone=standalone)
     return HTMLResponse(html,headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'})
 
 @app.get('/archive-assets/property-v2.js')
