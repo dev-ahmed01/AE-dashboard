@@ -89,7 +89,8 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False):
     s.head.append(s.new_tag('link',attrs={'rel':'canonical','href':(p.canonical_override if canonical_live and p.canonical_override else public_url.rstrip('/')+'/property/'+quote(p.slug,safe=''))}))
     put(s,'.property-heading h1',name);put(s,'.property-address',address);put(s,'.rail-property-name',name)
     put(s,'#property-story-heading','About '+name);put(s,'.about-editorial-lede',p.description)
-    photos=[v for v in (p.gallery or []) if IMAGE_URL.fullmatch(str(v.get('url','')))]
+    gallery_categories=('En suites','Studios','Shared spaces','Exterior')
+    photos=[{**v,'category':v.get('category') if v.get('category') in gallery_categories else 'All photos'} for v in (p.gallery or []) if IMAGE_URL.fullmatch(str(v.get('url','')))]
     grid=clear(s,'#weGalGrid');grid['data-count']=str(min(5,len(photos)))
     for i,photo in enumerate(photos[:5]):
         tile=node(s,grid,'button',type='button',**{'class':'we-tile','style':'--i:'+str(i),'data-photo':str(i),'aria-label':'Open photo '+str(i+1)})
@@ -100,7 +101,7 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False):
         node(s,dock,'span',**{'class':'we-dock__thumb','aria-hidden':'true'})
         btn=node(s,dock,'button',type='button',**{'class':'is-on','aria-pressed':'true','data-photo':'0'})
         node(s,btn,'span','All photos')
-        for category in dict.fromkeys(photo.get('category') or 'Photos' for photo in photos):
+        for category in (category for category in gallery_categories if any(photo['category']==category for photo in photos)):
             btn=node(s,dock,'button',type='button',**{'aria-pressed':'false','data-photo-category':category})
             node(s,btn,'span',category)
     ribbon=s.select_one('.gallery-ribbon-tab')
@@ -168,7 +169,7 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False):
         header=node(s,group,'div',**{'class':'amx-group-head'});node(s,header,'h3',title)
         if cat=='bills':node(s,header,'span','Included in rent',**{'class':'amx-included-note'})
         items=node(s,group,'div',**{'class':'amx-grid','role':'list','aria-label':title})
-        for entry in [e for e in entries if not e['popup_only']][:5]:
+        for entry in [e for e in entries if not e['popup_only']]:
             item=node(s,items,'div',**{'class':'amx-item','role':'listitem'});node(s,item,'span',entry['name'])
         ident='aeV2Amenities' if cat=='special' or not s.select_one('#aeV2Amenities') else 'aeV2Amenities-'+cat
         dialog=shell('amenitiesDialog',ident)
@@ -181,7 +182,7 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False):
             label=entry['group']
             if label not in groups:
                 section=node(s,details,'section',**{'class':'ae-amx-subcategory'});node(s,section,'h3',label);groups[label]=node(s,section,'ul')
-            li=node(s,groups[label],'li');icon(s,li,entry['icon']);node(s,li,'span',entry['name'])
+            li=node(s,groups[label],'li');icon(s,li,'check');node(s,li,'span',entry['name'])
         action=node(s,group,'div',**{'class':'ae-amx-category-action'})
         button=node(s,action,'button','View more ',type='button',**{'class':'ae-amx-more','data-open-dialog':ident,'data-amenity-category':cat,'aria-controls':ident,'aria-label':'View more '+title.lower()})
         icon(s,button,'arrow')
@@ -196,7 +197,8 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False):
     else:
         empty(s,frame,'Map for '+address if address else 'Enter the property address to display its map.')
     landmarks=clear(s,'.ae-location-landmark-list')
-    for item in p.landmarks or []:
+    page_landmarks=[item for i,item in enumerate(p.landmarks or []) if not (item.get('popup_only') if item.get('popup_only') is not None else i>=3)]
+    for item in page_landmarks:
         destination=', '.join(x for x in [item.get('name',''),p.city,p.country] if x)
         row=node(s,landmarks,'a' if address else 'div',**({'href':map_directions(address,destination),'target':'_blank','rel':'noopener noreferrer','class':'ae-location-landmark'} if address else {'class':'ae-location-landmark'}))
         badge=node(s,row,'span',**{'class':'ae-location-landmark-icon'})
@@ -228,9 +230,9 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False):
     rail=clear(s,'.rail-nearby-list');put(s,'.rail-nearby-header strong','Nearby landmarks');put(s,'.rail-nearby-header span','')
     for button in s.select('.save-toggle'):button['aria-label']='Save '+name
     remove(s,'.heading-actions .save-toggle')
-    for item in (p.landmarks or [])[:3]:
+    for item in page_landmarks[:3]:
         row=node(s,rail,'div',**{'class':'rail-walk-row'});node(s,row,'span','•',**{'class':'rail-walk-marker','aria-hidden':'true'});node(s,row,'span',item.get('name',''));node(s,row,'strong',item.get('detail',''))
-    if not p.landmarks:remove(s,'.rail-nearby')
+    if not page_landmarks:remove(s,'.rail-nearby')
     ambassadors=getattr(p,'ambassadors',[]) or []
     if ambassadors:
         wrap=clear(s,'.ae-ambassador-compact')
@@ -369,7 +371,7 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False):
     node(s,gal,'h2','Photos of '+name)
     categories=node(s,gal,'div',id='aeV2GalleryCategories',**{'class':'ae-v2-room-actions'})
     node(s,categories,'button','All photos',type='button',**{'data-gallery-category':'all'})
-    for category in dict.fromkeys(photo.get('category') or 'Photos' for photo in photos):node(s,categories,'button',category,type='button',**{'data-gallery-category':category})
+    for category in (category for category in gallery_categories if any(photo['category']==category for photo in photos)):node(s,categories,'button',category,type='button',**{'data-gallery-category':category})
     node(s,gal,'img',id='aeV2Image',alt='')
     controls=node(s,gal,'div',**{'class':'ae-v2-gallery-controls'})
     node(s,controls,'button','Previous',type='button',id='aeV2Prev');node(s,controls,'span','',id='aeV2Counter');node(s,controls,'button','Next',type='button',id='aeV2Next')

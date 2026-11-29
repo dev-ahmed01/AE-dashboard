@@ -25,3 +25,24 @@ def test_icon_and_popup_fields_are_live_and_persist(client):
     assert 'Editable extended description' in s.select_one('#aeV2About').get_text()
     assert 'Longer editable visitor policy' in s.select_one('[data-policy-drawer]').get_text()
     assert s.select_one('#aeV2Form button[type=submit]').has_attr('disabled')
+
+def test_explicit_page_and_popup_visibility(client):
+    auth=sign_in(client)
+    p=client.post('/api/admin/properties/draft',headers=auth,json={'name':'Visibility sample','clean_start':True}).json()
+    path='/api/admin/properties/'+str(p['id'])
+    meta=[{'name':'Visible '+str(i),'category':'bills','group':'Utilities','icon':'wifi','popup_only':False} for i in range(6)]
+    meta.append({'name':'Popup only','category':'bills','group':'Other','icon':'wifi','popup_only':True})
+    changes={**p,'amenities':[x['name'] for x in meta],'landmarks':[{'name':'Popup station','category':'Stations & transport','popup_only':True},{'name':'Visible campus','category':'Universities & colleges','detail':'5 min walk','popup_only':False}],'content_overrides':{**p['content_overrides'],'amenities.meta':json.dumps(meta)}}
+    saved=client.patch(path,headers=auth,json=changes)
+    assert saved.status_code==200,saved.text
+    assert saved.json()['landmarks'][0]['popup_only'] is True
+    s=BeautifulSoup(client.get(path+'/latest-preview',headers=auth).text,'html.parser')
+    assert len(s.select('.amx-group-bills .amx-item'))==6
+    assert 'Popup only' not in s.select_one('.amx-group-bills').get_text()
+    popup=s.select_one('[data-amx-category="bills"].ae-amx-category-details')
+    assert 'Popup only' in popup.get_text()
+    assert all(x['d']=='m5 12 4 4L19 6' for x in popup.select('svg path'))
+    assert 'Visible campus' in s.select_one('.ae-location-landmark-list').get_text()
+    assert 'Popup station' not in s.select_one('.ae-location-landmark-list').get_text()
+    assert 'Popup station' in s.select_one('#aeV2Landmarks').get_text()
+    assert 'Popup station' not in s.select_one('.rail-nearby-list').get_text()
