@@ -313,6 +313,17 @@ def valid_overrides(values):
     for key, value in values.items():
         if not isinstance(key, str) or len(key) > 500:
             raise ValueError("Invalid page-copy field identifier")
+        if key=='listing.clean_start':
+            if value!='1':raise ValueError('Invalid listing mode')
+            continue
+        if key=='overview.popup_sections':
+            if not isinstance(value,str) or len(value)>50000:raise ValueError('Invalid popup sections')
+            try: entries=json.loads(value)
+            except (ValueError,TypeError):raise ValueError('Invalid popup sections')
+            if not isinstance(entries,list) or len(entries)>30:raise ValueError('Too many popup sections')
+            for entry in entries:
+                if not isinstance(entry,dict) or not isinstance(entry.get('heading'),str) or not isinstance(entry.get('body'),str) or len(entry['heading'])>240 or len(entry['body'])>3500:raise ValueError('Invalid popup section')
+            continue
         if key in ('amenities.meta','overview.highlight_icons'):
             if not isinstance(value,str) or len(value)>50000:raise ValueError('Invalid icon or amenity metadata')
             try: items=json.loads(value)

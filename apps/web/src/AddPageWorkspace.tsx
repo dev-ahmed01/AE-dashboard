@@ -16,6 +16,8 @@ type Props={
   busy:boolean
   isAdmin:boolean
   onNameChange:(value:string)=>void
+  includeExample?:boolean
+  onExampleChange?:(value:boolean)=>void
   onSelect:(id:number|null)=>void
   onSubmit:()=>void
   onCancel:()=>void
@@ -24,7 +26,7 @@ type Props={
 
 export default function AddPageWorkspace({
   name,selectedId,templates,selected,previewHtml,previewUrl,busy,isAdmin,
-  onNameChange,onSelect,onSubmit,onCancel,onUpload
+  onNameChange,onSelect,onSubmit,onCancel,onUpload,includeExample=false,onExampleChange
 }:Props){
   return <div className="category-create-screen we-add-workspace" role="tabpanel" aria-label="Create a new page">
     <section className="category-form-card we-add-form">
@@ -75,6 +77,7 @@ export default function AddPageWorkspace({
         </div>}
       </div>
 
+      {selectedId===-1&&<div className="ae-start-mode"><strong>Starting content</strong><label><input type="radio" name="listing-start" checked={!includeExample} onChange={()=>onExampleChange?.(false)}/> <span>New property<small>Use the layout with empty property-specific fields.</small></span></label><label><input type="radio" name="listing-start" checked={includeExample} onChange={()=>onExampleChange?.(true)}/> <span>Example listing<small>Load iQ Kingston sample data for testing only.</small></span></label></div>}
       <div className="category-form-actions we-add-actions">
         <button type="button" className="outline" onClick={onCancel}>Cancel</button>
         <button type="button" className="primary" onClick={onSubmit}
