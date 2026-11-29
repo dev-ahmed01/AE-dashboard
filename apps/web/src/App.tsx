@@ -675,7 +675,8 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  }
  const [latestPreviewOpen,setLatestPreviewOpen]=useState(false),[latestPreviewHtml,setLatestPreviewHtml]=useState('')
  const openLatestPreview=async()=>{if(!source?.id)return;setLatestPreviewOpen(true);setLatestPreviewHtml('');try{const response=await fetch('/api/admin/properties/'+source.id+'/latest-preview',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(formRef.current)});if(!response.ok)throw new Error('Could not render Listing Page 2 ('+response.status+')');setLatestPreviewHtml(await response.text())}catch(e){setLatestPreviewOpen(false);setPreviewError((e as Error).message)}}
- const downloadDraft=()=>{if(!previewHtml||previewLoading)return;const url=URL.createObjectURL(new Blob([previewHtml],{type:"text/html;charset=utf-8"}));const link=document.createElement("a");link.href=url;link.download=(form.slug||"property-draft")+".html";link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000)}
+ const [exportingDraft,setExportingDraft]=useState(false)
+ const downloadDraft=async()=>{if(!source?.id||exportingDraft)return;setExportingDraft(true);setPreviewError('');try{const response=await fetch('/api/admin/properties/'+source.id+'/latest-preview?standalone=true',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(formRef.current)});if(!response.ok)throw new Error('Could not export listing HTML ('+response.status+')');const html=await response.text();const url=URL.createObjectURL(new Blob([html],{type:"text/html;charset=utf-8"}));const link=document.createElement("a");link.href=url;link.download=(formRef.current.slug||"property-draft")+".html";document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setPreviewError((e as Error).message)}finally{setExportingDraft(false)}}
  const seoPreviewTitle=form.seo_title.trim()||form.name.trim()||'Accommodation listing'
  const seoPreviewDescription=form.meta_description.trim()||form.description.trim().slice(0,155)||'Add a meta description to preview this result.'
  const seoPreviewUrl=form.canonical_override.trim()||window.location.origin+'/property/'+encodeURIComponent(form.slug||'new-page')
@@ -703,7 +704,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
     <div className="accom-editor-head-actions">
       <span className={'accom-editor-saving-state '+(dirty?'unsaved':'')}>{busy?'Saving…':dirty?'Unsaved changes':'Saved'}</span>
 
-      <button type="button" className="outline" onClick={source?.id?openLatestPreview:openFullPreview} disabled={!source?.id&&!previewHtml}> <ImageIcon size={15}/> Preview</button><button type="button" className="outline" disabled={!previewHtml||previewLoading} onClick={downloadDraft}><Download size={15}/> HTML</button>
+      <button type="button" className="outline" onClick={source?.id?openLatestPreview:openFullPreview} disabled={!source?.id&&!previewHtml}> <ImageIcon size={15}/> Preview</button><button type="button" className="outline" disabled={!source?.id||exportingDraft} onClick={downloadDraft}><Download size={15}/> {exportingDraft?"Exporting…":"HTML"}</button>
       <button type="submit" form="accom-property-edit-form" className="primary" disabled={busy}><Check size={15}/>{busy?'Saving…':'Save draft'}</button>
     </div>
    </header>
