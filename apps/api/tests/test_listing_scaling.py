@@ -68,3 +68,37 @@ def test_clean_listing_can_save_in_steps_and_publish_same_renderer(client):
     assert BeautifulSoup(client.get('/property/'+p['slug']).text,'html.parser').h1.get_text(strip=True)==p['name']
     assert client.post(path+'/archive',headers=auth).status_code==200
     assert client.get('/property/'+p['slug']).status_code==404
+
+def test_bulk_listing_creation_is_atomic_and_isolated(client):
+    from test_flow import getprop,PHOTO,DESC,room
+    auth=sign_in(client)
+    url='/api/admin/properties/bulk-draft'
+    csv_text='name,city,country,address,postcode\nNorth Residence,Birmingham,United Kingdom,10 North Road,B11 1AA\nNorth Residence,London,United Kingdom,"20 South Road, London",SW1 1AA'
+    preview=client.post(url,headers=auth,json={'csv_text':csv_text})
+    assert preview.status_code==200,preview.text
+    assert preview.json()['count']==2 and not preview.json()['created']
+    assert client.get('/api/admin/properties',headers=auth).json()==[]
+    bad=client.post(url,headers=auth,json={'csv_text':csv_text+'\nBad,,United Kingdom,,','preview':False})
+    assert bad.status_code==422 and 'CSV row 4' in bad.text
+    assert client.get('/api/admin/properties',headers=auth).json()==[]
+    result=client.post(url,headers=auth,json={'csv_text':csv_text,'preview':False})
+    assert result.status_code==200,result.text
+    a,b=result.json()['rows']
+    assert a['slug']!=b['slug']
+    assert client.post(url,headers=auth,json={'csv_text':csv_text,'preview':False}).status_code==422
+    for record in (a,b):
+        p=getprop(client,auth,record['id'])
+        assert not p['published'] and not p['is_demo'] and not p['rooms'] and not p['gallery']
+        assert p['content_overrides']['listing.clean_start']=='1'
+        path='/api/admin/properties/'+str(p['id'])
+        assert client.get('/property/'+p['slug']).status_code==404
+        changed=client.patch(path,headers=auth,json={**p,'description':DESC,'gallery':[PHOTO]})
+        assert changed.status_code==200,changed.text
+        room(client,auth,changed.json(),name='Room in '+p['city'])
+        assert client.post(path+'/publish',headers=auth).status_code==200
+        html=BeautifulSoup(client.get('/property/'+p['slug']).text,'html.parser')
+        assert 'Room in '+p['city'] in html.select_one('#roomList').get_text()
+    assert 'Room in London' not in client.get('/property/'+a['slug']).text
+    assert a['slug'] in client.get('/listings/birmingham').text
+    assert b['slug'] in client.get('/listings/london').text
+    assert b['slug'] not in client.get('/listings/birmingham').text
