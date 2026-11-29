@@ -57,7 +57,7 @@ def faq(soup,parent,items):
         node(soup,summary,'span','+',**{'aria-hidden':'true','class':'ae-v2-plus'})
         node(soup,d,'p',item.get('answer',''),**{'class':'ae-v2-answer'})
 
-def render_latest(p,data,related,public_url,preview=False):
+def render_latest(p,data,related,public_url,preview=False,canonical_live=False):
     s=BeautifulSoup(source(),'html.parser')
     name=p.name;address=property_address(p)
     overrides=p.content_overrides or {}
@@ -77,13 +77,16 @@ def render_latest(p,data,related,public_url,preview=False):
         for attr in list(tag.attrs):
             if attr.lower().startswith('on'):del tag[attr]
         if tag.name=='img' and str(tag.get('src','')).startswith('data:'):tag.attrs.pop('src',None)
-    s.title.string=(p.seo_title or name)+' | Accom by Emlen'
-    for key,value in [('description',p.meta_description or p.description[:160]),('robots','noindex,nofollow' if preview else 'noindex,follow')]:
+    s.title.string=p.seo_title or (name+' | Accom by Emlen')
+    robots='noindex,nofollow' if preview else 'noindex,follow'
+    if canonical_live and not preview:
+        robots=','.join(['noindex' if p.noindex else 'index','nofollow' if p.nofollow else 'follow']+[k for k in ('noarchive','noimageindex','nosnippet') if getattr(p,k,False)])
+    for key,value in [('description',p.meta_description or p.description[:160]),('robots',robots)]:
         el=s.find('meta',attrs={'name':key})
         if el:el['content']=value
         else:s.head.append(s.new_tag('meta',attrs={'name':key,'content':value}))
     for el in s.select('link[rel=canonical]'):el.decompose()
-    s.head.append(s.new_tag('link',attrs={'rel':'canonical','href':public_url.rstrip('/')+'/property/'+quote(p.slug,safe='')}))
+    s.head.append(s.new_tag('link',attrs={'rel':'canonical','href':(p.canonical_override if canonical_live and p.canonical_override else public_url.rstrip('/')+'/property/'+quote(p.slug,safe=''))}))
     put(s,'.property-heading h1',name);put(s,'.property-address',address);put(s,'.rail-property-name',name)
     put(s,'#property-story-heading','About '+name);put(s,'.about-editorial-lede',p.description)
     photos=[v for v in (p.gallery or []) if IMAGE_URL.fullmatch(str(v.get('url','')))]

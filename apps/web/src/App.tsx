@@ -26,7 +26,7 @@ async function api<T>(path:string,options:RequestInit={}):Promise<T>{
  if(!(options.body instanceof FormData))headers['Content-Type']='application/json'
  if(token)headers.Authorization=`Bearer ${token}`
  const response=await fetch(path,{...options,headers})
- if(!response.ok){const detail=await response.json().catch(()=>({detail:'Request failed'}));throw new Error(typeof detail.detail==='string'?detail.detail:`Request failed (${response.status})`)}
+ if(!response.ok){const detail=await response.json().catch(()=>({detail:'Request failed'}));throw new Error(typeof detail.detail==='string'?detail.detail:Array.isArray(detail.detail)?detail.detail.map((issue:{loc?:unknown[];msg?:string})=>[issue.loc?.filter(x=>x!=='body').join(' / '),issue.msg].filter(Boolean).join(': ')).join(' · '):`Request failed (${response.status})`)}
  return response.json() as Promise<T>
 }
 async function uploadPhoto(file:File):Promise<string>{
@@ -243,7 +243,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
           <details className="category-row-action-menu" onToggle={e=>{const menu=e.currentTarget;if(!menu.open)return;const anchor=menu.querySelector("summary")?.getBoundingClientRect();const dropdown=menu.querySelector<HTMLElement>(".category-row-action-dropdown");if(!anchor||!dropdown)return;const height=Math.min(dropdown.scrollHeight+12,window.innerHeight-16);dropdown.style.top=Math.max(8,Math.min(anchor.bottom+7,window.innerHeight-height-8))+"px";dropdown.style.right=Math.max(8,window.innerWidth-anchor.right)+"px"}}><summary aria-label="Actions">•••</summary><div className="category-row-action-dropdown">
             {!p.archived&&(user.role!=='editor'||!p.published)&&<button type="button" onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');p.kind==='property'?startEdit(p as Property):setEditEditorial(p as Editorial)}}>Edit page</button>}
             {p.kind==='property'&&user.role==='admin'&&<button type="button" onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');void duplicateLayout(p as Property)}}><Copy size={15}/> Duplicate layout</button>}
-            {p.kind==='property'&&(!p.published||user.role==='admin')&&<button type="button" onClick={()=>{setReturnToEditor(false);setRoomParent(p as Property);setRoom(null)}}>Manage rooms</button>}
+            {p.kind==='property'&&(!p.published||user.role==='admin')&&<button type="button" disabled={(p as Property).static_sections?.includes('rooms')} onClick={()=>{setReturnToEditor(false);setRoomParent(p as Property);setRoom(null)}}>Manage rooms</button>}
             <button type="button" onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');if(p.kind==='property'){void openListingPreview(p as Property)}else{apiText('/api/admin/pages/'+p.id+'/preview').then(setPreviewHTML).catch(report);setSelectedTemplate(null)}}}>Preview</button>
             {user.role==='admin'&&!p.archived&&(!p.published||p.has_unpublished_changes)&&<button type="button" onClick={()=>{if(window.confirm(p.published?'Publish saved changes to the live website?':'Publish this page to the live website?'))action(()=>api('/api/admin/'+(p.kind==='property'?'properties':'pages')+'/'+p.id+'/publish',{method:'POST'}),'Page published')}}>{p.published?'Publish changes':'Publish'}</button>}
             {user.role==='admin'&&<button type="button" onClick={()=>{if(window.confirm(p.archived?'Restore this page?':'Archive this page?'))action(()=>api('/api/admin/'+(p.kind==='property'?'properties':'pages')+'/'+p.id+'/'+(p.archived?'restore':'archive'),{method:'POST'}),p.archived?'Restored':'Archived')}}>{p.archived?'Restore page':'Archive page'}</button>}
@@ -322,7 +322,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
   {module==='Shared Content'&&<><CmsDefaultsPanel admin={user.role==='admin'} mode="copy"/><SharedUsagePanel admin={user.role==='admin'}/></>}
   </div>
   {passwordOpen&&<div className="drawer-shade"><div className="drawer" role="dialog" aria-modal="true" aria-label="Change password"><div className="drawer-header"><h2>Change password</h2><button onClick={()=>setPasswordOpen(false)} aria-label="Close change password"><X/></button></div><form className="drawer-form" onSubmit={async e=>{e.preventDefault();setPasswordError('');if(newPassword!==confirmPassword){setPasswordError('Passwords do not match');return}setPasswordBusy(true);try{await api('/api/auth/change-password',{method:'POST',body:JSON.stringify({current_password:currentPassword,new_password:newPassword})});token='';sessionStorage.removeItem('accom_token');window.location.href='/login'}catch(e){setPasswordError((e as Error).message)}finally{setPasswordBusy(false)}}}><label>Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)}/></label><label>New password<input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label><label>Confirm password<input type="password" autoComplete="new-password" minLength={12} maxLength={128} required value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)}/></label>{passwordError&&<p className="error" role="alert">{passwordError}</p>}<div className="ae-media-actions"><button type="button" className="outline" onClick={()=>setPasswordOpen(false)}>Cancel</button><button className="primary" disabled={passwordBusy}>Change password</button></div></form></div></div>}
-  {(editing||creating)&&<PropertyEditor source={editing} close={()=>{setEditing(null);setCreating(false)}} saved={()=>{refresh().then(()=>{setEditing(null);setCreating(false);setTab('All Pages');setNotice('Property saved as draft')})}} editRoom={chosen=>{if(!editing)return;setReturnToEditor(true);setEditing(null);setRoomParent(editing);setRoom(chosen)}}/>}
+  {(editing||creating)&&<PropertyEditor source={editing} close={()=>{setEditing(null);setCreating(false)}} saved={()=>{refresh().then(()=>{setEditing(null);setCreating(false);setTab('All Pages');setNotice('Property saved as draft')})}} editRoom={(chosen,property)=>{setReturnToEditor(true);setEditing(null);setRoomParent(property);setRoom(chosen?property.rooms?.find(r=>r.id===chosen.id)||chosen:null)}}/>}
   {roomParent&&<RoomManager p={roomParent} close={()=>void finishRoomManager(false)} saved={()=>void finishRoomManager(true)} current={room} setCurrent={setRoom}/>}
   {referenceLayout&&<div className="category-preview-overlay" role="dialog" aria-modal="true" aria-label="Latest design reference"><div className="category-preview-bar"><div><strong>{referenceLayout==='property'?'Latest Listing Page 2':'Latest listing archive'}</strong></div><button type="button" className="outline tiny" onClick={()=>{setReferenceLayout(null);setReferenceHtml('')}}>Close <X size={15}/></button></div>{referenceBusy?<div className="loading">Loading reference…</div>:<iframe className="category-preview-full" title="Latest Skill Salazar design reference" sandbox="" srcDoc={referenceHtml}/>}</div>}
   {listingPreview&&<div className="category-preview-overlay" role="dialog" aria-modal="true" aria-label="Listing preview"><div className="category-preview-bar"><strong>{listingPreview.name}</strong><button type="button" className="outline tiny" onClick={()=>setListingPreview(null)}>Close <X size={15}/></button></div>{listingPreview.html?<iframe className="category-preview-full" title="Listing preview" sandbox="allow-scripts allow-same-origin" srcDoc={listingPreview.html}/>:<p className="loading">Loading…</p>}</div>}
@@ -417,7 +417,7 @@ const MASTER_PREVIEW_SELECTOR:Record<string,string> = {
  location:'#location', reviews:'#reviews', enquiry:'.booking-card', offers:'#offers', 'similar-properties':'#similar-properties',
 }
 
-function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;close:()=>void;saved:()=>void;editRoom:(room:Room|null)=>void}){
+function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;close:()=>void;saved:()=>void;editRoom:(room:Room|null,property:Property)=>void}){
  const originalTemplateName=source?.is_demo&&!source.published&&/^page\s+\d+$/i.test(source.name)&&source.gallery.some(p=>p.url.startsWith('/api/template-assets/listing2/'))?'iQ Kingston':source?.name||''
  const [form,setForm]=useState({...defaults,...(source||{}),name:originalTemplateName,gallery:(source?.gallery||[]).map((photo,i):Media=>({...photo,layout:photo.layout||(i===0?'large':'regular')}))})
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -466,13 +466,12 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
    </div><small>Regular: one grid cell. Large: a prominent two-by-two tile.</small></fieldset>
    <div className={'image-live-preview '+(item.layout==='large'?'large':'regular')}>{absolute(item.url)?<img src={item.url} alt={item.alt||'Image layout preview'} loading="lazy"/>:<span>Enter a valid image URL to preview</span>}</div>
  </div>
- const submit=async(e:React.FormEvent)=>{
-  e.preventDefault()
-  if(form.name.trim().length<3||form.city.trim().length<2){
+ const persist=async():Promise<Property|null>=>{
+  if(form.name.trim().length<3){
    setActiveSection('top')
    document.getElementById('accom-section-top')?.scrollIntoView({block:'start',behavior:'smooth'})
-   setError('Complete the property name and city in Property identity before saving.')
-   return
+   setError('Enter a property name of at least 3 characters before saving.')
+   return null
   }
   setBusy(true);setError('');setSaveNotice('');
   const trimmed=(s:string)=>s.trim()
@@ -484,9 +483,11 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
    faq:form.faq.filter(p=>p.question.trim()||p.answer.trim()),policies:form.policies.filter(p=>p.question.trim()||p.answer.trim()),payment_policies:form.payment_policies.filter(p=>p.question.trim()||p.answer.trim()),ambassadors:form.ambassadors.filter(p=>p.title.trim()||p.description.trim()),
    landmarks:form.landmarks.filter(p=>p.name.trim()||p.detail.trim()),offers:form.offers.filter(p=>p.title.trim()||p.description.trim()).map(({valid_until,...p})=>p),
    reviews:form.reviews.filter(p=>p.name.trim()||p.quote.trim())}
-  try{await api(source?'/api/admin/properties/'+source.id:'/api/admin/properties',{method:source?'PATCH':'POST',body:JSON.stringify(data)});saved()}
-  catch(err){setError((err as Error).message)}finally{setBusy(false)}
+  try{return await api<Property>(source?'/api/admin/properties/'+source.id:'/api/admin/properties',{method:source?'PATCH':'POST',body:JSON.stringify(data)})}
+  catch(err){setError((err as Error).message);return null}finally{setBusy(false)}
  }
+ const submit=async(e:React.FormEvent)=>{e.preventDefault();if(await persist())saved()}
+ const openRoomManager=async(chosen:Room|null)=>{if(!source||busy||form.static_sections.includes('rooms'))return;const property=dirty?await persist():source;if(property)editRoom(chosen,property)}
 
  useEffect(()=>{
   const query=window.matchMedia('(max-width:620px)')
@@ -711,7 +712,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
        <section className="ae-linked-data"><button type="button" className="accom-stack-toggle" aria-expanded={linkedOpen} onClick={()=>setLinkedOpen(v=>!v)}><span className="accom-stack-index"><Layers size={16}/></span><span className="accom-stack-heading"><strong>Linked data</strong><small>Edit once · updates every linked field</small></span><ChevronDown size={17}/></button>
        {linkedOpen&&<div className="ae-linked-data-groups ae-linked-inline">
         <section className="ae-linked-inline-group"><h3>Property identity</h3><fieldset disabled={form.static_sections.includes('top')}><label>Property name<input required minLength={3} value={form.name} onChange={e=>set('name',e.target.value)}/></label></fieldset><small>Heading · enquiry sidebar · archive · enquiry popup</small></section>
-        <section className="ae-linked-inline-group"><h3>Location</h3><fieldset disabled={form.static_sections.includes('top')}><label>Address<input value={form.address} onChange={e=>set('address',e.target.value)}/></label><div className="form-grid"><label>City<input required value={form.city} onChange={e=>set('city',e.target.value)}/></label><label>Postcode<input value={form.postcode} onChange={e=>set('postcode',e.target.value)}/></label><label>Country<input value={form.country} onChange={e=>set('country',e.target.value)}/></label><label>Nearby university<input value={form.university} onChange={e=>set('university',e.target.value)}/></label></div></fieldset><small>Property address · map · directions · archive · enquiry popup</small></section>
+        <section className="ae-linked-inline-group"><h3>Location</h3><fieldset disabled={form.static_sections.includes('top')}><label>Address<input value={form.address} onChange={e=>set('address',e.target.value)}/></label><div className="form-grid"><label>City<input value={form.city} onChange={e=>set('city',e.target.value)}/></label><label>Postcode<input value={form.postcode} onChange={e=>set('postcode',e.target.value)}/></label><label>Country<input value={form.country} onChange={e=>set('country',e.target.value)}/></label><label>Nearby university<input value={form.university} onChange={e=>set('university',e.target.value)}/></label></div></fieldset><small>Property address · map · directions · archive · enquiry popup</small></section>
         <section className="ae-linked-inline-group"><h3>Pricing</h3><fieldset disabled={form.static_sections.includes('rooms')}><div className="ae-linked-rate"><label>Starting price (automatic)<input readOnly value={linkedPrice}/></label><strong>{linkedPrice}</strong></div>{editedRooms.map(room=><label key={room.id} className="ae-linked-room-price"><span>{room.name}<small>{room.currency} / {room.price_period}{!room.active||room.availability==='unavailable'?' · Unavailable':''}</small></span><input aria-label={room.name+' price'} type="number" min={0} max={10000000} step=".01" value={room.price??''} onChange={e=>changeRoomPrice(room,e.target.value)}/></label>)}{!editedRooms.length&&<small>Add a room in Rooms & tenancy plans to enter pricing.</small>}</fieldset><small>Room cards · starting price · mobile CTA · inherited tenancy rates · popups · archive</small></section>
         <section className="ae-linked-inline-group"><h3>Nearby landmarks</h3><fieldset disabled={form.static_sections.includes('location')}><RepeatableField<Landmark> title="Nearby landmarks" items={form.landmarks} create={()=>({name:'',detail:'',category:'Other'})} onChange={v=>set('landmarks',v)} describe={v=>v.name||'New landmark'} render={(v,change)=><><label>Category<select value={v.category||'Other'} onChange={e=>change({...v,category:e.target.value})}>{[...new Set(['Stations & transport','Universities & education','Other',v.category||'Other'])].map(c=><option key={c}>{c}</option>)}</select></label><label>Landmark<input value={v.name} onChange={e=>change({...v,name:e.target.value})}/></label><label>Distance / description<input value={v.detail} onChange={e=>change({...v,detail:e.target.value})}/></label><IconPicker value={v.icon} fallback={landmarkIcon(v.name,v.category)} onChange={icon=>change({...v,icon})}/></>}/></fieldset><small>Location section · nearby sidebar · landmarks popup</small></section>
        </div>}</section>
@@ -745,7 +746,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
          <div className="accom-edit-card-body">
           <label>Address<input value={form.address} onChange={e=>set('address',e.target.value)}/></label>
           <div className="form-grid">
-           <label>City<input required value={form.city} onChange={e=>set('city',e.target.value)}/></label>
+           <label>City<input value={form.city} onChange={e=>set('city',e.target.value)}/></label>
            <label>Postcode<input value={form.postcode} onChange={e=>set('postcode',e.target.value)}/></label>
            <label>Country<input value={form.country} onChange={e=>set('country',e.target.value)}/></label>
            <label>Nearby university<input value={form.university} onChange={e=>set('university',e.target.value)}/></label>
@@ -777,9 +778,9 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
         <div className="ae-linked-location"><label>Starting price (automatic)<input readOnly value={linkedPrice}/></label><small>Calculated from eligible room inventory. The sidebar, archive and popups use this source.</small></div><div className="accom-room-editor-heading"><strong>Room inventory & tenancy plans</strong><span>{source?.rooms?.length||0} room records</span></div>
         {editedRooms.length?editedRooms.map(room=><div className="accom-room-editor-row" key={room.id}>
           <div><strong>{room.name}</strong><small>{room.room_type} · {room.availability} · {room.price===null?'Price on request':money(room.price,room.currency,room.price_period)}</small><small>{room.tenancies?.length||0} tenancy options</small></div>
-          <button type="button" className="outline tiny" onClick={()=>{if(dirty&&!window.confirm('Discard unsaved page changes to edit this room?'))return;editRoom(source?.rooms?.find(r=>r.id===room.id)||room)}}>Edit room</button>
+          <button type="button" className="outline tiny" disabled={busy} onClick={()=>void openRoomManager(room)}>Edit room</button>
         </div>):<p className="accom-fields-help">No room types have been entered for this property yet.</p>}
-        <button type="button" className="outline compact" disabled={!source} onClick={()=>{if(dirty&&!window.confirm('Discard unsaved page changes to manage rooms?'))return;editRoom(null)}}>Add / manage rooms and tenancy options</button>
+        <button type="button" className="outline compact" disabled={!source||busy} onClick={()=>void openRoomManager(null)}>Add / manage rooms and tenancy options</button>
        </div>}
        {activeSection==='rules'&&<div className="accom-fields-group">
         <RepeatableField<Pair> title="House rules and policies" items={form.policies} create={()=>({question:'',answer:'',popup:''})} onChange={v=>set('policies',v)} describe={v=>v.question||'New policy'} render={(v,change)=><><label>Policy title<input value={v.question} onChange={e=>change({...v,question:e.target.value})}/></label><label>Details<textarea rows={2} value={v.answer} onChange={e=>change({...v,answer:e.target.value})}/></label><label>View more popup content<textarea rows={4} value={v.popup??v.answer} onChange={e=>change({...v,popup:e.target.value})}/></label></>}/>

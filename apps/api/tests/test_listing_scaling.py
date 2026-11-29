@@ -31,3 +31,40 @@ def test_clean_listing_and_layout_duplication_are_isolated(client):
     html=BeautifulSoup(client.get(path+'/latest-preview',headers=auth).text,'html.parser')
     assert [x.get_text(strip=True) for x in html.select('#aeV2About .about-detail-reading h3')]==['Student life','Travel']
     assert 'New transport information.' in html.select_one('#aeV2About').get_text()
+
+def test_clean_listing_can_save_in_steps_and_publish_same_renderer(client):
+    from test_flow import PHOTO, DESC, room, getprop
+    auth=sign_in(client)
+    p=client.post('/api/admin/properties/draft',headers=auth,json={'name':'Stepwise residence','clean_start':True}).json()
+    path='/api/admin/properties/'+str(p['id'])
+    early=client.patch(path,headers=auth,json={**p,'description':'Work in progress'})
+    assert early.status_code==200,early.text
+    assert early.json()['city']==''
+    assert client.post(path+'/publish',headers=auth).status_code==422
+    p=client.patch(path,headers=auth,json={**early.json(),'city':'Birmingham','address':'10 Example Street','description':DESC,'gallery':[PHOTO],'noindex':False,'seo_title':'Stepwise residence SEO','meta_description':'Independent listing metadata.'}).json()
+    r=room(client,auth,p)
+    p=getprop(client,auth,p['id'])
+    locked=client.patch(path,headers=auth,json={**p,'static_sections':['rooms']}).json()
+    assert client.post(path+'/rooms',headers=auth,json={'name':'Blocked room','parent_edit_version':locked['edit_version']}).status_code==409
+    assert client.patch('/api/admin/rooms/'+str(r['id']),headers=auth,json={**r,'parent_edit_version':locked['edit_version']}).status_code==409
+    unlocked=client.patch(path,headers=auth,json={**locked,'static_sections':[]})
+    assert unlocked.status_code==200,unlocked.text
+    assert client.get('/property/'+p['slug']).status_code==404
+    live=client.post(path+'/publish',headers=auth)
+    assert live.status_code==200,live.text
+    page=client.get('/property/'+p['slug'])
+    assert page.status_code==200
+    soup=BeautifulSoup(page.text,'html.parser')
+    assert soup.h1.get_text(strip=True)==p['name']
+    assert soup.select_one('#roomList [data-room-id]')['data-room-id']==str(r['id'])
+    assert soup.select_one('meta[name=robots]')['content']=='index,follow'
+    assert page.headers['X-Robots-Tag']=='index,follow'
+    assert soup.title.get_text()=='Stepwise residence SEO'
+    assert soup.select_one('meta[name=description]')['content']=='Independent listing metadata.'
+    assert soup.select_one('link[rel=canonical]')['href'].endswith('/property/'+p['slug'])
+    assert client.get('/listings/birmingham').status_code==200
+    current=client.patch(path,headers=auth,json={**live.json(),'name':'Unpublished edits'})
+    assert current.status_code==200,current.text
+    assert BeautifulSoup(client.get('/property/'+p['slug']).text,'html.parser').h1.get_text(strip=True)==p['name']
+    assert client.post(path+'/archive',headers=auth).status_code==200
+    assert client.get('/property/'+p['slug']).status_code==404
