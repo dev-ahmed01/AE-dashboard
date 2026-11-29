@@ -553,7 +553,6 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  const groupDefinitions=[{name:'Property information',ids:['top']},{name:'Property content',ids:['gallery','overview','offers']},{name:'Facilities & location',ids:['amenities','location']},{name:'Rooms & pricing',ids:['rooms']},{name:'Booking information',ids:['rules','payments']},{name:'Student experience',ids:['ambassadors','faqs','reviews']},{name:'Automatically generated',ids:['similar-properties','enquiry']}]
  const sections=groupDefinitions.flatMap(group=>group.ids.filter(id=>ordered.includes(id)).flatMap(id=>{const section=allSections.find(x=>x.id===id);return section?[{...section,group:group.name}]:[]})).map((section,i)=>({...section,index:String(i+1).padStart(2,'0')}))
  const copyFields=contentSections.filter(section=>section.id===activeSection||(activeSection==='overview'&&section.id==='about')).flatMap(section=>section.fields).filter(field=>field.key!=='location.cta_link'&&!['about.detail_1','about.detail_2','about.room_guide_title','about.room_guide_note','about.rooms_cta_label','about.rooms_cta_link'].includes(field.key))
- const copyGroups=[...new Set(copyFields.map(field=>field.group))].map(name=>({name,fields:copyFields.filter(field=>field.group===name)}))
  const applyTemplateSample=(sample:Record<string,unknown>)=>{
   setForm(previous=>{
    const updated={...previous}
@@ -588,10 +587,8 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  const copyEditor=(<>
        {copyFields.length>0&&<div className="accom-copy-panel">
         
-        {copyGroups.map(group=><section key={group.name} className="accom-field-frame" aria-label={group.name}>
-          
-          <div className="accom-field-frame-content">
-            {group.fields.map(field=>{
+        <div className="accom-field-frame-content">
+            {copyFields.map(field=>{
               const value=form.content_overrides?.[field.key]??field.value
               return <label key={field.key} className={'accom-copy-field accom-copy-'+field.kind}>
                 <span>{field.label}</span>
@@ -608,7 +605,6 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
               </label>
             })}
           </div>
-        </section>)}
        </div>}
        {contentError&&<p className="error" role="alert">{contentError}</p>}
 
@@ -813,11 +809,6 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
        {activeSection==='location'&&<div className="accom-fields-group">
         <div className="ae-linked-location"><label>Property address<input readOnly value={[form.address,form.city,form.postcode,form.country].filter(Boolean).join(', ')}/></label><button type="button" className="outline tiny" onClick={()=>setActiveSection('top')}>Edit property address <ArrowRight size={14}/></button><small>Linked to Property identity. The address and map links update from the same record. Landmarks below are shared with the enquiry sidebar.</small></div>
         {linkedOpen?<small>Nearby landmarks are managed in Linked data above.</small>:<>{([false,true] as const).map(popupOnly=><RepeatableField<Landmark> key={String(popupOnly)} title={popupOnly?'Additional popup landmarks':'Visible on page'} items={form.landmarks.filter((r,i)=>(r.popup_only??i>=3)===popupOnly)} create={()=>({name:'',detail:'',category:'Other',popup_only:popupOnly})} onChange={rows=>set('landmarks',[...formRef.current.landmarks.map((r,i)=>({...r,popup_only:r.popup_only??i>=3})).filter(r=>r.popup_only!==popupOnly),...rows.map(r=>({...r,popup_only:popupOnly}))])} describe={v=>v.name||'New landmark'} render={(v,change)=><><label>Category<select value={v.category||'Other'} onChange={e=>change({...v,category:e.target.value})}>{[...new Set(['Universities & colleges','Stations & transport','Shopping & groceries','Other',v.category||'Other'])].map(c=><option key={c}>{c}</option>)}</select></label><label>Landmark<input value={v.name} onChange={e=>change({...v,name:e.target.value})}/></label><label>Distance / description<input value={v.detail} onChange={e=>change({...v,detail:e.target.value})}/></label>{!popupOnly&&<IconPicker value={v.icon} fallback={landmarkIcon(v.name,v.category)} onChange={icon=>change({...v,icon})}/>}<button type="button" className="outline tiny ae-visibility-move" onClick={()=>set('landmarks',formRef.current.landmarks.map((r,i)=>({...r,popup_only:r===v?!popupOnly:(r.popup_only??i>=3)})))}>{popupOnly?'Move to page':'Move to popup only'}</button></>}/>)}</>}
-       </div>}
-       {activeSection==='reviews'&&<div className="accom-fields-group">
-        <RepeatableField title="Student reviews" items={form.reviews} create={()=>({name:'',quote:'',source_url:''})} onChange={v=>set('reviews',v)} describe={v=>v.name||'New review'} help="Only enter reviews authorised for publication." render={(v,change)=><><label>Reviewer<input value={v.name} onChange={e=>change({...v,name:e.target.value})}/></label><label>Review<textarea rows={2} value={v.quote} onChange={e=>change({...v,quote:e.target.value})}/></label><label>Source URL<input type="url" value={v.source_url} onChange={e=>change({...v,source_url:e.target.value})}/></label></>}/>
-        <label>Review source URL<input type="url" value={form.review_source_url||''} onChange={e=>set('review_source_url',e.target.value)}/></label>
-        <div className="form-grid"><label>Review score (0–5)<input type="number" min="0" max="5" step=".1" value={form.review_score??''} onChange={e=>set('review_score',e.target.value?Number(e.target.value):null)}/></label><label>Review count<input type="number" min="0" value={form.review_count??''} onChange={e=>set('review_count',e.target.value?Number(e.target.value):null)}/></label></div>
        </div>}
        {activeSection==='similar-properties'&&<p className="accom-fields-help">Listings are selected from published properties using city and comparable room prices.</p>}
        {activeSection==='enquiry'&&<div className="ae-linked-location"><label>Property name<input readOnly value={form.name}/></label><label>Address<input readOnly value={linkedAddress}/></label><label>Starting price<input readOnly value={linkedPrice}/></label><button type="button" className="outline tiny" onClick={()=>setActiveSection('top')}>Edit property identity</button><button type="button" className="outline tiny" onClick={()=>setActiveSection('rooms')}>Edit room prices</button><button type="button" className="outline tiny" onClick={()=>setActiveSection('location')}>Edit nearby landmarks</button></div>}
