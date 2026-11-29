@@ -46,16 +46,17 @@ def _draft_list(key, value):
             continue
         record = {}
         expected = {
-            'policies': ('question', 'answer'),
-            'payment_policies': ('question', 'answer'),
+            'policies': ('question', 'answer','popup'),
+            'payment_policies': ('question', 'answer','popup'),
             'ambassadors': ('title', 'description', 'image_url', 'image_alt'),
             'faq': ('question', 'answer'),
-            'landmarks': ('name', 'detail', 'category'),
-            'offers': ('title', 'description', 'valid_until'),
+            'landmarks': ('name', 'detail', 'category','icon'),
+            'offers': ('title', 'description', 'icon'),
             'reviews': ('name', 'quote', 'source_url'),
         }.get(key, ())
         for field in expected:
             record[field] = str(item.get(field) or '')[:3500]
+        if key=='offers' and isinstance(item.get('more'),bool):record['more']=item['more']
         if any(record.values()):
             result.append(record)
     return result
