@@ -523,6 +523,7 @@ class LandmarkInput(BaseModel):
     detail: str = Field(default='',max_length=240)
     category: str = Field(default='Other',max_length=100)
     icon: str | None = Field(default=None,max_length=40)
+    popup_only: bool | None = None
 class OfferInput(BaseModel):
     title: str = Field(min_length=2,max_length=200)
     description: str = Field(min_length=2,max_length=2500)

@@ -101,7 +101,7 @@ def listing2_sample():
     address=full
     if postcode:address=re.sub(r',?\s*'+re.escape(postcode)+r'\s*$','',address,flags=re.I)
     if city and address.endswith(', '+city):address=address[:-(len(city)+2)]
-    landmarks=[{'name':value(el,'.ae-location-landmark-text strong'),'detail':value(el,'.ae-location-time')} for el in soup.select('.ae-location-landmark-list .ae-location-landmark')]
+    landmarks=[{'name':value(el,'.ae-location-landmark-text strong'),'detail':value(el,'.ae-location-time'),'popup_only':False} for el in soup.select('.ae-location-landmark-list .ae-location-landmark')]
     landmarks=[x for x in landmarks if x['name']]
     by_name={x['name'].casefold():x for x in landmarks}
     for group in soup.select('#aeLandmarksDialog .ae-landmark-category'):
@@ -110,7 +110,7 @@ def listing2_sample():
             name=value(el,'.ae-landmark-select strong');detail=value(el,'.ae-landmark-select small')
             if not name:continue
             key=name.casefold()
-            record=by_name.setdefault(key,{'name':name,'detail':detail})
+            record=by_name.setdefault(key,{'name':name,'detail':detail,'popup_only':True})
             record['category']=category
             if not record['detail']:record['detail']=detail
     landmarks=list(by_name.values())
@@ -126,7 +126,7 @@ def listing2_sample():
         for group in soup.select('#amenitiesDialog [data-amx-category="'+cat+'"] .ae-amx-subcategory'):
             for el in group.select('li'):
                 name=el.get_text(' ',strip=True);_,_,ic=amenity_defaults(name)
-                meta.append({'name':name,'category':cat,'group':value(group,'h3'),'icon':ic,'popup_only':name not in visible})
+                meta.append({'name':name,'category':cat,'group':value(group,'h3'),'icon':'check','popup_only':name not in visible})
     return {
         'content_overrides':{'amenities.meta':json.dumps(meta,ensure_ascii=False),'overview.popup_title':value(soup,'#aboutDetailTitle'),'overview.popup_body':'\n\n'.join(el.get_text(' ',strip=True) for el in soup.select('#aboutDetailsDialog .about-detail-reading h3,#aboutDetailsDialog .about-detail-reading p'))[:12000]},
         'city':city,'country':'United Kingdom','address':address,'postcode':postcode,

@@ -61,6 +61,7 @@ try {
   assert.equal(await page.locator('.accom-stack-section').count(),14,'All fourteen property sections must be visible');
   assert.equal(await page.locator('.ae-editor-category').count(),7,'Property editor must use seven logical categories');
   assert.equal(await page.locator('.ae-repeater-index').count(),0,'No separate repeater overview');
+  assert.equal(await page.getByText('Section content',{exact:true}).count(),0);
   assert.equal(await page.locator('.accom-editor-list-intro').count(),0,'Linked data is the first editor card');
   assert(await page.locator('.accom-stacked-sections > .ae-linked-data').isVisible());
   assert.equal(await page.locator('.accom-editor-right-panel').count(),1,'Preview, SEO, and Static must share the right-hand panel');
@@ -164,6 +165,8 @@ try {
   await page.getByRole('textbox',{name:'City',exact:true}).fill('Birmingham');
   await page.getByRole('textbox',{name:'Address',exact:true}).fill('10 Example Road');
   await page.getByRole('button',{name:/About property/}).click();
+  assert.equal(await page.getByText('Popup content sections',{exact:false}).count(),0);
+  assert(await page.getByRole('textbox',{name:'Popup content',exact:true}).isVisible());
   await page.getByRole('textbox',{name:'Overview / property description'}).fill(
     'A demonstration accommodation listing for testing the Category editing experience.'
   );
@@ -173,6 +176,7 @@ try {
   },null,{timeout:20000});
 
   await page.getByRole('button',{name:/Photo gallery/}).click();
+  assert.deepEqual(await page.locator('.accom-stack-expanded').getByRole('combobox',{name:'Photo category'}).first().locator('option').allTextContents(),['All photos','En suites','Studios','Shared spaces','Exterior']);
   await page.locator('.accom-stack-expanded').getByRole('button',{name:'Add another'}).click();
   await page.getByPlaceholder('https://example.com/photo.webp or upload below').last().fill('/accom-template/assets/ensuite.webp');
   await page.getByPlaceholder('Describe the actual image').last().fill('Illustrative accommodation interior');
@@ -343,6 +347,9 @@ try {
   await roomEditor.getByRole('textbox',{name:'Room name',exact:true}).fill('QA En Suite');
   await roomEditor.getByRole('button',{name:'Add tenancy',exact:true}).click();
   assert.equal(await roomEditor.locator('.tenancy-edit-card').count(),1);
+  await roomEditor.getByRole('textbox',{name:'Move in',exact:true}).fill('2027-09-01');
+  await roomEditor.getByRole('textbox',{name:'Move out',exact:true}).fill('2028-08-23');
+  assert((await roomEditor.locator('.ae-tenancy-linked').innerText()).includes('51 weeks'));
   await roomEditor.getByRole('button',{name:'Remove tenancy 1'}).click();
   await roomEditor.getByRole('button',{name:'Save room',exact:true}).click();
   await editor.waitFor({state:'visible',timeout:20000});

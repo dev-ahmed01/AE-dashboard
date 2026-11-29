@@ -57,6 +57,7 @@ def _draft_list(key, value):
         for field in expected:
             record[field] = str(item.get(field) or '')[:3500]
         if key=='offers' and isinstance(item.get('more'),bool):record['more']=item['more']
+        if key=='landmarks' and isinstance(item.get('popup_only'),bool):record['popup_only']=item['popup_only']
         if any(record.values()):
             result.append(record)
     return result
