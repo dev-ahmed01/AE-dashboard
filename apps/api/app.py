@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 import json
 import hashlib
 import io
+import csv
 import uuid
 import boto3
 from PIL import Image, UnidentifiedImageError
@@ -1142,6 +1143,75 @@ def create_property_draft(data:NewPropertyDraft,user:User=Depends(require_admin)
             db.add(Room(property_id=page.id,**_as_db(RoomInput(**sample))))
     log(db,user,'property.draft.create',str(page.id));db.commit();db.refresh(page)
     return prop_json(page,True,staff=True)
+
+class BulkListingInput(BaseModel):
+    csv_text:str=Field(min_length=1,max_length=200000)
+    copy_layout_id:int|None=Field(default=None,ge=1)
+    preview:bool=True
+
+@app.post('/api/admin/properties/bulk-draft')
+def bulk_property_drafts(data:BulkListingInput,user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    """Validate an entire batch before writing; no existing listing is modified."""
+    columns={'name':220,'city':120,'country':90,'address':500,'postcode':30,'university':180,'description':10000,'slug':220,'seo_title':250,'meta_description':400}
+    try:
+        reader=csv.DictReader(io.StringIO(data.csv_text.lstrip('\ufeff')),strict=True)
+        if not reader.fieldnames:raise HTTPException(422,'CSV must contain a header row')
+        names=[h.strip().lower() for h in reader.fieldnames]
+        if len(names)!=len(set(names)) or not {'name','city'}<=set(names) or not set(names)<=set(columns):
+            raise HTTPException(422,'Use unique supported column names, including name and city')
+        reader.fieldnames=names
+        rows=[]
+        for raw in reader:
+            if None in raw or any(v is None for v in raw.values()):raise HTTPException(422,f'CSV row {reader.line_num}: column count does not match header')
+            values={k:v.strip() for k,v in raw.items()}
+            if not any(values.values()):continue
+            rows.append((reader.line_num,values))
+            if len(rows)>100:raise HTTPException(422,'Import a maximum of 100 listings per batch')
+    except csv.Error as exc:raise HTTPException(422,'Invalid CSV: '+str(exc))
+    if not rows:raise HTTPException(422,'Add at least one property row')
+    source=db.get(Property,data.copy_layout_id) if data.copy_layout_id else None
+    if data.copy_layout_id and not source:raise HTTPException(404,'Source listing not found')
+    existing=db.execute(select(Property.name,Property.city,Property.country,Property.slug)).all()
+    used={r.slug for r in existing}
+    identities={(r.name.strip().casefold(),r.city.strip().casefold(),r.country.strip().casefold()) for r in existing}
+    config=_cms_defaults(db)
+    prepared=[]
+    for line,values in rows:
+        def invalid(message):raise HTTPException(422,f'CSV row {line}: {message}')
+        for key,value in values.items():
+            if len(value)>columns[key]:invalid(key+' is too long')
+        name=values['name'];city=values['city'];country=values.get('country') or 'United Kingdom'
+        if len(name)<3 or len(city)<2:invalid('Property name and city are required')
+        identity=(name.casefold(),city.casefold(),country.casefold())
+        if identity in identities:invalid('This property already exists or is duplicated in this batch')
+        identities.add(identity)
+        explicit=values.get('slug','')
+        base=slugify(explicit or (name+' '+city))[:220].strip('-')
+        if not base:invalid('Invalid URL slug')
+        candidate=base
+        if explicit and candidate in used:invalid('URL slug already exists')
+        suffix=2
+        while candidate in used:
+            candidate=base[:213]+'-'+str(suffix);suffix+=1
+        used.add(candidate)
+        prepared.append({**{k:v for k,v in values.items() if k not in ('slug','country')},'country':country,'slug':candidate})
+    if data.preview:return {'count':len(prepared),'rows':prepared,'created':False}
+    result=[]
+    try:
+        for values in prepared:
+            copy={**config['shared_copy'],'listing.clean_start':'1'}
+            if source:copy.update({k:v for k,v in (source.content_overrides or {}).items() if k in SHARED_COPY_KEYS})
+            page=Property(**values,content_overrides=copy,visual_styles=dict(source.visual_styles or {}) if source else {},
+                          section_order=list(source.section_order or NATIVE_LAYOUT_ORDER) if source else list(config['section_order']),
+                          static_sections=[],published=False,archived=False,is_demo=False,noindex=True)
+            db.add(page);db.flush()
+            log(db,user,'property.draft.create',str(page.id))
+            result.append({'id':page.id,'name':page.name,'city':page.city,'slug':page.slug})
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409,'A listing changed during import. Validate the batch again.')
+    return {'count':len(result),'rows':result,'created':True}
 
 @app.post('/api/admin/properties',status_code=201)
 def add_property(data:PropertyInput,user:User=Depends(require_admin),db:Session=Depends(get_db)):

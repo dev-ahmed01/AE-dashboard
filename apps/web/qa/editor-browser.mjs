@@ -349,6 +349,17 @@ try {
   await page.getByRole('button',{name:'Archive Listing',exact:true}).count().catch(()=>0);
   await page.locator('.accom-editor-site-sidebar').getByText('All Pages',{exact:true}).click();
   await editor.waitFor({state:'hidden',timeout:20000});
+  await page.getByRole('tab',{name:'Add Page'}).click();
+  await page.getByRole('button',{name:'Bulk create',exact:true}).click();
+  await page.getByRole('textbox',{name:'CSV data'}).fill('name,city\\nBulk QA North,Birmingham\\nBulk QA South,London'.replaceAll('\\n','\n'));
+  await page.getByRole('button',{name:'Validate CSV'}).click();
+  await page.getByText('2 valid listings',{exact:true}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Create 2 drafts'}).click();
+  await page.getByText('2 independent listing drafts created.',{exact:true}).waitFor({state:'visible'});
+  await page.getByRole('combobox',{name:'Filter by city'}).selectOption('Birmingham');
+  assert(await page.getByText('Bulk QA North',{exact:true}).isVisible());
+  assert.equal(await page.getByText('Bulk QA South',{exact:true}).count(),0);
+  await page.getByRole('combobox',{name:'Filter by city'}).selectOption('');
   await page.getByRole('button',{name:'Archive Listing',exact:true}).click();
   await page.getByRole('tab',{name:'Edit Template'}).click();
   await page.locator('.category-upload-drop input[type=file]').setInputFiles({
