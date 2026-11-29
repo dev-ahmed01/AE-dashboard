@@ -5,8 +5,8 @@ import RepeatableField from './RepeatableField'
 import IconPicker,{amenityRows,amenityDefaults,highlightIcon,landmarkIcon,type AmenityRecord} from './listing-icons'
 import AddPageWorkspace from './AddPageWorkspace'
 import BulkListingWorkspace from './BulkListingWorkspace'
-import VisualLayerPanel,{type VisualStyles} from './VisualLayerPanel'
-import CustomCanvasPanel,{type CustomLayer} from './CustomCanvasPanel'
+import {type VisualStyles} from './VisualLayerPanel'
+import {type CustomLayer} from './CustomCanvasPanel'
 import TenancyEditor, {type Tenancy} from './TenancyEditor'
 
 type Room={id:number;property_id:number;name:string;room_type:string;details:string;size_sqm:number|null;kitchen:string;bathroom:string;price:number|null;currency:string;price_period:string;available_from:string|null;availability:string;rate_checked_at:string|null;source_url:string;image_url:string;image_alt?:string;image_layout?:'regular'|'large';edit_version:number;active:boolean;tenancies?:Tenancy[]}
@@ -457,15 +457,8 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  const [previewLoading,setPreviewLoading]=useState(false)
  const [previewError,setPreviewError]=useState('')
  const [previewMode,setPreviewMode]=useState<'desktop'|'tablet'|'mobile'>('mobile')
- const [canvasMode,setCanvasMode]=useState(false)
- const [selectedLayer,setSelectedLayer]=useState('')
- const [zoom,setZoom]=useState(100)
- const [history,setHistory]=useState<{past:(typeof form)[];future:(typeof form)[]}>({past:[],future:[]})
  const formRef=useRef(form);formRef.current=form
- const historyRef=useRef(history);historyRef.current=history
- const commitForm=(next:typeof form)=>{const previous=formRef.current;if(JSON.stringify(previous)===JSON.stringify(next))return;const h={past:[...historyRef.current.past.slice(-39),previous],future:[]};historyRef.current=h;setHistory(h);formRef.current=next;setForm(next)}
- const undo=()=>{const h=historyRef.current;if(!h.past.length)return;const next=h.past[h.past.length-1];const changed={past:h.past.slice(0,-1),future:[formRef.current,...h.future]};historyRef.current=changed;setHistory(changed);formRef.current=next;setForm(next)}
- const redo=()=>{const h=historyRef.current;if(!h.future.length)return;const next=h.future[0];const changed={past:[...h.past,formRef.current],future:h.future.slice(1)};historyRef.current=changed;setHistory(changed);formRef.current=next;setForm(next)}
+ const commitForm=(next:typeof form)=>{if(JSON.stringify(formRef.current)===JSON.stringify(next))return;formRef.current=next;setForm(next)}
  const [sourceReference,setSourceReference]=useState(false)
  const [originalHtml,setOriginalHtml]=useState('')
  useEffect(()=>{let alive=true;apiText('/api/admin/cms/reference-layouts/property').then(html=>{if(alive)setOriginalHtml(html)}).catch(()=>{});return()=>{alive=false}},[])
@@ -588,9 +581,6 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
   return()=>{alive=false}
  },[source?.id])
  const updateCopy=(key:string,value:string)=>{const field=contentSections.flatMap(s=>s.fields).find(f=>f.key===key);if(field&&formRef.current.static_sections.includes(field.section))return;commitForm({...formRef.current,content_overrides:{...formRef.current.content_overrides,[key]:value}})}
- const updateStyle=(key:string,value:VisualStyles[string])=>{const field=contentSections.flatMap(s=>s.fields).find(f=>f.key===key);if(!field||formRef.current.static_sections.includes(field.section))return;const styles={...formRef.current.visual_styles};if(Object.keys(value).length)styles[key]=value;else delete styles[key];set('visual_styles',styles)}
- const selectLayer=(key:string)=>{if(!key){setSelectedLayer('');return}if(key.startsWith('custom.')){const layer=formRef.current.custom_layers.find(b=>'custom.'+b.id===key);if(layer){setSelectedLayer(key);setActiveSection(layer.section)}return}const field=contentSections.flatMap(s=>s.fields).find(f=>f.key===key);if(!field)return;setSelectedLayer(key);setActiveSection(field.section)}
- const updateCustomLayers=(next:CustomLayer[])=>{const locked=formRef.current.static_sections;const before=formRef.current.custom_layers.filter(b=>locked.includes(b.section));const after=next.filter(b=>locked.includes(b.section));if(JSON.stringify(before)!==JSON.stringify(after))return;set('custom_layers',next)}
  const copyEditor=(<>
        {copyFields.length>0&&<div className="accom-copy-panel">
         {copyGroups.map(group=><section key={group.name} className="accom-field-frame" aria-label={group.name}>
@@ -655,7 +645,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
   if(!node)return
   const resize=()=>{
    const width=previewMode==='desktop'?1280:previewMode==='tablet'?768:390
-   const scale=Math.max(.1,Math.min(1,(node.clientWidth-20)/width)*(canvasMode?zoom/100:1))
+   const scale=Math.max(.1,Math.min(1,(node.clientWidth-20)/width))
    setPreviewScale(scale)
    setPreviewHeight(Math.max(240,Math.floor((node.clientHeight-20)/scale)))
   }
@@ -663,7 +653,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
   const obs=new ResizeObserver(resize)
   obs.observe(node)
   return()=>obs.disconnect()
- },[previewMode,rightTab,canvasMode,zoom])
+ },[previewMode,rightTab])
  useEffect(()=>{
   if(!previewHtml)return
   const frame=previewFrameRef.current
@@ -673,7 +663,6 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
    frame.contentDocument?.querySelector(selector)?.scrollIntoView({block:'start',behavior:'instant'})
   }catch{ /* A browser can restrict frame access; the preview still renders. */ }
  },[activeSection,previewHtml])
- useEffect(()=>{if(!canvasMode||sourceReference||rightTab!=='preview')return;const frame=previewFrameRef.current;if(!frame)return;let doc:Document|null=null;let style:HTMLStyleElement|null=null;const clear=()=>{doc?.removeEventListener('click',click,true);style?.remove();doc=null;style=null};const click=(e:MouseEvent)=>{const node=(e.target as Element|null)?.closest?.('[data-ac-layer]');if(!node)return;e.preventDefault();e.stopImmediatePropagation();const keys=(node.getAttribute('data-ac-layer')||'').split(' ');if(keys[0])selectLayer(keys.includes(selectedLayer)?selectedLayer:keys[0])};const attach=()=>{clear();try{doc=frame.contentDocument;if(!doc?.head)return;style=doc.createElement('style');style.textContent='[data-ac-layer]{cursor:crosshair!important}[data-ac-layer]:hover{outline:2px solid #ed2024!important;outline-offset:3px}'+(selectedLayer?'[data-ac-layer~="'+selectedLayer.replace(/[^a-zA-Z0-9_.-]/g,'')+'"]{outline:3px solid #ed2024!important;outline-offset:4px}':'');doc.head.append(style);doc.addEventListener('click',click,true)}catch{}};attach();frame.addEventListener('load',attach);return()=>{frame.removeEventListener('load',attach);clear()}},[canvasMode,sourceReference,rightTab,previewHtml,selectedLayer,contentSections])
  const openFullPreview=()=>{
   if(sourceReference){
    window.open('https://skillsalazar.com/listing-page-2.html','_blank','noopener')
@@ -714,8 +703,6 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
     <div className="accom-editor-head-actions">
       <span className={'accom-editor-saving-state '+(dirty?'unsaved':'')}>{busy?'Saving…':dirty?'Unsaved changes':'Saved'}</span>
 
-      <button type="button" className="outline" aria-pressed={canvasMode} onClick={()=>{setCanvasMode(v=>!v);setRightTab('preview');setSourceReference(false)}}><Layers size={15}/> Visual editor</button>
-      <button type="button" className="outline" onClick={()=>document.getElementById('accom-seo-settings')?.scrollIntoView({block:'start',behavior:'smooth'})}><Search size={15}/> SEO settings</button>
       <button type="button" className="outline" onClick={source?.id?openLatestPreview:openFullPreview} disabled={!source?.id&&!previewHtml}> <ImageIcon size={15}/> Preview</button><button type="button" className="outline" disabled={!previewHtml||previewLoading} onClick={downloadDraft}><Download size={15}/> HTML</button>
       <button type="submit" form="accom-property-edit-form" className="primary" disabled={busy}><Check size={15}/>{busy?'Saving…':'Save draft'}</button>
     </div>
@@ -849,8 +836,6 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
          <button type="button" className="accom-editor-expand-preview" onClick={openFullPreview} disabled={!sourceReference&&!previewHtml} aria-label="Expand full preview" title="Open full page"><ArrowRight size={15}/></button>
         </div>
        </div>
-       {canvasMode&&!sourceReference&&<VisualLayerPanel sections={contentSections} selected={selectedLayer} onSelect={selectLayer} activeSection={activeSection} lockedSections={form.static_sections} values={form.content_overrides} styles={form.visual_styles} onCopy={updateCopy} onStyle={updateStyle} undo={undo} redo={redo} canUndo={history.past.length>0} canRedo={history.future.length>0} zoom={zoom} onZoom={setZoom}/>} 
-       {canvasMode&&!sourceReference&&<CustomCanvasPanel activeSection={activeSection} layers={form.custom_layers} selected={selectedLayer} locked={form.static_sections.includes(activeSection)} onSelect={selectLayer} onChange={updateCustomLayers} upload={uploadPhoto}/>}
        {sourceReference&&<div className="accom-original-section-picker"><label>Jump to section <select value={sourceSection} aria-label="Jump to page section" onChange={e=>jumpSource(e.target.value)}>{sourceSections.map(section=><option key={section.id} value={section.id}>{section.name}</option>)}</select></label></div>}
       <div className="ae-popup-inspector"><label>Preview popup<select aria-label="Preview popup" value={popupChoice} onChange={e=>inspectPopup(e.target.value)}><option value="">Select popup</option>{popupControls.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></label></div>
       <div className="accom-editor-preview-viewport" ref={previewContainerRef}>
