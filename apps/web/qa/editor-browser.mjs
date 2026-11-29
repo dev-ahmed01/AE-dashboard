@@ -60,9 +60,9 @@ try {
   assert(stacked.x+stacked.width <= preview.x+3,'Stacked forms must not overlap preview');
   assert.equal(await page.locator('.accom-stack-section').count(),14,'All fourteen property sections must be visible');
   assert.equal(await page.locator('.ae-editor-category').count(),7,'Property editor must use seven logical categories');
-  await page.locator('.ae-repeater-index summary').click();
-  assert(await page.locator('.ae-repeater-index-grid').getByRole('button',{name:/Amenities/}).isVisible());
-  await page.locator('.ae-repeater-index summary').click();
+  assert.equal(await page.locator('.ae-repeater-index').count(),0,'No separate repeater overview');
+  assert.equal(await page.locator('.accom-editor-list-intro').count(),0,'Linked data is the first editor card');
+  assert(await page.locator('.accom-stacked-sections > .ae-linked-data').isVisible());
   assert.equal(await page.locator('.accom-editor-right-panel').count(),1,'Preview, SEO, and Static must share the right-hand panel');
   assert.equal(await page.locator('.accom-editor-seo-section').count(),0,'No duplicated full-width SEO area');
   assert(preview.width>=300,'Preview is too narrow for desktop');
@@ -337,10 +337,13 @@ try {
   assert.equal(await page.frameLocator('iframe[title="Live property page visual preview"]').locator('#weGalGrid img').count(),0);
   await page.getByRole('textbox',{name:'Property name',exact:true}).fill('Clean QA Residence Updated');
   await page.locator('#accom-section-rooms > .accom-stack-toggle').click();
-  await page.getByRole('button',{name:'Add / manage rooms and tenancy options'}).click();
+  await page.getByRole('button',{name:'Add room type',exact:true}).click();
   const roomEditor=page.getByRole('dialog',{name:'Room editor'});
   await roomEditor.waitFor({state:'visible',timeout:20000});
   await roomEditor.getByRole('textbox',{name:'Room name',exact:true}).fill('QA En Suite');
+  await roomEditor.getByRole('button',{name:'Add tenancy',exact:true}).click();
+  assert.equal(await roomEditor.locator('.tenancy-edit-card').count(),1);
+  await roomEditor.getByRole('button',{name:'Remove tenancy 1'}).click();
   await roomEditor.getByRole('button',{name:'Save room',exact:true}).click();
   await editor.waitFor({state:'visible',timeout:20000});
   assert.equal(await page.getByRole('textbox',{name:'Property name',exact:true}).inputValue(),'Clean QA Residence Updated');

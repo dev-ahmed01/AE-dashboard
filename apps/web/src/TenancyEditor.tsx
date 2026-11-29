@@ -1,5 +1,5 @@
 import React from 'react'
-import {ArrowUp,ArrowDown,Copy,Trash2} from 'lucide-react'
+import {ArrowUp,ArrowDown,Copy,Trash2,Plus} from 'lucide-react'
 
 export type Tenancy={weeks:number;start:string;end:string;weekly:number|null;availability:string;illustrative:boolean}
 
@@ -10,8 +10,8 @@ export default function TenancyEditor({value,onChange,roomPrice=null,currency='G
  return <section className="tenancy-editor">
   <div className="tenancy-editor-heading"><div><strong>Tenancy options</strong>
    <small>Each room can have multiple contract lengths. Rates marked illustrative cannot be published.</small></div>
-   <button type="button" className="outline" disabled={items.length>=12}
-     onClick={()=>onChange([...items,{weeks:51,start:'',end:'',weekly:null,availability:'Confirm availability',illustrative:false}])}>+ Add tenancy</button></div>
+   <button type="button" className="outline ae-add-plus" aria-label="Add tenancy" title="Add tenancy" disabled={items.length>=12}
+     onClick={()=>onChange([...items,{weeks:51,start:'',end:'',weekly:null,availability:'Confirm availability',illustrative:false}])}><Plus size={18}/></button></div>
   {items.map((t,i)=><fieldset key={i} className="tenancy-edit-card">
    <legend>Tenancy {i+1}</legend>
    <div className="ae-tenancy-actions"><button type="button" className="outline tiny" disabled={items.length>=12} aria-label={'Duplicate tenancy '+(i+1)} onClick={()=>{const next=[...items];next.splice(i+1,0,{...t});onChange(next)}}><Copy size={14}/></button><button type="button" className="outline tiny" disabled={i===0} aria-label={'Move tenancy '+(i+1)+' up'} onClick={()=>move(i,-1)}><ArrowUp size={14}/></button><button type="button" className="outline tiny" disabled={i===items.length-1} aria-label={'Move tenancy '+(i+1)+' down'} onClick={()=>move(i,1)}><ArrowDown size={14}/></button><button className="outline tiny" type="button" aria-label={'Remove tenancy '+(i+1)} onClick={()=>onChange(items.filter((_,j)=>i!==j))}><Trash2 size={14}/></button></div>
