@@ -355,7 +355,7 @@ try {
   await page.getByRole('button',{name:'Validate CSV'}).click();
   await page.getByText('2 valid listings',{exact:true}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Create 2 drafts'}).click();
-  await page.getByText('2 independent listing drafts created.',{exact:true}).waitFor({state:'visible'});
+  await page.locator('.admin-message[role="status"]').filter({hasText:'2 independent listing drafts created.'}).waitFor({state:'visible'});
   await page.getByRole('combobox',{name:'Filter by city'}).selectOption('Birmingham');
   assert(await page.getByText('Bulk QA North',{exact:true}).isVisible());
   assert.equal(await page.getByText('Bulk QA South',{exact:true}).count(),0);
