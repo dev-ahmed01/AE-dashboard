@@ -23,7 +23,7 @@ def test_latest_property_is_real_data_and_staged(client):
     assert client.get(f"/api/admin/properties/{draft_page['id']}/latest-preview").status_code==401
     preview=client.get(f"/api/admin/properties/{draft_page['id']}/latest-preview",headers=auth)
     assert preview.status_code==200
-    assert 'Staff preview' in preview.text
+    assert 'Staff preview' not in preview.text
     draft_html=BeautifulSoup(preview.text,'html.parser')
     assert draft_html.select_one('meta[name=robots]')['content']=='noindex,nofollow'
     assert draft_html.select_one('#aeV2Form button[type=submit]').has_attr('disabled')

@@ -83,10 +83,18 @@ try {
     'Original sticky pricing sidebar must be intact');
   assert.equal(await page.frameLocator('iframe[title="Live property page visual preview"]').locator('#weGalGrid .we-tile').count(),5,
     'Unfilled admin preview displays original sample gallery, explicitly labeled as a template example');
-  await page.locator('.accom-template-sample-note').waitFor();
+  assert.equal(await page.locator('.accom-template-sample-note').count(),0);
   assert.equal(await page.getByRole('textbox',{name:'Address',exact:true}).inputValue(),'15 Wood Street');
   assert.equal(await page.getByRole('textbox',{name:'City',exact:true}).inputValue(),'Kingston upon Thames');
   await page.screenshot({path:'qa/evidence/exact-master-draft-preview-loaded.png'});
+  await page.locator('.accom-editor-head-actions').getByRole('button',{name:'Preview',exact:true}).click();
+  const fullFrame=page.locator('iframe[title="Database-connected Listing Page 2"]');
+  await fullFrame.waitFor({state:'visible',timeout:20000});
+  const frameSize=await fullFrame.boundingBox();
+  assert(frameSize&&frameSize.height>700,'Full page preview must occupy the viewport');
+  assert.equal(await page.frameLocator('iframe[title="Database-connected Listing Page 2"]').locator('.ae-v2-preview').count(),0);
+  await page.getByRole('dialog',{name:'Listing Page 2 database preview'}).getByRole('button',{name:'Close',exact:true}).click();
+  await fullFrame.waitFor({state:'detached'});
   const draftFrame = page.frameLocator('iframe[title="Live property page visual preview"]');
   await draftFrame.locator('#weGalGrid .we-tile').first().click();
   await draftFrame.locator('#aeV2Gallery').waitFor({state:'visible',timeout:10000});
@@ -252,7 +260,7 @@ try {
   await page.getByRole('combobox',{name:'Template',exact:true}).selectOption('-1');
   await page.getByRole('button',{name:'Add Page'}).click();
   await editor.waitFor({state:'visible',timeout:20000});
-  await page.locator('.accom-template-sample-note').waitFor({state:'visible',timeout:20000});
+  assert.equal(await page.locator('.accom-template-sample-note').count(),0);
   assert.equal(await page.getByRole('textbox',{name:'City',exact:true}).inputValue(),
     'Kingston upon Thames','The inspected original city must fill the demo field');
   assert.equal(await page.getByRole('textbox',{name:'Address',exact:true}).inputValue(),

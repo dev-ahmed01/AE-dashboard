@@ -43,7 +43,7 @@ def test_draft_is_original_master_not_the_old_simplified_template():
     assert dom.select_one('script[src="/accom-template/original-integration.js"]')
     assert dom.select_one('script#accom-property-data')
     assert len(dom.select("section.gallery > .gallery-tile")) == 5
-    assert dom.select_one(".accom-master-preview-note")
+    assert not dom.select_one(".accom-master-preview-note")
     assert dom.select_one(".property-heading h1").get_text(strip=True) == "Test Residence"
 
 

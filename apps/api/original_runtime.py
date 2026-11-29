@@ -125,10 +125,6 @@ def _photos(soup, photos, preview):
     if not count:
         for el in soup.select("[data-open-gallery], [data-open-image], [data-open-category]"):
             el["disabled"] = ""
-    if sample:
-        label = soup.new_tag("p", attrs={"class": "accom-master-preview-note", "role": "status"})
-        label.string = "Template sample photos · Add your property's approved images before publishing"
-        gallery.insert_after(label)
     # Master inline source uses data-asset on all secondary sample thumbnails. They
     # are shown in *preview* for layout fidelity and hidden on real listings without media.
     for el in soup.select("#tours .photo-category-grid button"):

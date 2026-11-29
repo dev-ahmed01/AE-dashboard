@@ -45,5 +45,5 @@ def test_draft_previews_empty_data_without_required_field_errors(client):
     assert result.status_code == 200, result.text
     page = BeautifulSoup(result.text,'html.parser')
     assert page.select_one('.property-heading h1').get_text(strip=True) == 'Fresh Draft'
-    assert page.select_one('.accom-master-preview-note') is not None
+    assert page.select_one('.accom-master-preview-note') is None
     assert page.select_one('script#accom-property-data') is not None

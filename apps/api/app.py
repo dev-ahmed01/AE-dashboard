@@ -371,6 +371,9 @@ def startup():
         elif demo and demo.active:
             demo.active=False;demo.auth_version+=1;db.commit()
 
+    if APP_ENVIRONMENT=='production':
+        _reset_old_listing_drafts()
+
     if APP_ENVIRONMENT=='development' and os.getenv('SEED_ACCOM_DEMO')=='1':
         with SessionLocal() as db:
             seed_kingston(db,Property,Room)
@@ -736,13 +739,14 @@ def readiness():
             )
             if not revisions or revisions != _migration_heads():
                 raise ValueError('Database schema differs from deployed revision')
+            reset=db.scalar(select(Audit.reference).where(Audit.event==_RESET_EVENT).limit(1)) if APP_ENVIRONMENT=='production' else None
         # The media bucket can be created on the first upload; test object-store
         # connectivity without changing or creating user data in a health check.
         _s3().list_buckets()
     except Exception:
         # Never put database URLs, bucket names, provider errors or secrets in replies.
         raise HTTPException(status_code=503, detail='Service unavailable') from None
-    return {'status':'ready'}
+    return {'status':'ready',**({'listing_reset':reset} if reset else {})}
 
 @app.post('/api/auth/register',status_code=201)
 def register(data:Registration,request:Request,db:Session=Depends(get_db)):
@@ -1086,10 +1090,6 @@ def reference_layout(kind:str,_:User=Depends(require_admin)):
     if soup.head:
         policy=soup.new_tag('meta',attrs={'http-equiv':'Content-Security-Policy','content':REFERENCE_CSP})
         soup.head.insert(0,policy)
-    if soup.body:
-        banner=soup.new_tag('div',attrs={'role':'note','style':'position:sticky;top:0;z-index:99999;background:#161616;color:white;text-align:center;padding:10px;font:12px Arial'})
-        banner.string='STAFF DESIGN REFERENCE — sample content, inactive controls, not a published listing'
-        soup.body.insert(0,banner)
     return HTMLResponse(str(soup),headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow','Content-Security-Policy':REFERENCE_CSP+'; sandbox'})
 
 class NewPropertyDraft(BaseModel):
@@ -1239,21 +1239,50 @@ def restore_property(id:int,user:User=Depends(require_manager),db:Session=Depend
     p.published_snapshot=None;p.published_version=None
     log(db,user,'property.restore',str(id));db.commit();return prop_json(p,True,staff=True)
 
+_RESET_EVENT='cms.listing_draft_reset.20261129'
+_RESET_CUTOFF=datetime(2026,11,29,13,45,tzinfo=timezone.utc)
+
+def _delete_unlinked_property(db,p,user):
+    room_ids=select(Room.id).where(Room.property_id==p.id)
+    linked=db.scalar(select(Enquiry.id).where(or_(Enquiry.property_id==p.id,Enquiry.room_id.in_(room_ids))).limit(1))
+    saved=db.scalar(select(SavedProperty.id).where(SavedProperty.property_id==p.id).limit(1))
+    if linked or saved:raise HTTPException(409,'This listing has enquiries or student saves. Archive it to preserve those records.')
+    # Delete dependent rows before the parent, including production FK constraints.
+    binding=db.get(SharedBinding,p.id)
+    if binding:db.delete(binding);db.flush()
+    log(db,user,'property.delete',str(p.id))
+    db.delete(p)
+    db.flush()
+
+def _reset_old_listing_drafts():
+    """One-time authorized cleanup of the two existing test drafts shown in the dashboard.
+    Match exact slugs, unpublished state and pre-request timestamp; never delete live or linked records.
+    The audit marker and deletes commit atomically and prevent repeat cleanup on restart.
+    """
+    with SessionLocal() as db:
+        admin=db.scalar(select(User).where(User.email==ADMIN_EMAIL.lower(),User.role=='admin').with_for_update())
+        if not admin:return
+        if db.scalar(select(Audit.id).where(Audit.event==_RESET_EVENT).limit(1)):return
+        rows=db.scalars(select(Property).where(Property.slug.in_(['page-1','page-2']),Property.published.is_(False),Property.updated_at<=_RESET_CUTOFF).with_for_update()).all()
+        removed=0
+        skipped=0
+        for p in rows:
+            try:
+                with db.begin_nested():_delete_unlinked_property(db,p,admin)
+                removed+=1
+            except (HTTPException,IntegrityError):skipped+=1
+        log(db,admin,_RESET_EVENT,f'removed={removed};skipped={skipped}')
+        db.commit()
+
 @app.delete('/api/admin/properties/{id}')
 def delete_property(id:int,edit_version:int=Query(...,ge=1),user:User=Depends(require_manager),db:Session=Depends(get_db)):
     p=db.scalar(select(Property).where(Property.id==id).with_for_update())
     if not p:raise HTTPException(404,'Page not found')
     if p.edit_version!=edit_version:raise HTTPException(409,'Page changed. Refresh before deleting.')
     if p.published:raise HTTPException(409,'Archive the published listing before permanently deleting it.')
-    room_ids=select(Room.id).where(Room.property_id==id)
-    linked=db.scalar(select(Enquiry.id).where(or_(Enquiry.property_id==id,Enquiry.room_id.in_(room_ids))).limit(1))
-    saved=db.scalar(select(SavedProperty.id).where(SavedProperty.property_id==id).limit(1))
-    if linked or saved:raise HTTPException(409,'This listing has enquiries or student saves. Archive it to preserve those records.')
-    binding=db.get(SharedBinding,id)
-    if binding:db.delete(binding)
-    log(db,user,'property.delete',str(id))
-    db.delete(p)
-    try:db.commit()
+    try:
+        _delete_unlinked_property(db,p,user)
+        db.commit()
     except IntegrityError:
         db.rollback()
         raise HTTPException(409,'This listing has linked records. Keep it archived instead.')

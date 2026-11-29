@@ -323,3 +323,12 @@
 .ae-linked-inline-group .ae-linked-rate{display:block}
 .ae-linked-rate>strong{display:none}
 .ae-template-draft-label.accom-template-sample-note{display:inline-flex;width:auto;align-items:center;margin:0;padding:4px 9px;border:1px solid #e5dfda;background:#f5f2ef;border-radius:20px;color:#675f59;font-size:11px;line-height:1.2;font-weight:600}
+
+/* Keep the dropdown outside the table's clipping scroll container, and make full previews viewport-sized. */
+.category-shell .category-row-action-dropdown{position:fixed;top:auto;right:8px;z-index:190;max-height:calc(100dvh - 16px);overflow:auto}
+.category-shell .category-row-action-menu:not([open]) .category-row-action-dropdown{display:none}
+.category-shell .ae-bulk-delete{color:#c91b20;border-color:#f0b9b9}
+.category-preview-overlay{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;min-height:0!important;overflow:hidden!important;display:flex!important;flex-direction:column!important;z-index:500!important;background:#fff}
+.category-preview-overlay>.category-preview-bar{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 20px;background:#161616;color:#fff}
+.category-preview-overlay>.category-preview-bar .outline{display:inline-flex!important;align-items:center;justify-content:center;gap:8px;min-height:36px;background:#fff!important;color:#161616!important;border:1px solid #e5e2de!important}
+.category-preview-overlay>iframe.category-preview-full{display:block!important;flex:1 1 0!important;width:100%!important;height:0!important;min-height:0!important;max-height:none!important;border:0!important;background:#fff}
