@@ -62,6 +62,14 @@ try {
   assert.equal(await page.locator('.ae-editor-category').count(),7,'Property editor must use seven logical categories');
   assert.equal(await page.locator('.ae-repeater-index').count(),0,'No separate repeater overview');
   assert.equal(await page.getByText('Section content',{exact:true}).count(),0);
+  await page.locator('#accom-section-reviews > button').click();
+  const reviewPanel=page.locator('#accom-section-panel-reviews');
+  assert(await reviewPanel.isVisible(),'Review heading remains editable');
+  for(const label of ['Review source URL','Review score (0–5)','Review count','Only enter reviews authorised for publication.','Section content','Headings & copy']) {
+    assert.equal(await reviewPanel.getByText(label,{exact:true}).count(),0,'Remove '+label+' from review editor');
+  }
+  assert.equal(await reviewPanel.locator('.accom-field-frame').count(),0,'No redundant copy group wrappers');
+  await page.locator('#accom-section-reviews > button').click();
   assert.equal(await page.locator('.accom-editor-list-intro').count(),0,'Linked data is the first editor card');
   assert(await page.locator('.accom-stacked-sections > .ae-linked-data').isVisible());
   assert.equal(await page.locator('.accom-editor-right-panel').count(),1,'Preview, SEO, and Static must share the right-hand panel');
