@@ -241,7 +241,6 @@ class ContentTemplate(Base):
     sections:Mapped[list]=mapped_column(JSON,default=list)
     fields:Mapped[list]=mapped_column(JSON,default=list)
     approved:Mapped[bool]=mapped_column(Boolean,default=False)
-    retired:Mapped[bool]=mapped_column(Boolean,default=False,nullable=False)
     updated_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
 
 class EditorialPage(Base):
@@ -1644,8 +1643,16 @@ def _extract_template(source):
 def _template_revision(t):
     return hashlib.sha256(json.dumps([t.source_html,t.sections,t.fields,t.approved],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
+# Keep historical rows for dependent pages and rollback; no schema change.
+TEMPLATE_RESET_AT=datetime(2026,11,29,13,19,24,tzinfo=timezone.utc) if APP_ENVIRONMENT=='production' else None
+def _template_retired(t):
+    if TEMPLATE_RESET_AT is None or t.updated_at is None:return False
+    stamp=t.updated_at
+    if stamp.tzinfo is None:stamp=stamp.replace(tzinfo=timezone.utc)
+    return stamp<=TEMPLATE_RESET_AT
+
 def _template_info(t):
-    return {'id':t.id,'name':t.name,'approved':t.approved,'retired':t.retired,'sections':t.sections,'fields':t.fields,'revision':_template_revision(t)}
+    return {'id':t.id,'name':t.name,'approved':t.approved,'retired':_template_retired(t),'sections':t.sections,'fields':t.fields,'revision':_template_revision(t)}
 
 def _editorial_info(p):
     return {'id':p.id,'kind':'editorial','page_module':p.page_module,'template_id':p.template_id,'title':p.title,'slug':p.slug,'values':p.values,'seo_title':p.seo_title,'meta_description':p.meta_description,'noindex':p.noindex,'published':p.published,'archived':p.archived,'edit_version':p.edit_version,'published_version':p.published_version,'has_unpublished_changes':bool(p.published and p.published_version!=p.edit_version)}
@@ -1718,6 +1725,7 @@ class TemplateMappingInput(BaseModel):
 def update_template(id:int,data:TemplateMappingInput,user:User=Depends(require_manager),db:Session=Depends(get_db)):
     t=db.get(ContentTemplate,id)
     if not t:raise HTTPException(404,'Template not found')
+    if _template_retired(t):raise HTTPException(409,'This template was retired during the Listing Page 2 reset')
     expected={f['key']:f for f in t.fields}
     if {f.get('key') for f in data.fields}!=set(expected):raise HTTPException(422,'The original field mapping must be preserved')
     updated=[]
@@ -1810,6 +1818,7 @@ def _edit_template_structure(target,operation,section_id='',ordered_ids=None,sou
 def fork_template(id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
     t=db.get(ContentTemplate,id)
     if not t:raise HTTPException(404,'Template not found')
+    if _template_retired(t):raise HTTPException(409,'This template was retired during the Listing Page 2 reset')
     copy=ContentTemplate(name=(t.name[:145]+' (copy)'),source_html=t.source_html,sections=t.sections,fields=t.fields,approved=False)
     db.add(copy);db.flush();log(db,user,'template.fork',str(copy.id));db.commit()
     return _template_info(copy)
@@ -1818,10 +1827,12 @@ def fork_template(id:int,user:User=Depends(require_manager),db:Session=Depends(g
 def edit_template_sections(id:int,data:TemplateSectionInput,user:User=Depends(require_manager),db:Session=Depends(get_db)):
     t=db.scalar(select(ContentTemplate).where(ContentTemplate.id==id).with_for_update())
     if not t:raise HTTPException(404,'Template not found')
+    if _template_retired(t):raise HTTPException(409,'This template was retired during the Listing Page 2 reset')
     if data.revision!=_template_revision(t):raise HTTPException(409,'Template changed. Reload it before editing.')
     if db.scalar(select(EditorialPage.id).where(EditorialPage.template_id==id).limit(1)):
         raise HTTPException(409,'Template is in use. Duplicate the template before changing its structure.')
     source=db.get(ContentTemplate,data.source_template_id) if data.source_template_id is not None else None
+    if source and _template_retired(source):raise HTTPException(409,'Source template was retired')
     t.source_html,t.sections,t.fields=_edit_template_structure(t,data.operation,data.section_id,data.ordered_section_ids,source)
     t.approved=False
     t.updated_at=datetime.now(timezone.utc)
@@ -1853,7 +1864,7 @@ def get_editorial_pages(_:User=Depends(require_admin),db:Session=Depends(get_db)
 @app.post('/api/admin/pages',status_code=201)
 def create_editorial_page(data:EditorialInput,user:User=Depends(require_admin),db:Session=Depends(get_db)):
     t=db.get(ContentTemplate,data.template_id)
-    if not t or not t.approved or t.retired:raise HTTPException(422,'Choose an approved template')
+    if not t or not t.approved or _template_retired(t):raise HTTPException(422,'Choose an approved template')
     slug=slugify(data.slug or data.title)
     if not slug or db.scalar(select(EditorialPage).where(EditorialPage.slug==slug)):raise HTTPException(409,'Page slug in use')
     allowed={f['key'] for f in t.fields if f['mode']=='page'}
