@@ -633,3 +633,102 @@
 @media(max-width:1100px){.accom-page-editor .accom-editor-content-grid{grid-template-columns:minmax(0,1fr) minmax(270px,.9fr);gap:12px}.ae-seo-card{padding:16px}}
 @media(max-width:980px){.accom-page-editor .accom-editor-content-grid,.ae-seo-layout{grid-template-columns:minmax(0,1fr)}.accom-page-editor .accom-editor-seo-section{padding:20px}}
 @media(max-width:550px){.accom-page-editor .accom-editor-seo-section{padding:14px}.accom-page-editor .accom-stacked-sections{padding:6px}.accom-page-editor .accom-stack-toggle{padding:12px 8px;gap:8px}.ae-seo-card{padding:14px}.accom-page-editor .accom-editor-right-panel{padding:8px}}
+
+
+/* Shared Workspace page-editor visual language, ported from Dashboard-WE.
+   Keep Accom's data controls and scope all overrides to its property editor. */
+.accom-editor-shell .accom-editor-content{background:#f9f7f5}
+.accom-page-editor .accom-editor-header{align-items:flex-start;gap:25px;margin-bottom:23px;padding:0}
+.accom-page-editor .accom-editor-title-line h1{font-size:29px;line-height:1.15;letter-spacing:-.035em}
+.accom-page-editor .accom-editor-back{color:#ed2024;font-size:12px;font-weight:700;margin-bottom:12px}
+.accom-page-editor .accom-editor-head-actions{gap:8px;flex-wrap:wrap;align-items:center}
+.accom-page-editor .accom-editor-head-actions button{min-height:42px;border-radius:11px;font-size:11px}
+.we-accom-content-panel{border:1px solid #e9e3df;border-radius:18px;background:#fff;padding:27px 29px;min-width:0}
+.we-accom-panel-head{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:19px}
+.we-accom-panel-head small{color:#ed2024;font:800 10px Poppins,sans-serif;letter-spacing:.12em}
+.we-accom-panel-head h2{font:750 24px/1.2 'Bricolage Grotesque',sans-serif;letter-spacing:-.035em;color:#272320;margin:7px 0}
+.we-accom-panel-head p{font:400 12px/1.6 Poppins,sans-serif;color:#8b817b;margin:0}
+.we-accom-panel-head>span{white-space:nowrap;border-radius:999px;padding:8px 12px;background:#f7f0eb;color:#8c5747;font:700 10px Poppins,sans-serif}
+.accom-page-editor .accom-editor-content-grid{grid-template-columns:minmax(0,1.18fr) minmax(300px,.82fr);gap:18px}
+.accom-page-editor .accom-stacked-sections{padding:0;border-radius:12px;overflow:hidden}
+.accom-page-editor .ae-linked-data{margin:10px;border-radius:12px}
+.accom-page-editor .accom-stack-section{background:#fff}
+.accom-page-editor .accom-stack-toggle{padding:16px;min-height:67px;gap:11px;background:#fff}
+.accom-page-editor .accom-stack-index{min-width:19px;width:auto;background:none;border:0;padding:0;font-size:11px;color:#ed2024}
+.accom-page-editor .accom-stack-heading strong{font-size:13px;font-weight:750;color:#282320}
+.accom-page-editor .accom-stack-heading small{font-size:10px;color:#8f847e}
+.accom-page-editor .accom-stack-chevron{color:#a1938a;transform:none}
+.accom-page-editor .accom-stack-section.expanded .accom-stack-chevron{transform:rotate(90deg)}
+.accom-page-editor .ae-editor-category{font-size:11px;margin:0;padding:10px 16px;background:#f8f6f4;color:#8b817b;font-weight:650}
+.accom-page-editor .accom-stack-expanded{padding:12px;background:#faf9f8}
+.accom-page-editor .accom-editor-fields-body{gap:12px}
+.accom-page-editor .accom-field-frame,.accom-page-editor .accom-edit-card,.accom-page-editor .repeater-group{border-radius:12px;border:1px solid #e9e3df;background:#fff;box-shadow:0 2px 10px #19110d05}
+.accom-page-editor .accom-field-frame-title,.accom-page-editor .accom-edit-card-heading{display:flex;justify-content:flex-start;align-items:center;gap:11px;padding:12px 14px;background:#f9f8f7;border-bottom:1px solid #ebe6e3}
+.accom-page-editor .accom-edit-card-number{width:31px;height:31px;display:grid;place-items:center;background:#f4efec;color:#7b6159;border-radius:9px;font-size:11px;font-weight:800}
+.accom-page-editor .accom-field-frame-title strong,.accom-page-editor .accom-edit-card-heading strong{font-size:13px;font-weight:750}
+.accom-page-editor .accom-edit-card-heading p{font-size:10px;color:#8f8179}
+.accom-page-editor .accom-field-frame-content,.accom-page-editor .accom-edit-card-body{padding:14px;gap:15px}
+.accom-page-editor .accom-editor-fields-body label,.accom-page-editor .accom-copy-field>span{font-size:11px;font-weight:700;line-height:1.5;color:#332e29}
+.accom-page-editor .accom-editor-fields-body input:not([type=checkbox]):not([type=radio]):not([type=file]),.accom-page-editor .accom-editor-fields-body textarea,.accom-page-editor .accom-editor-fields-body select{font:500 12px/1.5 Poppins,sans-serif!important;border:1px solid #e3deda;border-radius:10px;min-height:44px!important;padding:11px 13px!important}
+.accom-page-editor .accom-editor-fields-body input:focus,.accom-page-editor .accom-editor-fields-body textarea:focus{outline:3px solid #ffb90033;outline-offset:0;border-color:#ed2024}
+.accom-page-editor .accom-editor-right-panel{position:sticky;top:17px;height:auto;min-height:0;max-height:none;border-radius:14px;padding:15px;box-shadow:0 10px 28px #16161608;overflow:visible}
+.accom-editor-form .accom-editor-content-grid .accom-editor-right-panel .accom-editor-preview{height:auto;min-height:0;max-height:none;position:static;display:flex;flex-direction:column;gap:9px;padding:0;border:0}
+.accom-page-editor .accom-editor-right-tabs{margin-bottom:12px;border-radius:8px;flex:none}
+.accom-page-editor .accom-editor-preview-head{padding:0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex:none}
+.accom-page-editor .accom-editor-preview-label h3{font-size:16px;font-weight:750}
+.accom-page-editor .accom-editor-preview-label small{font-size:11px}
+.we-accom-preview-actions{display:grid;gap:5px}
+.we-accom-preview-actions button{min-height:31px;font-size:10px;padding:6px 9px;white-space:nowrap}
+.we-accom-preview-tip{font-size:10px;line-height:1.5;padding:9px 11px;border-radius:9px;background:#fff9ea;border:1px solid #f1e3c1;color:#85715a}
+.accom-page-editor .accom-editor-preview-controls{flex-wrap:wrap;justify-content:flex-start;gap:5px;flex:none}
+.accom-page-editor .ae-popup-inspector{padding:0;border:0;flex:none}
+.accom-page-editor .ae-popup-inspector label{font-size:11px}
+.accom-page-editor .ae-popup-inspector select{min-height:35px;font-size:11px}
+.accom-editor-form .accom-editor-right-panel .accom-editor-preview-viewport{height:min(58vh,550px);min-height:370px;flex:none;border-radius:10px;padding:0;background:#faf9f8;border:1px solid #e9e3e0}
+.accom-page-editor .accom-editor-preview-paper{box-shadow:none;border:0;border-radius:0}
+.we-accom-preview-foot{display:block;font-size:10px;color:#928983;text-align:right}
+.accom-page-editor .accom-right-static{max-height:65vh;overflow:auto}
+}
+.accom-page-editor .repeater-heading{padding:13px 15px;background:#f7f4f2}
+.accom-page-editor .repeater-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0;background:none;border:0}
+.accom-page-editor .repeater-toggle>span{display:grid;gap:4px;min-width:0}
+.accom-page-editor .repeater-toggle strong{font-size:12px}
+.accom-page-editor .repeater-toggle small{font-size:10px;color:#8f837c;font-weight:400;line-height:1.4}
+.accom-page-editor .repeater-toggle svg{flex:none;color:#a1938a}
+.accom-page-editor .repeater-toggle .is-expanded{transform:rotate(90deg)}
+.accom-page-editor .editor-repeat-count{font-size:10px;min-width:0;height:auto;padding:7px 10px;border-radius:999px;color:#8c5747}
+.accom-page-editor .repeater-items{padding:11px;gap:9px}
+.accom-page-editor .repeater-item{border-radius:10px;border:1px solid #e8e1dd;padding:0}
+.accom-page-editor .we-repeat-summary{width:100%;text-align:left;background:#fff;border:0}
+.accom-page-editor .repeater-fields{padding:12px;gap:11px;background:#fff}
+.accom-page-editor .editor-repeat-add{min-height:43px;font-size:11px;background:#fff9e9;color:#805e26;margin:3px 11px 13px;width:calc(100% - 22px)}
+.accom-page-editor .we-repeat-actions{padding-top:8px;border-top:1px solid #eee7e3;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.accom-page-editor .we-repeat-actions button{padding:6px 8px;font-size:10px;display:flex;align-items:center;gap:5px;border:1px solid #e8e1dd;border-radius:7px}
+.accom-page-editor .we-repeat-actions button:last-child{color:#c12a30;background:#fff7f7;border-color:#efc9c9}
+.accom-page-editor .accom-editor-seo-section{padding:27px 29px;border-radius:18px}
+.accom-page-editor .ae-seo-layout{grid-template-columns:minmax(0,1.14fr) minmax(290px,.86fr);gap:18px}
+.accom-page-editor .ae-seo-card{padding:20px 21px;border-radius:14px;gap:17px}
+.accom-page-editor .ae-seo-card h3{font-size:18px}
+.we-accom-seo-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.we-accom-seo-head .outline{font-size:10px;white-space:nowrap}
+.accom-page-editor .ae-seo-card .accom-right-label{font-size:11px}
+.accom-page-editor .ae-seo-card .accom-right-label input,.accom-page-editor .ae-seo-card .accom-right-label textarea{font-size:12px;padding:11px 13px;min-height:44px;border-radius:10px}
+.accom-page-editor .accom-robots-panel{padding:0;border:0;background:none;gap:9px}
+.accom-page-editor .accom-robots-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.accom-page-editor .accom-robots-options label{display:flex;align-items:flex-start;gap:9px;padding:12px 11px;min-height:74px;border:1px solid #e8e1dd;border-radius:10px;background:#fff;cursor:pointer}
+.accom-page-editor .accom-robots-options label:has(input:checked){background:#fff9f8;border-color:#f0c5c2}
+.accom-page-editor .accom-robots-options label input{accent-color:#ed2024;width:18px;height:18px;flex:none}
+.accom-page-editor .accom-robots-options label span{display:grid;gap:5px;min-width:0}
+.accom-page-editor .accom-robots-options label strong{font-size:11px;font-weight:700}
+.accom-page-editor .accom-robots-options label small{font-size:10px;line-height:1.45;color:#837973;font-weight:400}
+.we-accom-index-state{justify-self:end;border-radius:100px;padding:6px 10px;background:#fff3f1;color:#b13a36;font-size:10px;font-weight:700}
+.accom-page-editor .ae-seo-preview{position:sticky;top:17px;background:linear-gradient(145deg,#fff 65%,#fff9f7);box-shadow:0 8px 25px #16161606}
+.we-accom-serp-origin{display:flex;gap:8px;align-items:center;min-width:0}
+.we-accom-favicon{display:grid;place-items:center;width:34px;height:34px;background:#161616;color:white;border-radius:50%;font:bold 22px 'Bricolage Grotesque',sans-serif;flex:none}
+.we-accom-serp-origin>div{display:grid;gap:3px;min-width:0;font:12px Arial,sans-serif}
+.we-accom-serp-origin small{color:#5f6368;font-size:11px;overflow-wrap:anywhere}
+.accom-page-editor .ae-seo-preview .accom-right-search-preview>strong{font-size:18px}
+.accom-page-editor .ae-seo-preview .accom-right-search-preview>p{font-size:12px}
+@media(max-width:1280px){.accom-page-editor .accom-editor-content-grid{grid-template-columns:minmax(0,1fr) minmax(270px,.86fr)}.we-accom-content-panel{padding:22px}}
+@media(max-width:1060px){.accom-page-editor .accom-editor-content-grid,.accom-page-editor .ae-seo-layout{grid-template-columns:minmax(0,1fr)}.accom-page-editor .accom-editor-right-panel,.accom-page-editor .ae-seo-preview{position:static}}
+@media(max-width:680px){.we-accom-content-panel,.accom-page-editor .accom-editor-seo-section{padding:18px 15px}.we-accom-panel-head{align-items:flex-start}.accom-page-editor .accom-robots-options{grid-template-columns:1fr}.accom-page-editor .ae-seo-card{padding:16px}.we-accom-seo-head{flex-wrap:wrap}}
