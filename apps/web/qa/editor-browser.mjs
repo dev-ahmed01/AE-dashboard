@@ -317,6 +317,7 @@ try {
   const removable=page.locator('.category-page-row').filter({hasText:'/demo-11/'});
   await removable.waitFor({timeout:15000});
   await removable.locator('summary[aria-label="Actions"]').click();
+  assert.deepEqual((await removable.locator('.category-row-action-dropdown button').allTextContents()).map(s=>s.trim()),['Edit page','Delete page'],'Row action menu must contain only edit and delete');
   page.once('dialog',dialog=>dialog.accept());
   await removable.getByRole('button',{name:'Delete page',exact:true}).click();
   await removable.waitFor({state:'detached',timeout:15000});
