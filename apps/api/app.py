@@ -374,6 +374,7 @@ def startup():
 
     if APP_ENVIRONMENT=='production':
         _reset_old_listing_drafts()
+        _create_southall_reference_draft()
 
     if APP_ENVIRONMENT=='development' and os.getenv('SEED_ACCOM_DEMO')=='1':
         with SessionLocal() as db:
@@ -1363,6 +1364,119 @@ def _reset_old_listing_drafts():
                 removed+=1
             except (HTTPException,IntegrityError):skipped+=1
         log(db,admin,_RESET_EVENT,f'removed={removed};skipped={skipped}')
+        db.commit()
+
+
+_SOUTHALL_REFERENCE_EVENT='cms.southall_reference_draft.20261129'
+
+def _create_southall_reference_draft():
+    """One-time, explicitly requested private rendering fixture on the Accom dashboard.
+    Never overwrite a record, publish, recreate a deleted draft, or enable demo login.
+    """
+    if APP_ENVIRONMENT!='production' or PUBLIC_SITE_URL!='https://dashboard.skillsalazar.com':
+        return
+    source='https://amberstudent.com/places/southall-and-soul-london-2511282756253'
+    provider='https://andsoul.com/locations/southall/stay/'
+    photos=[
+        'https://andsoul.com/cache/image/xlarge/2026/03/2639f1f72b5b023428a9118239acc579.png',
+        'https://andsoul.com/cache/image/xlarge/2025/11/42add3929f244f09f3c7eae2f2137070.jpg',
+        'https://andsoul.com/cache/image/xlarge/2026/03/592b77fb6fbaa72ba3643aa7019e7629.png',
+        'https://andsoul.com/cache/image/xlarge/2025/11/8e53af1d3f2ab4e8db88a2e3def96b27.png',
+        'https://andsoul.com/cache/image/xlarge/2026/06/31d843c1e19da045654afbf8832b870b.png',
+    ]
+    # Rates and dates are captured reference values, NOT available offers.
+    rooms=[
+        ('Nomad','En suite','9–12 m²; compact private room, private bathroom, shared kitchen (Amber classification).',243,16,243,'2027-03-14','2027-04-22',None,'Shared kitchen','nomad'),
+        ('Nook','Apartment','9–13 m²; private room, bathroom and kitchenette.',285,34,268,'2027-07-18','2027-08-26',None,'Private kitchenette','snug'),
+        ('Cosy','Apartment','12–15 m²; private room with bathroom and kitchenette.',318,34,318,'2027-07-18','2027-08-26',None,'Private kitchenette','Cosy'),
+        ('Spacious','Apartment','15–20 m²; larger private room and kitchenette.',329,34,329,'2027-07-18','2027-08-26',None,'Private kitchenette','spacious'),
+        ('Deluxe','Apartment','25 m²; large private room with bathroom and kitchenette.',369,34,369,'2027-07-18','2027-08-26',25,'Private kitchenette','deluxe'),
+    ]
+    def pairs(rows):
+        return [{'question':q,'answer':a,'popup':a+' Confirm the full terms with the accommodation provider before booking.'} for q,a in rows]
+    amenities=[
+        ('Daily breakfast','bills','Bills included','coffee'),('Wi-Fi','bills','Bills included','wifi'),
+        ('Access to shared spaces','bills','Bills included','users'),('Events','bills','Bills included','calendar'),
+        ('Room maintenance','bills','Bills included','check'),('24/7 concierge','bills','Bills included','users'),
+        ('Council tax','bills','Bills included','check'),
+        ('Gym','special','Fitness & recreation','dumbbell'),('Wild spa','special','Fitness & recreation','check'),
+        ('Sauna & ice baths','special','Fitness & recreation','check'),('Yoga & movement classes','special','Fitness & recreation','check'),
+        ('Communal kitchen','common','Shared community','check'),('24/7 coworking space','common','Shared community','check'),
+        ('On-site cafe','common','Shared community','coffee'),('Event spaces','common','Shared community','check'),
+        ('Meeting rooms','common','Shared community','check'),('Regular events','common','Shared community','calendar'),
+        ('Artist-in-residence programme','common','Fitness & recreation','check'),('Recording & podcast studio','common','Fitness & recreation','check'),
+        ('CCTV','common','Security','check'),('Fob access','common','Security','check'),
+        ('24/7 security','common','Security','check'),('Pets not allowed','common','House rules','check'),
+        ('Laundry facilities (paid)','common','Shared community','check'),
+    ]
+    with SessionLocal() as db:
+        admin=db.scalar(select(User).where(User.email==ADMIN_EMAIL.lower(),User.role=='admin').with_for_update())
+        if not admin:return
+        if db.scalar(select(Audit.id).where(Audit.event==_SOUTHALL_REFERENCE_EVENT).limit(1)):return
+        slug='southall-and-soul-reference-draft'
+        existing=db.scalar(select(Property).where(Property.slug==slug))
+        if existing:
+            log(db,admin,_SOUTHALL_REFERENCE_EVENT,'skipped existing draft id='+str(existing.id))
+            db.commit()
+            return
+        config=_cms_defaults(db)
+        data=PropertyInput(
+            name='Southall And Soul, London',slug=slug,city='London',country='United Kingdom',
+            address='27 Uxbridge Rd, Hayes',postcode='UB4 0UG',university='Uxbridge College – Hayes Campus',
+            description='A West London co-living residence between Hayes and Southall, with furnished private rooms, shared work and social spaces, fitness facilities and a wellness-focused community. Reference draft only; booking terms, availability and media rights require approval.',
+            highlights=['Bills included','Wellness & gym','Flexible tenancy','Coworking space','Daily breakfast'],
+            highlight_descriptions=['Utilities and broadband are listed as included.','Gym, sauna, ice baths and movement classes.','Example tenancy dates from the supplied listing.','Shared workspaces and meeting rooms.','Breakfast is listed as included.'],
+            amenities=[row[0] for row in amenities],
+            content_overrides={**config['shared_copy'],'listing.clean_start':'1','amenities.meta':json.dumps([{'name':n,'category':cat,'group':grp,'icon':icon,'popup_only':i>=13} for i,(n,cat,grp,icon) in enumerate(amenities)])},
+            gallery=[{'url':url,'alt':rooms[i][0]+' room – indicative provider image; reference only','category':'Rooms','layout':'large' if i==0 else 'regular'} for i,url in enumerate(photos)],
+            policies=pairs([
+                ('No Visa No Pay','Amber lists a conditional visa-related cancellation policy; eligibility and documentary requirements must be confirmed.'),
+                ('No Place No Pay','Amber lists a conditional place-related cancellation policy; full eligibility is not visible in the supplied capture.'),
+                ('Delayed arrivals & travel restrictions','Contact the provider with supporting documents if travel restrictions affect arrival.'),
+                ('Course cancellation or deferral','Contact the provider and supply updated university documentation.'),
+                ('Room allocation','Room and location preferences may be requested, subject to allocation.'),
+                ('Check-in guide','The reference mentions guidance approximately 2–4 weeks before move-in.'),
+                ('Renewal & early check-in','Requests are subject to provider confirmation and availability.'),
+                ('Guest policy','Confirm the full visitor policy before arranging guests.'),
+                ('Smoking','No smoking inside the building.'),
+                ('Minimum age','Residents must be at least 18 at move-in according to the reference.'),
+                ('Student eligibility','The Amber capture contains inconsistent eligibility statements; confirm directly with AndSoul.'),
+            ]),
+            payment_policies=pairs([
+                ('Additional fees','Laundry: £2.50 per wash and £1.50 per dry, as shown by the provider.'),
+                ('Booking deposit','Amber reference lists a £500 booking deposit; not verified for Accom.'),
+                ('Security deposit','The reference mentions one month; actual deposit depends on the agreement.'),
+                ('Guarantor requirement','Reference states guarantors are not accepted; confirm with the provider.'),
+                ('Payment in instalments','The reference mentions a single semester; exact payment schedule is not visible.'),
+                ('Payment method','Online payments and UK bank direct debit are listed; verify accepted methods.'),
+            ]),
+            offers=[{'title':'Reference voucher offer – unverified','description':'The Amber screenshot advertises a £500 voucher for a six-month stay. This is not an Accom offer and must not be published without approval.','icon':'tag','more':False}],
+            landmarks=[{'name':n,'detail':d,'category':'Universities & education'} for n,d in [
+                ('Uxbridge College – Hayes Campus','1.0 mi'),('Regent College London – Southall','1.1 mi'),('Rosedale College','1.8 mi'),('Bishopshalt School','3.4 mi'),('Brunel University','3.9 mi'),('West Thames College','4.9 mi'),('University of West London – Brentford Campus','4.7 mi')]],
+            faq=pairs([
+                ('Am I expected to contribute time to the community?','The reference states participation is optional and members are encouraged to take part in community life.'),
+                ('Which room types are available?','Nomad, Nook, Cosy, Spacious and Deluxe are shown; current availability must be confirmed.'),
+                ('Which facilities are included?','The provider lists wellness facilities, workspaces, utilities, Wi-Fi and breakfast.'),
+                ('Can I host events?','Confirm event-space booking and guest rules directly with the provider.'),
+                ('Is dual occupancy available?','Ask the provider which room and agreement permit two occupants.'),
+                ('How is accessibility supported?','Ask the provider about individual accessibility needs before booking.'),
+                ('What is the minimum stay?','The captured listing shows 16- and 34-week examples; confirm current minimum stays.'),
+            ]),
+            review_score=Decimal('4.3'),review_count=3,review_source_url=source,
+            seo_title='Southall And Soul, London | Accom by Emlen',
+            meta_description='Explore Southall And Soul in Hayes, London, with private rooms, shared coworking and wellness amenities. Check room types and booking terms.',
+            noindex=True,nofollow=True,is_demo=True,published=False,static_sections=[],section_order=config['section_order'],
+        )
+        page=Property(**_as_db(data));db.add(page);db.flush()
+        for i,(name,typ,details,price,weeks,weekly,end_a,end_b,size,kitchen,route) in enumerate(rooms):
+            room=RoomInput(name=name,room_type=typ,details=details,size_sqm=size,kitchen=kitchen,bathroom='Private bathroom',
+                price=price,currency='GBP',price_period='week',availability='enquire',source_url=source,
+                image_url=photos[i],image_alt=name+' room – indicative provider image',tenancies=[
+                    {'weeks':weeks,'start':'2026-11-23','end':end_a,'weekly':weekly,'availability':'Reference only – confirm availability','illustrative':True},
+                    {'weeks':weeks,'start':'2027-01-01','end':end_b,'weekly':weekly,'availability':'Reference only – confirm availability','illustrative':True},
+                ])
+            db.add(Room(property_id=page.id,**_as_db(room)))
+        log(db,admin,_SOUTHALL_REFERENCE_EVENT,'created unpublished reference draft id='+str(page.id))
         db.commit()
 
 @app.delete('/api/admin/properties/{id}')
