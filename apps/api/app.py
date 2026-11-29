@@ -1376,7 +1376,6 @@ def _create_southall_reference_draft():
     if APP_ENVIRONMENT!='production' or PUBLIC_SITE_URL!='https://dashboard.skillsalazar.com':
         return
     source='https://amberstudent.com/places/southall-and-soul-london-2511282756253'
-    provider='https://andsoul.com/locations/southall/stay/'
     photos=[
         'https://andsoul.com/cache/image/xlarge/2026/03/2639f1f72b5b023428a9118239acc579.png',
         'https://andsoul.com/cache/image/xlarge/2025/11/42add3929f244f09f3c7eae2f2137070.jpg',
@@ -1396,14 +1395,14 @@ def _create_southall_reference_draft():
         return [{'question':q,'answer':a,'popup':a+' Confirm the full terms with the accommodation provider before booking.'} for q,a in rows]
     amenities=[
         ('Daily breakfast','bills','Bills included','coffee'),('Wi-Fi','bills','Bills included','wifi'),
-        ('Access to shared spaces','bills','Bills included','users'),('Events','bills','Bills included','calendar'),
+        ('Access to shared spaces','bills','Bills included','users'),('Events','bills','Bills included','clock'),
         ('Room maintenance','bills','Bills included','check'),('24/7 concierge','bills','Bills included','users'),
         ('Council tax','bills','Bills included','check'),
         ('Gym','special','Fitness & recreation','dumbbell'),('Wild spa','special','Fitness & recreation','check'),
         ('Sauna & ice baths','special','Fitness & recreation','check'),('Yoga & movement classes','special','Fitness & recreation','check'),
         ('Communal kitchen','common','Shared community','check'),('24/7 coworking space','common','Shared community','check'),
         ('On-site cafe','common','Shared community','coffee'),('Event spaces','common','Shared community','check'),
-        ('Meeting rooms','common','Shared community','check'),('Regular events','common','Shared community','calendar'),
+        ('Meeting rooms','common','Shared community','check'),('Regular events','common','Shared community','clock'),
         ('Artist-in-residence programme','common','Fitness & recreation','check'),('Recording & podcast studio','common','Fitness & recreation','check'),
         ('CCTV','common','Security','check'),('Fob access','common','Security','check'),
         ('24/7 security','common','Security','check'),('Pets not allowed','common','House rules','check'),
