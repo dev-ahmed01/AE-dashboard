@@ -71,6 +71,9 @@ try {
   assert(preview.height>=440,'Preview must be tall enough to inspect page details');
   assert(await page.locator('.accom-editor-topbar').isVisible(),'Breadcrumb top bar should match Workspace dashboard');
   assert(await page.locator('.accom-editor-head-actions .primary').isVisible(),'Save draft should appear in the page header');
+  assert(await page.getByRole('heading',{name:'Section Editing',exact:true}).isVisible());
+  assert(await page.locator('.we-accom-preview-tip').isVisible());
+  assert(await page.locator('.we-accom-preview-actions').getByRole('button',{name:'Refresh',exact:true}).isVisible());
   const iframe = page.locator('iframe[title="Live property page visual preview"]');
   await page.screenshot({path:'qa/evidence/editor-we-layout.png'});
   await iframe.waitFor({timeout:20000});
@@ -94,7 +97,7 @@ try {
   assert.equal(await page.getByRole('textbox',{name:'Address',exact:true}).inputValue(),'15 Wood Street');
   assert.equal(await page.getByRole('textbox',{name:'City',exact:true}).inputValue(),'Kingston upon Thames');
   await page.screenshot({path:'qa/evidence/exact-master-draft-preview-loaded.png'});
-  await page.locator('.accom-editor-head-actions').getByRole('button',{name:'Preview',exact:true}).click();
+  await page.locator('.accom-editor-head-actions').getByRole('button',{name:'Full-page preview',exact:true}).click();
   const fullFrame=page.locator('iframe[title="Database-connected Listing Page 2"]');
   await fullFrame.waitFor({state:'visible',timeout:20000});
   const frameSize=await fullFrame.boundingBox();
@@ -109,7 +112,7 @@ try {
   await draftFrame.locator('#aeV2Gallery').waitFor({state:'hidden',timeout:10000});
   // Real file:// export, with all network requests blocked: dialogs must still work.
   const downloaded=page.waitForEvent('download',{timeout:20000});
-  await page.locator('.accom-editor-head-actions').getByRole('button',{name:'HTML',exact:true}).click();
+  await page.locator('.accom-editor-head-actions').getByRole('button',{name:'Download HTML',exact:true}).click();
   const htmlFile=resolve('qa/evidence/standalone-listing.html');
   await (await downloaded).saveAs(htmlFile);
   const local=await browser.newPage({viewport:{width:1440,height:900}});
@@ -178,6 +181,8 @@ try {
   const offerRepeater=offerEditor.getByRole('region',{name:'Offers and promotions'});
   const offerGroupToggle=offerRepeater.locator('.repeater-toggle');
   if(await offerGroupToggle.getAttribute('aria-expanded')!=='true')await offerGroupToggle.click();
+  assert(await offerRepeater.locator('.we-repeat-summary').count()>0,'Existing offers show as collapsed Workspace item cards');
+  await offerRepeater.locator('.we-repeat-summary').first().click();
   if(await offerRepeater.locator('.ae-icon-select').count()===0){await offerRepeater.getByRole('button',{name:'Add another'}).click();await offerRepeater.getByRole('textbox',{name:'Offer title'}).last().fill('QA offer');await offerRepeater.getByRole('textbox',{name:'Details'}).last().fill('QA offer description');}
   assert.equal(await offerEditor.getByText('Valid until',{exact:true}).count(),0);
   await offerEditor.locator('.ae-icon-select').first().click();
@@ -362,7 +367,7 @@ try {
   await page.locator('#accom-section-rooms > .accom-stack-toggle').click();
   await page.locator('#accom-section-rooms').getByText('QA En Suite',{exact:true}).first().waitFor({state:'visible',timeout:15000});
   await page.getByRole('button',{name:'Archive Listing',exact:true}).count().catch(()=>0);
-  await page.getByRole('button',{name:'Back to pages',exact:true}).click();
+  await page.getByRole('button',{name:'All Pages',exact:true}).click();
   await editor.waitFor({state:'hidden',timeout:20000});
   await page.getByRole('tab',{name:'Add Page'}).click();
   await page.getByRole('button',{name:'Bulk create',exact:true}).click();
