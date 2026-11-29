@@ -115,15 +115,21 @@ def render_latest(p,data,related,public_url,preview=False):
         icon(s,row,highlight_icons.get(value,fallback));node(s,row,'span',**{'class':'about-feature-divider','aria-hidden':'true'});node(s,row,'span',value)
     if not p.highlights:chips.decompose()
     full=overrides.get('overview.popup_body',p.description or '')
-    if len(p.description or '')>160 or full and full!=p.description:
+    try: blocks=json.loads(overrides.get('overview.popup_sections','[]'))
+    except (ValueError,TypeError):blocks=[]
+    if not isinstance(blocks,list):blocks=[]
+    blocks=[b for b in blocks[:30] if isinstance(b,dict) and isinstance(b.get('heading'),str) and isinstance(b.get('body'),str) and (b['heading'].strip() or b['body'].strip())]
+    if len(p.description or '')>160 or (full and full!=p.description) or blocks:
         if len(p.description or '')>160:put(s,'.about-editorial-lede',(p.description or '')[:160].rsplit(' ',1)[0]+'…')
         dialog=shell('aboutDetailsDialog','aeV2About')
         put(dialog,'#aboutDetailTitle',overrides.get('overview.popup_title') or 'About '+name)
         put(dialog,'#aboutDetailLead',(p.description or '')[:160])
         reading=clear(dialog,'.about-detail-reading')
-        block=node(s,reading,'section',**{'class':'about-detail-section'})
-        for paragraph in str(full).splitlines():
-            if paragraph.strip():node(s,block,'p',paragraph.strip())
+        for entry in (blocks or [{'heading':'','body':full or p.description or ''}]):
+            block=node(s,reading,'section',**{'class':'about-detail-section'})
+            if entry['heading'].strip():node(s,block,'h3',entry['heading'].strip())
+            for paragraph in entry['body'].splitlines():
+                if paragraph.strip():node(s,block,'p',paragraph.strip())
         remove(dialog,'.about-detail-secondary')
         primary=dialog.select_one('.about-detail-primary')
         if primary:primary['data-dialog-jump']=''

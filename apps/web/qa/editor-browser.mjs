@@ -47,6 +47,7 @@ try {
   assert(width>=350,'Add Page name input is too narrow: '+width);
   await name.fill('Visual QA Residence');
   await page.getByRole('combobox',{name:'Template',exact:true}).selectOption('-1');
+  await page.getByRole('radio',{name:/Example listing/}).check();
   await page.getByRole('button',{name:'Add Page'}).click();
   const editor = page.locator('.accom-page-editor');
   await editor.waitFor({state:'visible',timeout:20000});
@@ -57,7 +58,11 @@ try {
   assert(appSidebar.width>=195&&stacked.x>=appSidebar.x+appSidebar.width,'Keep the original global brand sidebar');
   assert.equal(await page.locator('.accom-editor-sidebar').count(),0,'Remove the extra Edit sections sidebar entirely');
   assert(stacked.x+stacked.width <= preview.x+3,'Stacked forms must not overlap preview');
-  assert.equal(await page.locator('.accom-stack-section').count(),14,'All fourteen property sections must be visible in page order');
+  assert.equal(await page.locator('.accom-stack-section').count(),14,'All fourteen property sections must be visible');
+  assert.equal(await page.locator('.ae-editor-category').count(),7,'Property editor must use seven logical categories');
+  await page.locator('.ae-repeater-index summary').click();
+  assert(await page.locator('.ae-repeater-index-grid').getByRole('button',{name:/Amenities/}).isVisible());
+  await page.locator('.ae-repeater-index summary').click();
   assert.equal(await page.locator('.accom-editor-right-panel').count(),1,'Preview, SEO, and Static must share the right-hand panel');
   assert.equal(await page.locator('.accom-editor-seo-section').count(),0,'No duplicated full-width SEO area');
   assert(preview.width>=300,'Preview is too narrow for desktop');

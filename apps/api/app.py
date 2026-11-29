@@ -676,6 +676,7 @@ class CashbackInput(BaseModel):
 
 def _require_publish_ready(p, db):
     errors=[]
+    if not p.city or len(p.city.strip())<2:errors.append('City')
     if not p.address or len(p.address.strip())<5:errors.append('Property address')
     if not p.description or len(p.description.strip())<25:errors.append('Description (at least 25 characters)')
     if not p.gallery:errors.append('At least one approved property photo')
@@ -1102,6 +1103,8 @@ def reference_layout(kind:str,_:User=Depends(require_admin)):
 class NewPropertyDraft(BaseModel):
     name: str = Field(min_length=3, max_length=220)
     use_listing2_template: bool = False
+    clean_start: bool = False
+    copy_layout_id: int | None = Field(default=None,ge=1)
 
 @app.post('/api/admin/properties/draft',status_code=201)
 def create_property_draft(data:NewPropertyDraft,user:User=Depends(require_admin),db:Session=Depends(get_db)):
@@ -1120,12 +1123,21 @@ def create_property_draft(data:NewPropertyDraft,user:User=Depends(require_admin)
     page=Property(name=name,slug=candidate,city='',country='United Kingdom',
                   description='',published=False,archived=False,noindex=True,
                   static_sections=config['static_sections'],content_overrides=config['shared_copy'],section_order=config['section_order'])
-    if data.use_listing2_template:
+    if data.clean_start or data.copy_layout_id:
+        page.content_overrides={**(page.content_overrides or {}),'listing.clean_start':'1'}
+        page.static_sections=[]
+        if data.copy_layout_id:
+            source=db.get(Property,data.copy_layout_id)
+            if not source:raise HTTPException(404,'Source listing not found')
+            page.section_order=list(source.section_order or NATIVE_LAYOUT_ORDER)
+            page.visual_styles=dict(source.visual_styles or {})
+            page.content_overrides={**page.content_overrides,**{k:v for k,v in (source.content_overrides or {}).items() if k in SHARED_COPY_KEYS}}
+    elif data.use_listing2_template:
         page.name='iQ Kingston'
         for key,value in listing2_sample().items():setattr(page,key,{**(page.content_overrides or {}),**value} if key=='content_overrides' else value)
         page.is_demo=True
     db.add(page);db.flush()
-    if data.use_listing2_template:
+    if data.use_listing2_template and not data.clean_start and not data.copy_layout_id:
         for sample in listing2_room_samples():
             db.add(Room(property_id=page.id,**_as_db(RoomInput(**sample))))
     log(db,user,'property.draft.create',str(page.id));db.commit();db.refresh(page)
@@ -1413,7 +1425,7 @@ def property_content_map(id:int, layout:str='', user:User=Depends(require_admin)
         'auto_prefill_template': should_autofill_template(p) if is_unpublished else False,
         'template_sample_unverified': True,
         'listing2_sample': listing2_sample() if is_unpublished else None,
-        'auto_prefill_listing2': should_prefill_listing2(p),
+        'auto_prefill_listing2': should_prefill_listing2(p) and (p.content_overrides or {}).get('listing.clean_start')!='1',
     }
 
 

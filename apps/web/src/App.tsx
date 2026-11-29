@@ -128,6 +128,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
    return()=>observer.disconnect()
  },[tab,deviceWidth,module])
  const [pageTitle,setPageTitle]=useState(''),[pageTemplate,setPageTemplate]=useState('')
+ const [includeExample,setIncludeExample]=useState(false)
  useEffect(()=>{
   setAddTemplatePreview('');if(!pageTemplate)return
   if(pageTemplate==='native-property'){let active=true;apiText('/api/admin/cms/reference-layouts/property').then(html=>{if(active)setAddTemplatePreview(html)}).catch(()=>{if(active)setAddTemplatePreview('')});return()=>{active=false}}
@@ -168,8 +169,8 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
   if(!pageTemplate||((module==='Category'||module==='Solution')&&pageTemplate==='native-property')){setError('Choose an approved template.');return}
   if(pageTemplate==='native-property'){
    await action(async()=>{
-    const created=await api<Property>('/api/admin/properties/draft',{method:'POST',body:JSON.stringify({name:pageTitle.trim(),use_listing2_template:true})})
-    setEditing(created);setCreating(false);setTab('All Pages');setPageTitle('')
+    const created=await api<Property>('/api/admin/properties/draft',{method:'POST',body:JSON.stringify({name:pageTitle.trim(),use_listing2_template:includeExample,clean_start:!includeExample})})
+    setEditing(created);setCreating(false);setTab('All Pages');setPageTitle('');setIncludeExample(false)
    },'Draft created. Add property details before publishing.');return
   }
   await action(async()=>{
@@ -177,6 +178,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
    setEditEditorial(created);setTab('All Pages');setPageTitle('')
   },'Editorial draft created.')
  }
+ const duplicateLayout=async(p:Property)=>{const title=window.prompt('Name of the new property',p.name+' copy');if(title===null)return;if(title.trim().length<3){setError('Enter a property name of at least 3 characters.');return}await action(async()=>{const created=await api<Property>('/api/admin/properties/draft',{method:'POST',body:JSON.stringify({name:title.trim(),clean_start:true,copy_layout_id:p.id})});setEditing(created);setCreating(false);setTab('All Pages')},'New draft created from listing layout.')}
  const openTemplate=(t:AccomTemplate)=>{setSelectedTemplate(t);setMappingFields(t.fields.map(f=>({...f})));apiText('/api/admin/templates/'+t.id+'/preview').then(setPreviewHTML).catch(report)}
  const upload=async()=>{
   if(!file)return setError('Choose an HTML file, project ZIP or page component.')
@@ -238,6 +240,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
         <div className="category-page-actions">
           <details className="category-row-action-menu" onToggle={e=>{const menu=e.currentTarget;if(!menu.open)return;const anchor=menu.querySelector("summary")?.getBoundingClientRect();const dropdown=menu.querySelector<HTMLElement>(".category-row-action-dropdown");if(!anchor||!dropdown)return;const height=Math.min(dropdown.scrollHeight+12,window.innerHeight-16);dropdown.style.top=Math.max(8,Math.min(anchor.bottom+7,window.innerHeight-height-8))+"px";dropdown.style.right=Math.max(8,window.innerWidth-anchor.right)+"px"}}><summary aria-label="Actions">•••</summary><div className="category-row-action-dropdown">
             {!p.archived&&(user.role!=='editor'||!p.published)&&<button type="button" onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');p.kind==='property'?startEdit(p as Property):setEditEditorial(p as Editorial)}}>Edit page</button>}
+            {p.kind==='property'&&user.role==='admin'&&<button type="button" onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');void duplicateLayout(p as Property)}}><Copy size={15}/> Duplicate layout</button>}
             {p.kind==='property'&&(!p.published||user.role==='admin')&&<button type="button" onClick={()=>{setRoomParent(p as Property);setRoom(null)}}>Manage rooms</button>}
             <button type="button" onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');if(p.kind==='property'){void openListingPreview(p as Property)}else{apiText('/api/admin/pages/'+p.id+'/preview').then(setPreviewHTML).catch(report);setSelectedTemplate(null)}}}>Preview</button>
             {user.role==='admin'&&!p.archived&&(!p.published||p.has_unpublished_changes)&&<button type="button" onClick={()=>{if(window.confirm(p.published?'Publish saved changes to the live website?':'Publish this page to the live website?'))action(()=>api('/api/admin/'+(p.kind==='property'?'properties':'pages')+'/'+p.id+'/publish',{method:'POST'}),'Page published')}}>{p.published?'Publish changes':'Publish'}</button>}
@@ -251,7 +254,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
     </div>
     {(module==='Category'||module==='Solution'||module==='Property')&&moduleRecords.some(p=>p.archived)&&<button type="button" className="category-archived-link" onClick={()=>setFilter(cur=>cur==='Archived'?'All':'Archived')}>{filter==='Archived'?'← Back to active pages':'View archived pages'}</button>}
   </>}
-  {tab==='Add Page'&&(()=>{const choices=module==='Property'?[{id:-1,name:'Listing Page 2',category:'Listing',sections:[{id:'gallery',name:'Gallery'},{id:'top',name:'Property identity'},...NATIVE_ORDER.map(id=>({id,name:NATIVE_LABELS[id]})),{id:'enquiry',name:'Enquiry rail'}]}]:templates.filter(t=>t.approved&&!t.retired).map(t=>({...t,category:moduleTitle}));const selectedId=pageTemplate==='native-property'?-1:pageTemplate?Number(pageTemplate):null;return <AddPageWorkspace name={pageTitle} selectedId={selectedId} templates={choices} selected={choices.find(t=>t.id===selectedId)||null} previewHtml={addTemplatePreview} busy={busy} isAdmin={user.role==='admin'} onNameChange={setPageTitle} onSelect={id=>setPageTemplate(id===-1?'native-property':id===null?'':String(id))} onSubmit={()=>void create()} onCancel={()=>{setPageTitle('');setPageTemplate('');setTab('All Pages')}} onUpload={()=>setTab('Edit Template')}/>})()}
+  {tab==='Add Page'&&(()=>{const choices=module==='Property'?[{id:-1,name:'Listing Page 2',category:'Listing',sections:[{id:'gallery',name:'Gallery'},{id:'top',name:'Property identity'},...NATIVE_ORDER.map(id=>({id,name:NATIVE_LABELS[id]})),{id:'enquiry',name:'Enquiry rail'}]}]:templates.filter(t=>t.approved&&!t.retired).map(t=>({...t,category:moduleTitle}));const selectedId=pageTemplate==='native-property'?-1:pageTemplate?Number(pageTemplate):null;return <AddPageWorkspace name={pageTitle} selectedId={selectedId} templates={choices} selected={choices.find(t=>t.id===selectedId)||null} previewHtml={addTemplatePreview} busy={busy} isAdmin={user.role==='admin'} onNameChange={setPageTitle} includeExample={includeExample} onExampleChange={setIncludeExample} onSelect={id=>setPageTemplate(id===-1?'native-property':id===null?'':String(id))} onSubmit={()=>void create()} onCancel={()=>{setPageTitle('');setPageTemplate('');setTab('All Pages')}} onUpload={()=>setTab('Edit Template')}/>})()}
   {tab==='Edit Template'&&<section className="category-template-workspace">
     {module!=='Property'&&<><div className="category-split-workspace category-import-workspace">
       <div className="category-form-card category-import-form">
@@ -449,6 +452,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  const safeClose=()=>{if(!dirty||window.confirm('Discard your unsaved changes?'))close()}
  function set<K extends keyof typeof defaults>(key:K,value:(typeof defaults)[K]){commitForm({...formRef.current,[key]:value});setSaveNotice('')}
  const extraCopy=(key:string,value:string)=>set('content_overrides',{...formRef.current.content_overrides,[key]:value})
+ const popupSections=(()=>{try{const rows=JSON.parse(form.content_overrides['overview.popup_sections']||'null');if(Array.isArray(rows))return rows as {heading:string;body:string}[]}catch{}const body=form.content_overrides['overview.popup_body'];return body?[{heading:'',body}]:[]})()
  const amenityItems=amenityRows(form.amenities,form.content_overrides['amenities.meta'])
  const changeAmenities=(rows:AmenityRecord[])=>commitForm({...formRef.current,amenities:rows.map(r=>r.name),content_overrides:{...formRef.current.content_overrides,'amenities.meta':JSON.stringify(rows)}})
  const media=(item:Media,change:(v:Media)=>void,group:string)=> <div className="repeater-photo-fields">
@@ -470,8 +474,9 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
   }
   setBusy(true);setError('');setSaveNotice('');
   const trimmed=(s:string)=>s.trim()
+  const highlights=form.highlights.map((title,i)=>({title:trimmed(title),detail:trimmed(form.highlight_descriptions[i]||'')})).filter(v=>v.title)
   const data={...form,
-   highlights:form.highlights.map(trimmed).filter(Boolean),highlight_descriptions:form.highlights.map((_,i)=>trimmed(form.highlight_descriptions[i]||'')),amenities:form.amenities.map(trimmed).filter(Boolean),
+   highlights:highlights.map(v=>v.title),highlight_descriptions:highlights.map(v=>v.detail),amenities:form.amenities.map(trimmed).filter(Boolean),
    gallery:form.gallery.filter(p=>p.url.trim()).map(p=>({...p,url:p.url.trim(),alt:p.alt?.trim()||form.name+' accommodation photo',layout:p.layout||'regular'})),
    floorplans:form.floorplans.filter(p=>p.url.trim()).map(p=>({...p,url:p.url.trim(),alt:p.alt?.trim()||'Floor plan',layout:p.layout||'regular'})),
    faq:form.faq.filter(p=>p.question.trim()||p.answer.trim()),policies:form.policies.filter(p=>p.question.trim()||p.answer.trim()),payment_policies:form.payment_policies.filter(p=>p.question.trim()||p.answer.trim()),ambassadors:form.ambassadors.filter(p=>p.title.trim()||p.description.trim()),
@@ -522,7 +527,10 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
   {id:'enquiry',title:'Enquiry sidebar',desc:'Linked name, prices and nearby places',icon:ArrowRight},
  ]
  const ordered=['gallery','top',...(form.section_order.length?form.section_order:NATIVE_ORDER),'enquiry']
- const sections=ordered.flatMap((id,i)=>{const section=allSections.find(x=>x.id===id);return section?[{...section,index:String(i+1).padStart(2,'0')}]:[]})
+ const groupDefinitions=[{name:'Property information',ids:['top']},{name:'Property content',ids:['gallery','overview','offers']},{name:'Facilities & location',ids:['amenities','location']},{name:'Rooms & pricing',ids:['rooms']},{name:'Booking information',ids:['rules','payments']},{name:'Student experience',ids:['ambassadors','faqs','reviews']},{name:'Automatically generated',ids:['similar-properties','enquiry']}]
+ const sections=groupDefinitions.flatMap(group=>group.ids.filter(id=>ordered.includes(id)).flatMap(id=>{const section=allSections.find(x=>x.id===id);return section?[{...section,group:group.name}]:[]})).map((section,i)=>({...section,index:String(i+1).padStart(2,'0')}))
+ const jumpEditor=(id:string)=>{setActiveSection(id);requestAnimationFrame(()=>document.getElementById('accom-section-'+id)?.scrollIntoView({block:'start',behavior:'smooth'}))}
+ const repeaters=[['gallery','Gallery photos',form.gallery.length],['overview','Highlights',form.highlights.length],['offers','Offers',form.offers.length],['amenities','Amenities',form.amenities.length],['location','Landmarks',form.landmarks.length],['rooms','Room types',source?.rooms?.length||0],['rules','House rules',form.policies.length],['payments','Payment terms',form.payment_policies.length],['ambassadors','Ambassadors',form.ambassadors.length],['faqs','FAQs',form.faq.length],['reviews','Reviews',form.reviews.length]] as const
  const copyFields=contentSections.filter(section=>section.id===activeSection||(activeSection==='overview'&&section.id==='about')).flatMap(section=>section.fields).filter(field=>field.key!=='location.cta_link'&&!['about.detail_1','about.detail_2','about.room_guide_title','about.room_guide_note','about.rooms_cta_label','about.rooms_cta_link'].includes(field.key))
  const copyGroups=[...new Set(copyFields.map(field=>field.group))].map(name=>({name,fields:copyFields.filter(field=>field.group===name)}))
  const applyTemplateSample=(sample:Record<string,unknown>)=>{
@@ -705,11 +713,12 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
         <section className="ae-linked-inline-group"><h3>Pricing</h3><fieldset disabled={form.static_sections.includes('rooms')}><div className="ae-linked-rate"><label>Starting price (automatic)<input readOnly value={linkedPrice}/></label><strong>{linkedPrice}</strong></div>{editedRooms.map(room=><label key={room.id} className="ae-linked-room-price"><span>{room.name}<small>{room.currency} / {room.price_period}{!room.active||room.availability==='unavailable'?' · Unavailable':''}</small></span><input aria-label={room.name+' price'} type="number" min={0} max={10000000} step=".01" value={room.price??''} onChange={e=>changeRoomPrice(room,e.target.value)}/></label>)}{!editedRooms.length&&<small>Add a room in Rooms & tenancy plans to enter pricing.</small>}</fieldset><small>Room cards · starting price · mobile CTA · inherited tenancy rates · popups · archive</small></section>
         <section className="ae-linked-inline-group"><h3>Nearby landmarks</h3><fieldset disabled={form.static_sections.includes('location')}><RepeatableField<Landmark> title="Nearby landmarks" items={form.landmarks} create={()=>({name:'',detail:'',category:'Other'})} onChange={v=>set('landmarks',v)} describe={v=>v.name||'New landmark'} render={(v,change)=><><label>Category<select value={v.category||'Other'} onChange={e=>change({...v,category:e.target.value})}>{[...new Set(['Stations & transport','Universities & education','Other',v.category||'Other'])].map(c=><option key={c}>{c}</option>)}</select></label><label>Landmark<input value={v.name} onChange={e=>change({...v,name:e.target.value})}/></label><label>Distance / description<input value={v.detail} onChange={e=>change({...v,detail:e.target.value})}/></label><IconPicker value={v.icon} fallback={landmarkIcon(v.name,v.category)} onChange={icon=>change({...v,icon})}/></>}/></fieldset><small>Location section · nearby sidebar · landmarks popup</small></section>
        </div>}</section>
-       {sections.map(item=>{
+       <details className="ae-repeater-index"><summary><Layers size={16}/> Repeaters <span>{repeaters.filter(([id])=>ordered.includes(id)).length}</span><ChevronDown size={15}/></summary><div className="ae-repeater-index-grid">{repeaters.filter(([id])=>ordered.includes(id)).map(([id,label,count])=><button type="button" key={id} onClick={()=>jumpEditor(id)}>{label}<span>{count}</span></button>)}</div></details>
+       {sections.map((item,i)=>{
         const expanded=activeSection===item.id
         const extraCount=contentSections.find(section=>section.id===item.id)?.fields.length||0
-        const detail=item.id==='offers'?form.offers.length+' offers':item.id==='gallery'?form.gallery.length+' photos':item.id==='overview'?form.highlights.length+' highlights':item.id==='rooms'?(source?.rooms?.length||0)+' room types':item.id==='faqs'?form.faq.length+' FAQs':item.id==='rules'?form.policies.length+' policies':item.id==='location'?form.landmarks.length+' landmarks':item.id==='amenities'?form.amenities.length+' amenities':item.id==='reviews'?form.reviews.length+' reviews':extraCount+' editable fields'
-        return <section className={'accom-stack-section '+(expanded?'expanded':'')} id={'accom-section-'+item.id} key={item.id} aria-label={item.title}>
+        const detail=item.id==='offers'?form.offers.length+' offers':item.id==='gallery'?form.gallery.length+' photos':item.id==='overview'?form.highlights.length+' highlights':item.id==='rooms'?(source?.rooms?.length||0)+' room types':item.id==='faqs'?form.faq.length+' FAQs':item.id==='rules'?form.policies.length+' policies':item.id==='location'?form.landmarks.length+' landmarks':item.id==='amenities'?form.amenities.length+' amenities':item.id==='reviews'?form.reviews.length+' reviews':item.id==='payments'?form.payment_policies.length+' payment terms':item.id==='ambassadors'?form.ambassadors.length+' programmes':item.id==='similar-properties'||item.id==='enquiry'?'Automatic':extraCount+' editable fields'
+        return <div className="ae-section-group-item" key={item.id}>{(i===0||sections[i-1].group!==item.group)&&<h3 className="ae-editor-category">{item.group}</h3>}<section className={'accom-stack-section '+(expanded?'expanded':'')} id={'accom-section-'+item.id} key={item.id} aria-label={item.title}>
          <button type="button" className="accom-stack-toggle" aria-expanded={expanded} aria-controls={'accom-section-panel-'+item.id} onClick={()=>setActiveSection(expanded?'':item.id)}>
           <span className="accom-stack-index">{item.index}</span>
           <span className="accom-stack-heading"><strong>{item.title}</strong><small>{detail}</small></span>
@@ -752,7 +761,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
        </div>}
        {activeSection==='overview'&&<div className="accom-fields-group">
         <label>Overview / property description<textarea rows={4} value={form.description} onChange={e=>set('description',e.target.value)}/></label>
-        <div className="ae-popup-fields"><strong>View more popup</strong><label>Button label<input value={form.content_overrides['overview.popup_label']??'View more'} onChange={e=>extraCopy('overview.popup_label',e.target.value)}/></label><label>Popup heading<input value={form.content_overrides['overview.popup_title']??('About '+form.name)} onChange={e=>extraCopy('overview.popup_title',e.target.value)}/></label><label>Popup content<textarea rows={7} value={form.content_overrides['overview.popup_body']??form.description} onChange={e=>extraCopy('overview.popup_body',e.target.value)}/></label><button type="button" className="outline" onClick={()=>inspectPopup('about')}>Preview popup</button></div>
+        <div className="ae-popup-fields"><strong>View more popup</strong><label>Button label<input value={form.content_overrides['overview.popup_label']??'View more'} onChange={e=>extraCopy('overview.popup_label',e.target.value)}/></label><label>Popup heading<input value={form.content_overrides['overview.popup_title']??('About '+form.name)} onChange={e=>extraCopy('overview.popup_title',e.target.value)}/></label><RepeatableField<{heading:string;body:string}> title="Popup content sections" items={popupSections} create={()=>({heading:'',body:''})} onChange={v=>set('content_overrides',{...formRef.current.content_overrides,'overview.popup_body':'','overview.popup_sections':JSON.stringify(v)})} describe={v=>v.heading||'Content section'} render={(v,change)=><><label>Section title<input value={v.heading} onChange={e=>change({...v,heading:e.target.value})}/></label><label>Section content<textarea rows={4} value={v.body} onChange={e=>change({...v,body:e.target.value})}/></label></>}/><button type="button" className="outline" onClick={()=>inspectPopup('about')}>Preview popup</button></div>
         <RepeatableField title="Property highlights" items={form.highlights.map((title,i)=>{let selected: {name:string;icon:string}[]=[];try{selected=JSON.parse(form.content_overrides['overview.highlight_icons']||'[]')}catch{}return {title,detail:form.highlight_descriptions[i]||'',icon:selected.find(r=>r.name===title)?.icon||highlightIcon(title)}})} create={()=>({title:'',detail:'',icon:'check'})} onChange={v=>commitForm({...formRef.current,highlights:v.map(item=>item.title),highlight_descriptions:v.map(item=>item.detail),content_overrides:{...formRef.current.content_overrides,'overview.highlight_icons':JSON.stringify(v.map(item=>({name:item.title,icon:item.icon})))}})} describe={v=>v.title||'New highlight'} render={(v,change)=><><label>Highlight title<input value={v.title} onChange={e=>change({...v,title:e.target.value})}/></label><label>Highlight description<textarea rows={2} value={v.detail} onChange={e=>change({...v,detail:e.target.value})}/></label><IconPicker value={v.icon} onChange={icon=>change({...v,icon})}/></>}/>
        </div>}
        {activeSection==='tours'&&<div className="accom-fields-group">
@@ -804,7 +813,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
 
            </div></fieldset>
          </div>}
-        </section>
+        </section></div>
        })}
      </div>
      <aside className="accom-editor-right-panel" aria-label="Page tools">
