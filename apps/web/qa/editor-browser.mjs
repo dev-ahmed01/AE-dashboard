@@ -284,6 +284,7 @@ try {
   await page.getByRole('tab',{name:'Add Page'}).click();
   await page.getByRole('textbox',{name:'Page name'}).fill('Demo_11');
   await page.getByRole('combobox',{name:'Template',exact:true}).selectOption('-1');
+  await page.getByRole('radio',{name:/Example listing/}).check();
   await page.getByRole('button',{name:'Add Page'}).click();
   await editor.waitFor({state:'visible',timeout:20000});
   assert.equal(await page.locator('.accom-template-sample-note').count(),0);
@@ -323,6 +324,19 @@ try {
   await page.locator('.category-table-header').waitFor({state:'visible'});
   assert.equal(await page.locator('.category-page-row').filter({hasText:'/demo-11/'}).count(),0,'Deleted draft must stay gone after reload');
 
+  await page.getByRole('tab',{name:'Add Page'}).click();
+  await page.getByRole('textbox',{name:'Page name'}).fill('Clean QA Residence');
+  await page.getByRole('combobox',{name:'Template',exact:true}).selectOption('-1');
+  assert(await page.getByRole('radio',{name:/New property/}).isChecked());
+  await page.getByRole('button',{name:'Add Page'}).click();
+  await editor.waitFor({state:'visible',timeout:20000});
+  assert.equal(await page.getByRole('textbox',{name:'Property name',exact:true}).inputValue(),'Clean QA Residence');
+  assert.equal(await page.getByRole('textbox',{name:'City',exact:true}).inputValue(),'');
+  await page.waitForFunction(()=>document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelector('h1')?.textContent==='Clean QA Residence',null,{timeout:20000});
+  assert.equal(await page.frameLocator('iframe[title="Live property page visual preview"]').locator('#weGalGrid img').count(),0);
+  await page.getByRole('button',{name:'Archive Listing',exact:true}).count().catch(()=>0);
+  await page.locator('.accom-editor-site-sidebar').getByText('All Pages',{exact:true}).click();
+  await editor.waitFor({state:'hidden',timeout:20000});
   await page.getByRole('button',{name:'Archive Listing',exact:true}).click();
   await page.getByRole('tab',{name:'Edit Template'}).click();
   await page.locator('.category-upload-drop input[type=file]').setInputFiles({
