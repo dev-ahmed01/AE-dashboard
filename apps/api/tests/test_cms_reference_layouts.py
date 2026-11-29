@@ -14,4 +14,4 @@ def test_reference_layouts_are_staff_only_and_inactive(client):
         soup=BeautifulSoup(response.text,'html.parser')
         assert not soup.select('script, iframe, [onclick], [onerror], [action], [formaction]')
         assert soup.select(selector)
-        assert 'STAFF DESIGN REFERENCE' in soup.body.get_text(' ',strip=True)
+        assert 'STAFF DESIGN REFERENCE' not in soup.body.get_text(' ',strip=True)

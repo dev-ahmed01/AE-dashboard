@@ -301,8 +301,6 @@ def render_latest(p,data,related,public_url,preview=False):
     apply_visual_styles(s,p.visual_styles or {},preview)
     apply_layout(s,getattr(p,'section_order',[]) or [])
     render_blocks(s,p.custom_layers or [],preview)
-    if preview:
-        notice=s.new_tag('p',attrs={'class':'ae-v2-preview','role':'status'});notice.string='Staff preview — template examples, verify before publication; enquiries disabled' if p.is_demo else 'Staff preview — enquiries disabled';s.body.insert(0,notice)
     # Lightweight native dialog, independent of the retired prototype scripts.
     dlg=node(s,s.body,'dialog',**{'id':'aeV2Enquiry','class':'ae-v2-dialog'})
     node(s,dlg,'button','×',type='button',**{'data-dialog-close':'','aria-label':'Close enquiry','class':'ae-v2-close'})
