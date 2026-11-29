@@ -90,12 +90,12 @@ def should_autofill_template(p):
 @lru_cache(maxsize=1)
 def listing2_sample():
     """Use literal visible values from the approved Listing Page 2 snapshot."""
-    soup=BeautifulSoup((Path(__file__).with_name('cms_references')/'property-latest.html').read_text(encoding='utf-8'),'html.parser')
+    soup=BeautifulSoup((Path(__file__).with_name('cms_references')/'property-reference-20261129.html').read_text(encoding='utf-8'),'html.parser')
     def value(root,selector):
         el=root.select_one(selector)
         return el.get_text(' ',strip=True) if el else ''
     full=value(soup,'.property-address')
-    city=value(soup,'.ae-location-map-head > span')
+    city=full.split(',')[1].strip() if len(full.split(','))>=3 else ''
     match=re.search(r'\b[A-Z]{1,2}[0-9][A-Z0-9]?\s*[0-9][A-Z]{2}\b',full,re.I)
     postcode=match.group(0).upper() if match else ''
     address=full
@@ -115,7 +115,7 @@ def listing2_sample():
             if not record['detail']:record['detail']=detail
     landmarks=list(by_name.values())
     def policies(section):
-        return [{'question':value(el,'.rule-title'),'answer':value(el,'.rule-body-inner')} for el in soup.select(section+' .rule-card') if value(el,'.rule-title')]
+        return [{'question':value(el,'h3'),'answer':value(el,'p')} for el in soup.select(section+' .policy-item') if value(el,'h3')]
     categories=['En suites','Shared spaces','Studios','Shared spaces','Exterior']
     gallery=[{'url':f'/api/template-assets/listing2/{i+1}','alt':el.get('alt') or 'Illustrative accommodation photo','category':categories[i],'layout':'large' if i==0 else 'regular'} for i,el in enumerate(soup.select('#weGalGrid img')[:5])]
     return {
@@ -127,7 +127,7 @@ def listing2_sample():
         'amenities':list(dict.fromkeys(el.get_text(' ',strip=True) for el in soup.select('.amx-groups .amx-item'))),
         'gallery':gallery,'landmarks':landmarks,
         'policies':policies('#rules'),'payment_policies':policies('#payments'),
-        'offers':[{'title':value(el,'h3'),'description':value(el,'p'),'valid_until':None} for el in soup.select('#offers .offers-compact-item')],
+        'offers':[{'title':el.get('data-offer') or value(el,'.ae-ticket-copy'),'description':value(el,'.ae-ticket-copy'),'valid_until':None} for el in soup.select('#offers .ae-ticket-offer')],
         'faq':[{'question':value(el,'summary'),'answer':value(el,'.ae-faq-a')} for el in soup.select('#faqList details,#aeFaqDialog details')],
     }
 
@@ -140,7 +140,7 @@ def should_prefill_listing2(p):
 @lru_cache(maxsize=5)
 def listing2_photo(index):
     if not 1<=index<=5:raise ValueError('Unknown template photo')
-    soup=BeautifulSoup((Path(__file__).with_name('cms_references')/'property-latest.html').read_text(encoding='utf-8'),'html.parser')
+    soup=BeautifulSoup((Path(__file__).with_name('cms_references')/'property-reference-20261129.html').read_text(encoding='utf-8'),'html.parser')
     image=soup.select('#weGalGrid img')[index-1]
     src=image.get('src','')
     prefix='data:image/webp;base64,'
@@ -151,7 +151,7 @@ def listing2_photo(index):
 
 
 def listing2_room_samples():
-    """Literal room examples from listing-page-2.html (d3356db8).
+    """Literal room examples from listing-page-2.html (7f0e9f5e).
     The source explicitly marks its prices and dates illustrative.
     """
     rows=[

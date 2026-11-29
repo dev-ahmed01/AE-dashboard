@@ -180,15 +180,18 @@ try {
 
   assert.equal(await page.locator('.accom-stack-section').count(),14,
     'Editor navigation must reflect all fourteen editable property areas');
-  // About property stays expanded; the old Living experience section no longer exists.
-  await page.locator('.accom-copy-field').first().waitFor({state:'visible',timeout:15000});
-  const actualCopy = await page.locator('.accom-copy-field input,.accom-copy-field textarea').first().inputValue();
+  // The new About design intentionally has no section heading. Its copy
+  // was verified through the description and highlights above. Test a real
+  // mapped heading in the current Amenities section instead.
+  await page.locator('#accom-section-amenities > .accom-stack-toggle').click();
+  await page.locator('#accom-section-amenities .accom-copy-field').first().waitFor({state:'visible',timeout:15000});
+  const actualCopy = await page.locator('#accom-section-amenities .accom-copy-field input,#accom-section-amenities .accom-copy-field textarea').first().inputValue();
   assert(actualCopy.trim().length>1,'Mapped page fields must be prefilled from the rendered design');
-  const storyHeading = page.locator('.accom-copy-panel').getByRole('textbox',{name:'Section heading'}).first();
-  await storyHeading.fill('Designed around your student life');
+  const amenitiesHeading = page.locator('#accom-section-amenities .accom-copy-panel').getByRole('textbox',{name:'Section heading'}).first();
+  await amenitiesHeading.fill('Designed around your student life');
   await page.waitForFunction(()=>{
     const frame=document.querySelector('iframe[title="Live property page visual preview"]');
-    return frame?.contentDocument?.querySelector('#about h2')?.textContent?.includes('Designed around your student life');
+    return frame?.contentDocument?.querySelector('#amenitiesHeading')?.textContent?.includes('Designed around your student life');
   },null,{timeout:20000});
   await page.screenshot({path:'qa/evidence/prefilled-page-copy-edit.png'});
   await page.getByRole('button',{name:'SEO settings',exact:true}).click();

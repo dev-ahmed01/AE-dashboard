@@ -48,8 +48,8 @@ def test_shared_location_updates_all_listing_surfaces(client):
     soup=BeautifulSoup(page.text,'html.parser')
     address='10 Example Road, Birmingham, B11 1AA, United Kingdom'
     assert soup.select_one('.property-address').get_text(strip=True)==address
-    assert soup.select_one('.ae-location-address div > span').get_text(strip=True)==address
-    assert parse_qs(urlparse(soup.select_one('.ae-location-open')['href']).query)['query']==[address]
+    assert soup.select_one('.ae-location-map-head h3').get_text(strip=True)==p['name']
+    assert not soup.select('.ae-location-open,.ae-location-address')
     assert parse_qs(urlparse(soup.select_one('.ae-location-frame iframe')['src']).query)['q']==[address]
     for landmark in ['Example Station','Example Campus']:
         assert landmark in soup.select_one('.ae-location-landmark-list').get_text()
@@ -62,7 +62,7 @@ def test_shared_location_updates_all_listing_surfaces(client):
     assert preview.status_code==200,preview.text[:300]
     draft_soup=BeautifulSoup(preview.text,'html.parser')
     assert '20 Unsaved Road' in draft_soup.select_one('.property-address').get_text()
-    assert '20 Unsaved Road' in draft_soup.select_one('.ae-location-address').get_text()
+    assert '20 Unsaved Road' in draft_soup.select_one('.ae-location-frame').get_text()
     assert not draft_soup.select('iframe')
     assert '10 Example Road' in client.get('/property-v2/'+p['slug']).text
 

@@ -14,7 +14,7 @@ from pricing_binding import effective_room_rate,starting_rate,contract_total
 
 @lru_cache(maxsize=1)
 def source():
-    return (Path(__file__).with_name('cms_references')/'property-latest.html').read_text(encoding='utf-8')
+    return (Path(__file__).with_name('cms_references')/'property-reference-20261129.html').read_text(encoding='utf-8')
 
 def put(soup,selector,value):
     el=soup.select_one(selector)
@@ -84,11 +84,14 @@ def render_latest(p,data,related,public_url,preview=False):
     if not photos:empty(s,grid,'Property photos coming soon.')
     dock=clear(s,'#gDock')
     if dock is not None and photos:
-        node(s,dock,'button','All photos',type='button',**{'class':'primary-button','data-photo':'0'})
+        node(s,dock,'span',**{'class':'we-dock__thumb','aria-hidden':'true'})
+        btn=node(s,dock,'button',type='button',**{'class':'is-on','aria-pressed':'true','data-photo':'0'})
+        node(s,btn,'span','All photos')
         for category in dict.fromkeys(photo.get('category') or 'Photos' for photo in photos):
-            node(s,dock,'button',category,type='button',**{'class':'outline-button','data-photo-category':category})
+            btn=node(s,dock,'button',type='button',**{'aria-pressed':'false','data-photo-category':category})
+            node(s,btn,'span',category)
     ribbon=s.select_one('.gallery-ribbon-tab')
-    if p.review_score is not None and p.review_count and p.review_source_url and LINK_URL.fullmatch(p.review_source_url):
+    if ribbon and p.review_score is not None and p.review_count and p.review_source_url and LINK_URL.fullmatch(p.review_source_url):
         put(s,'.gallery-ribbon-tab-score',str(p.review_score));put(s,'.gallery-ribbon-tab-stars','★')
         ribbon['aria-label']=f'Rated {p.review_score} out of 5 from {p.review_count} reviews';ribbon['href']=p.review_source_url
     elif ribbon:ribbon.decompose()
@@ -114,16 +117,18 @@ def render_latest(p,data,related,public_url,preview=False):
             for item in p.landmarks:node(s,dialog,'p',' · '.join(x for x in [item.get('name'),item.get('detail')] if x))
         trigger=s.select_one('#aboutViewMore');trigger['aria-controls']='aeV2About';trigger['data-open-dialog']='aeV2About'
     else:remove(s,'.about-editorial-actions')
-    offers=clear(s,'.offers-compact-list')
+    offers=clear(s,'.ae-ticket-list')
+    remove(s,'#offers .ae-ticket-footer')
     for offer in p.offers or []:
-        row=node(s,offers,'li',**{'class':'offers-compact-item offer-ribbon-row'})
-        body=node(s,row,'div',**{'class':'offer-ribbon-copy'})
-        node(s,body,'h3',offer.get('title',''));node(s,body,'p',offer.get('description',''))
-        if offer.get('valid_until'):node(s,body,'small','Valid until '+offer['valid_until'])
-        node(s,row,'button','Unlock offer',type='button',**{'class':'offer-unlock-button','data-enquire':'','data-offer':offer.get('title','')})
+        row=node(s,offers,'li',**{'class':'ae-ticket-row'})
+        button=node(s,row,'button',type='button',**{'class':'ae-ticket-offer','data-enquire':'','data-offer':offer.get('title','')})
+        node(s,button,'span','%',**{'class':'ae-ticket-icon','aria-hidden':'true'})
+        copy=node(s,button,'span',**{'class':'ae-ticket-copy'})
+        node(s,copy,'strong',offer.get('title',''))
+        if offer.get('description'):node(s,copy,'span',' '+offer['description'])
+        if offer.get('valid_until'):node(s,copy,'small',' Valid until '+offer['valid_until'])
+        node(s,button,'span','›',**{'class':'ae-ticket-arrow','aria-hidden':'true'})
     if not p.offers:empty(s,offers,'Ask our team about current offers.')
-    # Remove leftover prototype footnotes and overlay triggers.
-    remove(s,'#offers > p,#offers .offers-footnote,#offers .offer-terms,#offers .offers-terms-note')
     amenities=clear(s,'.amx-groups')
     group=node(s,amenities,'section',**{'class':'amx-group'})
     node(s,group,'h3','Property amenities')
@@ -141,23 +146,19 @@ def render_latest(p,data,related,public_url,preview=False):
     # Construct the map only from the stored property address.
     loc=s.select_one('.ae-location-grid')
     card=loc.select_one('.ae-location-card')
-    put(s,'.ae-location-map-head > span',p.city or '')
-    put(s,'.ae-location-address strong',name)
-    put(s,'.ae-location-address div > span',address)
+    put(s,'.ae-location-map-head h3',name)
     frame=clear(s,'.ae-location-frame')
     if address and not preview:
         node(s,frame,'iframe',title='Map of '+name,src='https://maps.google.com/maps?q='+quote(address)+'&z=15&output=embed',loading='lazy',referrerpolicy='no-referrer')
     else:
         empty(s,frame,'Map for '+address if address else 'Enter the property address to display its map.')
-    link=s.select_one('.ae-location-open')
-    if address:link['href']=map_search(address)
-    else:link.decompose()
     landmarks=clear(s,'.ae-location-landmark-list')
     for item in p.landmarks or []:
         destination=', '.join(x for x in [item.get('name',''),p.city,p.country] if x)
         row=node(s,landmarks,'a' if address else 'div',**({'href':map_directions(address,destination),'target':'_blank','rel':'noopener noreferrer','class':'ae-location-landmark'} if address else {'class':'ae-location-landmark'}))
-        node(s,row,'strong',item.get('name',''))
-        node(s,row,'span',item.get('detail',''))
+        label=node(s,row,'div',**{'class':'ae-location-landmark-text'})
+        node(s,label,'strong',item.get('name',''))
+        node(s,row,'span',item.get('detail',''),**{'class':'ae-location-time'})
     if not p.landmarks:empty(s,landmarks,'Ask our team about nearby transport and universities.')
     view_all=s.select_one('#aeLocationViewAll')
     if view_all and p.landmarks:
@@ -179,14 +180,17 @@ def render_latest(p,data,related,public_url,preview=False):
             node(s,row,'span',item.get('detail',''))
     elif view_all:view_all.decompose()
     rail=clear(s,'.rail-nearby-list');put(s,'.rail-nearby-header strong','Nearby landmarks');put(s,'.rail-nearby-header span','')
+    for button in s.select('.save-toggle'):button['aria-label']='Save '+name
+    remove(s,'.heading-actions .save-toggle')
     for item in (p.landmarks or [])[:3]:
-        row=node(s,rail,'div',**{'class':'ae-v2-landmark'});node(s,row,'span',item.get('name',''));node(s,row,'strong',item.get('detail',''))
+        row=node(s,rail,'div',**{'class':'rail-walk-row'});node(s,row,'span','•',**{'class':'rail-walk-marker','aria-hidden':'true'});node(s,row,'span',item.get('name',''));node(s,row,'strong',item.get('detail',''))
     if not p.landmarks:remove(s,'.rail-nearby')
     ambassadors=getattr(p,'ambassadors',[]) or []
     if ambassadors:
         wrap=clear(s,'.ae-ambassador-compact')
         header=node(s,wrap,'header',**{'class':'ae-ambassador-intro'})
-        node(s,header,'h2','Meet our student ambassadors')
+        node(s,header,'h2','Book here and meet us there!')
+        node(s,header,'p','Meet our accommodation and university ambassadors, settle into life abroad and make friends from day one.')
         cards=node(s,wrap,'div',**{'class':'ae-ambassador-types'})
         for entry in ambassadors:
             card=node(s,cards,'article',**{'class':'ae-ambassador-type'})
@@ -199,18 +203,25 @@ def render_latest(p,data,related,public_url,preview=False):
     for value in ['all']+sorted({r['room_type'] for r in rooms}):node(s,filters,'button','All rooms' if value=='all' else value,type='button',**{'data-room-filter':value,'class':'selected' if value=='all' else '','aria-pressed':'true' if value=='all' else 'false'})
     room_details=[]
     for r in rooms:
-        card=node(s,roomlist,'article',**{'class':'ae-v2-room','data-room-type':r['room_type'],'data-room-id':str(r['id'])})
-        media=node(s,card,'div',**{'class':'ae-v2-room-photo'})
+        card=node(s,roomlist,'article',**{'class':'room-card','data-room-type':r['room_type'],'data-room-id':str(r['id'])})
+        primary=node(s,card,'div',**{'class':'room-primary'})
+        media=node(s,primary,'div',**{'class':'room-media'})
         if not image(s,media,{'url':r.get('image_url'),'alt':r.get('image_alt') or r['name']}):empty(s,media,'Room photo coming soon')
-        body=node(s,card,'div',**{'class':'ae-v2-room-body'})
-        node(s,body,'h3',r['name']);node(s,body,'p',r.get('details') or r['room_type'])
+        body=node(s,primary,'div',**{'class':'room-details'})
+        title=node(s,body,'div',**{'class':'room-title-line'});node(s,title,'h3',r['name'])
+        node(s,body,'p',r.get('details') or r['room_type'],**{'class':'room-description'})
         features=' · '.join(str(v) for v in [r.get('room_type'),r.get('kitchen'),r.get('bathroom'),f"{r['size_sqm']} m²" if r.get('size_sqm') is not None else ''] if v)
-        node(s,body,'small',features)
+        facts=node(s,body,'div',**{'class':'room-facts'})
+        for feature in features.split(' · '):node(s,facts,'span',feature)
         illustrative=preview and bool(p.is_demo) and any(t.get('illustrative') for t in r.get('tenancies',[]))
         amount=effective_room_rate(r,preview and bool(p.is_demo))
         detail={'id':r['id'],'name':r['name'],'type':r['room_type'],'details':r.get('details') or '', 'features':features,'price':rate(amount,r['currency'],r['price_period']),'image':r.get('image_url') if IMAGE_URL.fullmatch(str(r.get('image_url') or '')) else '', 'tenancies':[]}
         room_details.append(detail)
-        node(s,body,'strong',rate(amount,r['currency'],r['price_period']),**{'class':'ae-v2-rate'})
+        tenancy=node(s,body,'div',**{'class':'room-tenancy-row'})
+        dates=node(s,tenancy,'div',**{'class':'room-tenancy-dates'})
+        pricing=node(s,tenancy,'div',**{'class':'room-term-price'})
+        node(s,pricing,'span','Weekly rate' if r['price_period']=='week' else 'Rate')
+        node(s,pricing,'strong',rate(amount,r['currency'],r['price_period']),**{'class':'ae-v2-rate'})
         for t in r.get('tenancies',[]):
             if t.get('illustrative') and not illustrative:continue
             line=' · '.join(str(v) for v in [str(t['weeks'])+' weeks' if t.get('weeks') else '',t.get('start'),t.get('end')] if v)
@@ -221,15 +232,26 @@ def render_latest(p,data,related,public_url,preview=False):
                 if total is not None:line+=' · '+rate(total,r['currency'],'contract').replace(' / contract',' total')
             if line:
                 detail['tenancies'].append(line)
-                node(s,body,'p',line,**{'class':'ae-v2-tenancy'})
-        actions=node(s,body,'div',**{'class':'ae-v2-room-actions'})
-        node(s,actions,'button','View details',type='button',**{'class':'outline-button','data-room-details':str(r['id'])})
+                if not dates.contents:
+                    for label,value in [('Duration',str(t['weeks'])+' weeks' if t.get('weeks') else 'Confirm'),('Move in',t.get('start') or 'Confirm'),('Move out',t.get('end') or 'Confirm')]:
+                        fact=node(s,dates,'div',**{'class':'room-term-fact'});node(s,fact,'span',label);node(s,fact,'strong',value)
+        bottom=node(s,body,'div',**{'class':'room-card-bottom'})
+        actions=node(s,bottom,'div',**{'class':'room-primary-actions'})
+        node(s,actions,'button','View details',type='button',**{'class':'room-details-trigger','data-room-details':str(r['id'])})
         node(s,actions,'button','Compare',type='button',**{'class':'outline-button','data-compare':str(r['id']),'aria-pressed':'false'})
-        node(s,actions,'button','Enquire',type='button',**{'class':'primary-button','data-enquire':'','data-room':str(r['id'])})
+        booking=node(s,bottom,'div',**{'class':'room-bottom-booking'})
+        node(s,booking,'button','Enquire',type='button',**{'class':'room-enquire','data-enquire':'','data-room':str(r['id'])})
     if not rooms:empty(s,roomlist,'Contact our team for available room options.')
-    rules=clear(s,'#rules .rules-stack');payments=clear(s,'#payments .rules-stack')
-    faq(s,rules,p.policies or [])
-    faq(s,payments,getattr(p,'payment_policies',[]) or [])
+    rules=clear(s,'#rules .policy-list');payments=clear(s,'#payments .policy-list')
+    for prefix,parent,records in [('rules',rules,p.policies or []),('payments',payments,getattr(p,'payment_policies',[]) or [])]:
+        for i,item in enumerate(records):
+            key=f'aeV2Policy-{prefix}-{i}'
+            row=node(s,parent,'article',**{'class':'policy-item'})
+            content=node(s,row,'div');node(s,content,'h3',item.get('question',''));node(s,content,'p',item.get('answer',''))
+            node(s,row,'button','View more',type='button',**{'class':'policy-more','data-open-dialog':key,'aria-controls':key})
+            dialog=node(s,s.body,'dialog',id=key,**{'class':'ae-v2-dialog'})
+            node(s,dialog,'button','×',type='button',**{'class':'ae-v2-close','data-dialog-close':'','aria-label':'Close policy'})
+            node(s,dialog,'h2',item.get('question',''));node(s,dialog,'p',item.get('answer',''))
     if not rules.contents:empty(s,rules,'Ask for the current house rules and cancellation terms.')
     if not payments.contents:empty(s,payments,'Ask for current payment schedules, fees and deposit terms.')
     questions=clear(s,'#faqList');faq(s,questions,p.faq or [])
@@ -266,7 +288,8 @@ def render_latest(p,data,related,public_url,preview=False):
     if not comparable and not near:remove(s,'#similar-properties,a[href="#similar-properties"]')
     amount,currency,period,_=starting_rate(rooms,preview and bool(p.is_demo))
     price=rate(amount,currency,period)
-    put(s,'#railPrice',price);put(s,'#railPriceUnit','');put(s,'#mobilePrice',price)
+    put(s,'#railPrice',price.split(' / ')[0]);put(s,'#railPriceUnit','/'+period if amount is not None else '');put(s,'#mobilePrice',price)
+    remove(s,'.page-footer p')
     for el in s.select('[data-compare-open]'):el['type']='button'
     if rooms:node(s,s.select_one('#rooms'),'button','Compare selected rooms',type='button',**{'class':'outline-button','data-compare-open':''})
     for link in s.select('a[href="listing-archive.html"]'):link['href']='/listings'
@@ -318,5 +341,6 @@ def render_latest(p,data,related,public_url,preview=False):
     s.body.append(s.new_tag('script',attrs={'src':'/archive-assets/property-v2.js','defer':''}))
     style=s.new_tag('style')
     style.string='[hidden]{display:none!important}.ae-v2-room{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:1rem;border:1px solid #e6e6e6;border-radius:1rem;padding:1rem;margin:0 0 1rem;background:white}.ae-v2-room-photo{min-height:10rem;border-radius:.75rem;overflow:hidden;background:#f5f5f5}.ae-v2-room-photo img{width:100%;height:100%;object-fit:cover}.ae-v2-room-body{display:grid;gap:.6rem;align-content:start}.ae-v2-room-body .primary-button{justify-self:start}.ae-v2-room-actions{display:flex;flex-wrap:wrap;gap:.5rem}.ae-v2-room-actions button{font:inherit}.ae-v2-dialog .ae-v2-close{position:sticky;top:0;z-index:4;background:#fff;border:1px solid #ddd;border-radius:8px;min-width:40px;min-height:40px}.ae-v2-dialog:not([open]){display:none!important}.ae-v2-room-detail-photo{width:100%;max-height:240px;object-fit:cover;border-radius:12px}.ae-v2-compare-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ae-v2-rate{font-size:1.5rem}.ae-v2-landmark{display:flex;justify-content:space-between;gap:.5rem;padding:.6rem 0;border-bottom:1px solid #eee}.ae-data-empty,.ae-v2-answer{padding:.8rem;color:#666}.ae-v2-dialog{width:min(92vw,36rem);max-height:88vh;overflow:auto;border:0;border-radius:1rem;padding:1.5rem}.ae-v2-map{width:100%;height:15rem;border:0;border-radius:.75rem;margin:.75rem 0}.ae-v2-dialog::backdrop{background:#16161699}.ae-v2-dialog form{display:grid;gap:.65rem;margin-top:1rem}.ae-v2-dialog label{display:grid;gap:.25rem;font-size:.85rem}.ae-v2-dialog input:not([type=checkbox]){border:1px solid #ddd;border-radius:.5rem;padding:.6rem;width:100%}.ae-v2-close{float:right;font-size:1.5rem}.ae-v2-gallery{width:min(92vw,70rem)}.ae-v2-gallery img{width:100%;max-height:70vh;object-fit:contain}.ae-v2-gallery-controls{display:flex;justify-content:space-between;padding:.75rem}.ae-v2-preview{padding:.75rem;background:#fff3c4;color:#161616}.ae-sim-media img{width:100%;height:100%;object-fit:cover}.offer-ribbon-row,.amx-item,.ae-review-card,.rule-card,.ae-sim-card{opacity:1!important;transform:none!important}@media(max-width:600px){.ae-v2-room{grid-template-columns:1fr}}'
+    style.string += '.rail-walk-row{border-bottom:0!important}.ae-ticket-arrow{font-size:22px}.ae-ticket-copy>span{display:block}.we-dock button{position:relative}.ae-v2-dialog .policy-more{cursor:pointer}.ae-v2-preview{position:relative}.room-media .ae-data-empty{position:absolute;inset:0;display:grid;place-content:center}.ae-v2-dialog h2{margin-bottom:16px}'
     s.head.append(style)
     return str(s)
