@@ -32,3 +32,38 @@ def test_authorized_southall_reference_draft_is_private_and_idempotent(client,mo
     assert client.post(f"/api/admin/properties/{p['id']}/publish",headers=auth).status_code==422
     with api.SessionLocal() as db:
         assert db.scalar(api.select(api.Audit.reference).where(api.Audit.event==api._SOUTHALL_REFERENCE_EVENT)).startswith('created unpublished reference draft id=')
+
+def test_southall_existing_draft_brand_cleanup_and_standalone_export(client,monkeypatch):
+    import json
+    auth=sign_in(client)
+    monkeypatch.setattr(api,'APP_ENVIRONMENT','production')
+    monkeypatch.setattr(api,'PUBLIC_SITE_URL','https://dashboard.skillsalazar.com')
+    api._create_southall_reference_draft()
+    with api.SessionLocal() as db:
+        p=db.scalar(api.select(api.Property).where(api.Property.slug=='southall-and-soul-reference-draft'))
+        ident=p.id
+        p.offers=[{'title':'Reference voucher offer – unverified','description':'The Amber screenshot advertises a £500 voucher for a six-month stay. This is not an Accom offer and must not be published without approval.','icon':'tag','more':False}]
+        p.review_score=4.3
+        p.review_count=3
+        p.review_source_url='https://amberstudent.com/example'
+        p.rooms[0].details='Private room (Amber classification).'
+        p.rooms[0].source_url='https://amberstudent.com/example'
+        db.commit()
+    api._clean_southall_reference_copy()
+    api._clean_southall_reference_copy()
+    rows=client.get('/api/admin/properties',headers=auth).json()
+    p=next(x for x in rows if x['id']==ident)
+    assert 'amber' not in json.dumps(p).lower()
+    assert p['review_score'] is None and not p['review_source_url']
+    assert p['offers'][0]['title']=='Check current offers'
+    assert '£500' not in p['offers'][0]['description']
+    assert len(p['rooms'])==5
+    response=client.post(f'/api/admin/properties/{ident}/latest-preview?standalone=true',json={},headers=auth)
+    assert response.status_code==200,response.text[:300]
+    soup=BeautifulSoup(response.text,'html.parser')
+    assert not soup.select('script[src="/archive-assets/property-v2.js"]')
+    assert any('function openDialog' in (x.string or '') for x in soup.select('script'))
+    assert 'amberstudent.com' not in response.text.lower()
+    assert 'The Amber screenshot' not in response.text
+    assert soup.select_one('#aeV2Enquiry button[type=submit]').has_attr('disabled')
+    assert soup.select_one('meta[name=robots]')['content']=='noindex,nofollow'
