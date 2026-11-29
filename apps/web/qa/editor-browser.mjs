@@ -63,8 +63,8 @@ try {
   assert.equal(await page.locator('.ae-repeater-index').count(),0,'No separate repeater overview');
   assert.equal(await page.locator('.accom-editor-list-intro').count(),0,'Linked data is the first editor card');
   assert(await page.locator('.accom-stacked-sections > .ae-linked-data').isVisible());
-  assert.equal(await page.locator('.accom-editor-right-panel').count(),1,'Preview, SEO, and Static must share the right-hand panel');
-  assert.equal(await page.locator('.accom-editor-seo-section').count(),0,'No duplicated full-width SEO area');
+  assert.equal(await page.locator('.accom-editor-right-panel').count(),1,'Preview and Static share the right-hand panel');
+  assert.equal(await page.locator('.accom-editor-seo-section').count(),1,'Standalone SEO follows the editor');
   assert(preview.width>=300,'Preview is too narrow for desktop');
   assert(preview.height>=440,'Preview must be tall enough to inspect page details');
   assert(await page.locator('.accom-editor-topbar').isVisible(),'Breadcrumb top bar should match Workspace dashboard');
@@ -229,7 +229,7 @@ try {
   },null,{timeout:20000});
   await page.screenshot({path:'qa/evidence/prefilled-page-copy-edit.png'});
   await page.getByRole('button',{name:'SEO settings',exact:true}).click();
-  assert(await page.getByRole('tab',{name:'SEO'}).getAttribute('aria-selected')==='true','SEO tab opens on right');
+  assert(await page.locator('.accom-editor-seo-section').isVisible(),'SEO section is visible');
   const seoPanel=page.locator('.accom-right-seo');
   await seoPanel.getByRole('textbox',{name:/SEO title/}).fill('Campus ready student accommodation');
   await seoPanel.getByRole('textbox',{name:/Meta description/}).fill('Find genuine accommodation details and clear pricing.');
@@ -241,7 +241,7 @@ try {
   await seoPanel.getByRole('checkbox',{name:'No Archive'}).check();
   await seoPanel.getByRole('checkbox',{name:'No Image Index'}).check();
   await seoPanel.getByRole('checkbox',{name:'No Snippet'}).check();
-  assert.equal(await page.locator('.accom-editor-right-panel').count(),1,'SEO stays on right');
+  assert.equal(await page.locator('.accom-editor-right-panel .accom-right-seo').count(),0,'SEO is not inside preview');
   assert.equal(await page.locator('.accom-editor-workspace input[placeholder*="slug"]').count(),0,'URL slug removed from the editor');
   await page.screenshot({path:'qa/evidence/seo-right-panel.png'});
 
@@ -351,7 +351,7 @@ try {
   await page.locator('#accom-section-rooms > .accom-stack-toggle').click();
   await page.locator('#accom-section-rooms').getByText('QA En Suite',{exact:true}).first().waitFor({state:'visible',timeout:15000});
   await page.getByRole('button',{name:'Archive Listing',exact:true}).count().catch(()=>0);
-  await page.locator('.accom-editor-site-sidebar').getByText('All Pages',{exact:true}).click();
+  await page.getByRole('button',{name:'Back to pages',exact:true}).click();
   await editor.waitFor({state:'hidden',timeout:20000});
   await page.getByRole('tab',{name:'Add Page'}).click();
   await page.getByRole('button',{name:'Bulk create',exact:true}).click();

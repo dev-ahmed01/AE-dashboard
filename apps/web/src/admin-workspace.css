@@ -578,3 +578,58 @@
 .accom-page-editor button.ae-add-plus:disabled,.drawer button.ae-add-plus:disabled{opacity:.45;cursor:not-allowed}
 .ae-repeat-heading>div{display:grid;gap:3px;min-width:0}.ae-repeat-heading small{font-size:11px;color:#777}.ae-room-row-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.ae-room-manager-heading{margin:0 0 8px}.ae-popup-entry-preview{justify-self:start}.accom-page-editor .ae-linked-data{margin-top:0}.accom-page-editor .repeater-item{min-width:0}.accom-page-editor .repeater-item-head>span{min-width:0;overflow-wrap:anywhere}
 @media(max-width:600px){.ae-room-row-actions{justify-content:flex-start}.accom-room-editor-row{flex-wrap:wrap}.accom-page-editor .repeater-heading{flex-wrap:nowrap}}
+
+
+/* Workspace editor parity: flat numbered section rows and a separate search panel. */
+.accom-page-editor .accom-editor-content-grid{grid-template-columns:minmax(0,1.1fr) minmax(310px,1fr);gap:20px;align-items:start}
+.accom-page-editor .accom-stacked-sections{background:#fff;border:1px solid #e8e2de;border-radius:18px;padding:12px;gap:0}
+.accom-page-editor .accom-stack-section{border:0;border-radius:0;box-shadow:none;border-bottom:1px solid #ede8e4}
+.accom-page-editor .ae-section-group-item:last-child .accom-stack-section{border-bottom:0}
+.accom-page-editor .accom-stack-toggle{padding:19px 14px;min-height:72px;gap:16px}
+.accom-page-editor .accom-stack-index{background:transparent;border:0;color:#ed2024;font-size:13px;font-weight:700}
+.accom-page-editor .accom-stack-heading strong{font-size:14px;font-weight:650}
+.accom-page-editor .accom-stack-heading small{font-size:12px;color:#8b817b}
+.accom-page-editor .ae-editor-category{font-size:14px;margin:18px 14px 5px;color:#716761}
+.accom-page-editor .accom-stack-expanded{padding:14px 12px 20px;background:#fff}
+.accom-page-editor .accom-editor-right-panel{border-radius:18px;padding:16px;box-shadow:none}
+.accom-page-editor .accom-editor-right-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+.accom-page-editor .accom-editor-preview-label h3{font-size:18px}
+.accom-page-editor .accom-editor-preview-label small{font-size:12px;color:#8b817b}
+.accom-page-editor .accom-editor-preview-viewport{border-radius:14px;background:#f8f7f6;border:1px solid #e8e2de}
+.accom-page-editor .accom-field-frame,.accom-page-editor .accom-edit-card,.accom-page-editor .repeater-group{border:1px solid #e8e2de;border-radius:14px;overflow:hidden;box-shadow:none}
+.accom-page-editor .accom-field-frame-title,.accom-page-editor .accom-edit-card-heading,.accom-page-editor .repeater-heading{background:#f6f3f0;padding:15px}
+.accom-page-editor .accom-field-frame-title strong,.accom-page-editor .repeater-heading strong,.accom-page-editor .accom-edit-card-heading strong{font-size:14px;color:#25211f}
+.accom-page-editor .accom-field-frame-content,.accom-page-editor .accom-edit-card-body{padding:16px}
+.accom-page-editor .accom-editor-fields-body label,.accom-page-editor .accom-copy-field>span{font-size:13px;font-weight:600;color:#342d29}
+.accom-page-editor .accom-editor-fields-body input:not([type=checkbox]):not([type=radio]):not([type=file]),.accom-page-editor .accom-editor-fields-body select,.accom-page-editor .accom-editor-fields-body textarea{font-family:Poppins,Arial,sans-serif;font-size:13px!important;padding:12px!important;min-height:46px!important;border-radius:12px;border-color:#e8e2de}
+.accom-page-editor .accom-editor-fields-body textarea{min-height:90px!important}
+.accom-page-editor .repeater-item{border:1px solid #e8e2de;border-radius:12px;background:#fff}
+.accom-page-editor .repeater-item-head{padding:12px}
+.accom-page-editor .repeater-item-head>span{font-size:13px}
+.accom-page-editor .repeater-item-head b{display:inline-grid;place-items:center;min-width:30px;height:30px;background:#f1eeeb;border-radius:8px;color:#756b64}
+.accom-page-editor .accom-editor-seo-section{margin-top:20px;padding:30px;border:1px solid #e8e2de;border-radius:20px;background:#fff;scroll-margin-top:18px;display:block}
+.ae-seo-heading{margin-bottom:24px}
+.ae-seo-heading>small,.ae-seo-kicker{font-size:11px;letter-spacing:1.6px;font-weight:700;color:#ed2024}
+.ae-seo-heading h2{font-family:'Bricolage Grotesque',Arial,sans-serif;font-size:27px;margin:10px 0 6px}
+.ae-seo-heading p{font-size:14px;color:#8b817b;margin:0}
+.ae-seo-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;align-items:start}
+.ae-seo-inputs{display:grid;gap:18px;min-width:0}
+.ae-seo-card{display:grid;gap:15px;padding:23px;border:1px solid #e8e2de;border-radius:18px;min-width:0;background:#fff}
+.ae-seo-card h3{font:700 21px/1.2 'Bricolage Grotesque',Arial,sans-serif;margin:0;color:#211e1d}
+.ae-seo-card .accom-right-label{font-size:13px;gap:8px}
+.ae-seo-card .accom-right-label>small{font-size:11px}
+.ae-seo-card .accom-right-label input,.ae-seo-card .accom-right-label textarea{font:400 14px/1.55 Poppins,Arial,sans-serif;border-color:#e8e2de;border-radius:12px;padding:14px;min-height:48px}
+.ae-seo-card .accom-right-label textarea{min-height:108px}
+.ae-seo-card .accom-robots-options label{font-size:12px;white-space:normal}
+.ae-seo-card .accom-robots-panel>small{font-size:11px}
+.ae-seo-preview{background:#fdfbf9}
+.ae-seo-noindex{font-size:12px;color:#b54b34;border:1px solid #f1d4ce;background:#fdf2ee;padding:12px;border-radius:10px;margin:0}
+.ae-seo-preview .accom-right-search-preview{background:#fff;border-radius:14px;padding:22px;gap:8px}
+.ae-seo-preview .accom-right-search-preview>span{font-size:14px;color:#262626}
+.ae-seo-preview .accom-right-search-preview>small{font-size:12px;color:#5f6368}
+.ae-seo-preview .accom-right-search-preview>strong{font:400 21px/1.35 Arial,sans-serif;color:#1a0dab}
+.ae-seo-preview .accom-right-search-preview>p{font:400 14px/1.5 Arial,sans-serif;color:#4d5156}
+.ae-seo-preview-note{border-top:1px solid #eee8e2;margin:0;padding-top:15px;color:#82776f;font-size:12px;line-height:1.6}
+@media(max-width:1100px){.accom-page-editor .accom-editor-content-grid{grid-template-columns:minmax(0,1fr) minmax(270px,.9fr);gap:12px}.ae-seo-card{padding:16px}}
+@media(max-width:980px){.accom-page-editor .accom-editor-content-grid,.ae-seo-layout{grid-template-columns:minmax(0,1fr)}.accom-page-editor .accom-editor-seo-section{padding:20px}}
+@media(max-width:550px){.accom-page-editor .accom-editor-seo-section{padding:14px}.accom-page-editor .accom-stacked-sections{padding:6px}.accom-page-editor .accom-stack-toggle{padding:12px 8px;gap:8px}.ae-seo-card{padding:14px}.accom-page-editor .accom-editor-right-panel{padding:8px}}
