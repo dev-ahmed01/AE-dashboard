@@ -1,6 +1,8 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
 
 const base = 'http://127.0.0.1:5173';
 await mkdir('qa/evidence',{recursive:true});
@@ -105,6 +107,32 @@ try {
   await draftFrame.locator('#aeV2Gallery').waitFor({state:'visible',timeout:10000});
   await draftFrame.locator('#aeV2Gallery [aria-label="Close gallery"]').click();
   await draftFrame.locator('#aeV2Gallery').waitFor({state:'hidden',timeout:10000});
+  // Real file:// export, with all network requests blocked: dialogs must still work.
+  const downloaded=page.waitForEvent('download',{timeout:20000});
+  await page.locator('.accom-editor-head-actions').getByRole('button',{name:'HTML',exact:true}).click();
+  const htmlFile=resolve('qa/evidence/standalone-listing.html');
+  await (await downloaded).saveAs(htmlFile);
+  const local=await browser.newPage({viewport:{width:1440,height:900}});
+  await local.route(/^https?:\\/\\//,route=>route.abort());
+  await local.goto(pathToFileURL(htmlFile).href,{waitUntil:'domcontentloaded'});
+  for(const [trigger,dialog] of [
+    ['#weGalGrid [data-photo]','#aeV2Gallery'],
+    ['#aboutViewMore','#aeV2About'],
+    ['[data-amenity-category="bills"]','#aeV2Amenities-bills'],
+    ['[data-room-details]','#aeV2RoomDetails'],
+    ['#rules [data-open-dialog]','#aeV2Policy-rules-0'],
+    ['#payments [data-open-dialog]','#aeV2Policy-payments-0'],
+    ['#offers [data-enquire]','#aeV2Enquiry'],
+    ['[data-open-dialog="aeV2Faqs"]','#aeV2Faqs'],
+    ['[data-open-dialog="aeV2Landmarks"]','#aeV2Landmarks'],
+  ]){
+    await local.locator(trigger).first().evaluate(el=>el.click());
+    await local.locator(dialog+'[open]').waitFor({state:'visible',timeout:5000});
+    await local.locator(dialog+' [data-dialog-close]').first().evaluate(el=>el.click());
+    await local.locator(dialog+'[open]').waitFor({state:'detached',timeout:5000});
+  }
+  assert(await local.locator('#aeV2Form button[type=submit]').isDisabled(),'Export cannot submit enquiries');
+  await local.close();
   await page.getByRole('button',{name:/Linked data/}).click();
   const linked=page.locator('.ae-linked-inline');
   assert.equal(await linked.getByRole('textbox',{name:'Property name',exact:true}).inputValue(),'iQ Kingston');
