@@ -31,7 +31,7 @@ export default function RepeatableField<T>({title,items,create,onChange,render,d
         <ChevronDown size={18} className={expanded?'is-expanded':''}/>
         <span><strong>{title}</strong> <small>({items.length})</small>{help&&<em>{help}</em>}</span>
       </button>
-      <button type="button" className="outline repeater-add" onClick={add}><Plus size={15}/> Add another</button>
+      <button type="button" className="outline repeater-add ae-add-plus" onClick={add} aria-label="Add another" title={'Add to '+title}><Plus size={18}/></button>
     </div>
     {expanded&&<div className="repeater-items">{items.map((item,index)=><div className="repeater-item" key={index} onDragOver={e=>{if(dragIndex!==null)e.preventDefault()}} onDrop={e=>{if(dragIndex!==null){e.preventDefault();reorder(dragIndex,index);setDragIndex(null)}}}>
       <div className="repeater-item-head"><span><b>{String(index+1).padStart(2,'0')}</b> {describe?.(item,index)||`Item ${index+1}`}</span>
@@ -40,6 +40,6 @@ export default function RepeatableField<T>({title,items,create,onChange,render,d
           <button type="button" title="Remove" aria-label={`Remove ${title} item ${index+1}`} onClick={()=>onChange(items.filter((_,i)=>i!==index))}><Trash2 size={15}/></button>
         </div></div>
       <div className="repeater-fields">{render(item,value=>change(index,value),index)}</div>
-    </div>)}{items.length===0&&<p className="repeater-empty">No entries yet. Choose “Add another” to create the first one.</p>}</div>}
+    </div>)}{items.length===0&&<p className="repeater-empty">No entries yet.</p>}</div>}
   </section>
 }
