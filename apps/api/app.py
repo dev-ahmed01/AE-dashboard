@@ -1122,7 +1122,7 @@ def create_property_draft(data:NewPropertyDraft,user:User=Depends(require_admin)
                   static_sections=config['static_sections'],content_overrides=config['shared_copy'],section_order=config['section_order'])
     if data.use_listing2_template:
         page.name='iQ Kingston'
-        for key,value in listing2_sample().items():setattr(page,key,value)
+        for key,value in listing2_sample().items():setattr(page,key,{**(page.content_overrides or {}),**value} if key=='content_overrides' else value)
         page.is_demo=True
     db.add(page);db.flush()
     if data.use_listing2_template:

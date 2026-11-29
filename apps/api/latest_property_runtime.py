@@ -383,6 +383,9 @@ def render_latest(p,data,related,public_url,preview=False):
     for sheet in s.select('style'):
         if sheet.string:
             css=str(sheet.string)
-            for old,new in [('policyDetailsDialog','[data-policy-drawer]'),('amenitiesDialog','[id^="aeV2Amenities"]'),('aeFaqDialog','[id="aeV2Faqs"]')]:css=re.sub(r'#'+old+r'(?![\\w-])',lambda _:new,css)
+            for old,new in [('aboutDetailsDialog','#aeV2About'),('policyDetailsDialog','[data-policy-drawer]'),('amenitiesDialog','[id^="aeV2Amenities"]'),('aeFaqDialog','[id="aeV2Faqs"]'),('amenitiesDialogTitle','[id^="aeV2Amenities"][id$="-title"]')]:css=re.sub(r'#'+old+r'(?![\\w-])',lambda _:new,css)
             sheet.string=css
+    fixed=s.new_tag('style')
+    fixed.string='dialog.about-detail-dialog[open],dialog.ae-amx-category-drawer[open]{opacity:1!important;transform:none!important}dialog.about-detail-dialog:not([open]),dialog.ae-amx-category-drawer:not([open]){display:none!important}dialog.ae-amx-category-drawer .about-detail-topbar{flex-shrink:0}dialog.ae-amx-category-drawer .about-detail-content{min-height:0;overflow:auto}'
+    s.head.append(fixed)
     return str(s)
