@@ -241,6 +241,7 @@ class ContentTemplate(Base):
     sections:Mapped[list]=mapped_column(JSON,default=list)
     fields:Mapped[list]=mapped_column(JSON,default=list)
     approved:Mapped[bool]=mapped_column(Boolean,default=False)
+    retired:Mapped[bool]=mapped_column(Boolean,default=False,nullable=False)
     updated_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
 
 class EditorialPage(Base):
@@ -1052,7 +1053,7 @@ def update_shared_binding(id:int,data:SharedBindingInput,user:User=Depends(requi
     return {'id':p.id,'name':p.name,'edit_version':p.edit_version,'published':p.published,'keys':sorted(data.keys)}
 
 REFERENCE_LAYOUTS={
-    'property':{'filename':'property-latest.html','name':'Listing Page 2','source_sha':'d3356db8418a7287b35474e80448bd0dec502fb8',
+    'property':{'filename':'property-reference-20261129.html','name':'Listing Page 2','source_sha':'cf29ccbf85d4ac6040298a5a8f6c7686d5224946',
                 'sections':['Gallery','Property identity','About','Offers','Amenities','Location','Ambassadors','Rooms','House rules','Payment & fees','FAQs','Reviews','Similar properties','Enquiry rail']},
     'archive':{'filename':'archive-latest.html','name':'Listing Archive','source_sha':'55bb3fbfd70ec41ab764549649fb5f6b20e0cee5',
                'sections':['Hero','Search and filters','Property cards','Guidance rail','Comparison controls']},
@@ -1644,7 +1645,7 @@ def _template_revision(t):
     return hashlib.sha256(json.dumps([t.source_html,t.sections,t.fields,t.approved],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
 def _template_info(t):
-    return {'id':t.id,'name':t.name,'approved':t.approved,'sections':t.sections,'fields':t.fields,'revision':_template_revision(t)}
+    return {'id':t.id,'name':t.name,'approved':t.approved,'retired':t.retired,'sections':t.sections,'fields':t.fields,'revision':_template_revision(t)}
 
 def _editorial_info(p):
     return {'id':p.id,'kind':'editorial','page_module':p.page_module,'template_id':p.template_id,'title':p.title,'slug':p.slug,'values':p.values,'seo_title':p.seo_title,'meta_description':p.meta_description,'noindex':p.noindex,'published':p.published,'archived':p.archived,'edit_version':p.edit_version,'published_version':p.published_version,'has_unpublished_changes':bool(p.published and p.published_version!=p.edit_version)}
@@ -1852,7 +1853,7 @@ def get_editorial_pages(_:User=Depends(require_admin),db:Session=Depends(get_db)
 @app.post('/api/admin/pages',status_code=201)
 def create_editorial_page(data:EditorialInput,user:User=Depends(require_admin),db:Session=Depends(get_db)):
     t=db.get(ContentTemplate,data.template_id)
-    if not t or not t.approved:raise HTTPException(422,'Choose an approved template')
+    if not t or not t.approved or t.retired:raise HTTPException(422,'Choose an approved template')
     slug=slugify(data.slug or data.title)
     if not slug or db.scalar(select(EditorialPage).where(EditorialPage.slug==slug)):raise HTTPException(409,'Page slug in use')
     allowed={f['key'] for f in t.fields if f['mode']=='page'}
