@@ -4,7 +4,9 @@ from functools import lru_cache
 from datetime import date,timedelta
 from decimal import Decimal
 from urllib.parse import quote
-import json
+import json,re
+from copy import deepcopy
+from listing_icons import icon,amenity_records
 from bs4 import BeautifulSoup
 from page_content import IMAGE_URL,LINK_URL,apply_overrides,apply_visual_styles
 from custom_canvas import render_blocks
@@ -58,6 +60,14 @@ def faq(soup,parent,items):
 def render_latest(p,data,related,public_url,preview=False):
     s=BeautifulSoup(source(),'html.parser')
     name=p.name;address=property_address(p)
+    overrides=p.content_overrides or {}
+    shells={key:deepcopy(s.select_one('#'+key)) for key in ('aboutDetailsDialog','amenitiesDialog','policyDetailsDialog','aeFaqDialog','aeLandmarksDialog')}
+    def shell(key,ident):
+        dialog=deepcopy(shells[key]);dialog['id']=ident
+        dialog.attrs.pop('aria-describedby',None);dialog.attrs.pop('aria-labelledby',None)
+        for close in dialog.select('[data-about-close],[data-amx-close],[data-policy-close],#aeFaqClose,#aeLandmarksClose'):close['data-dialog-close']=''
+        s.body.append(dialog)
+        return dialog
     # Keep the original CSS and visible section shell, not the prototype's
     # overlays, fake facts, embedded images, scripts or external tracking.
     for tag in list(s.body.find_all(recursive=False)):
@@ -96,53 +106,77 @@ def render_latest(p,data,related,public_url,preview=False):
         ribbon['aria-label']=f'Rated {p.review_score} out of 5 from {p.review_count} reviews';ribbon['href']=p.review_source_url
     elif ribbon:ribbon.decompose()
     chips=clear(s,'.about-feature-pills')
-    for value in (p.highlights or [])[:10]:node(s,chips,'li',value,**{'class':'about-feature-pill'})
+    try: highlight_icons={x['name']:x['icon'] for x in json.loads(overrides.get('overview.highlight_icons','[]')) if isinstance(x,dict) and isinstance(x.get('name'),str)}
+    except (ValueError,TypeError,KeyError):highlight_icons={}
+    for value in (p.highlights or [])[:10]:
+        n=value.casefold()
+        fallback='bed' if any(x in n for x in ('suite','studio','bed')) else 'wallet' if 'bill' in n else 'bath' if 'bath' in n else 'book' if 'study' in n else 'dumbbell' if 'gym' in n else 'shield' if 'secur' in n else 'check'
+        row=node(s,chips,'li',**{'class':'about-feature-pill'})
+        icon(s,row,highlight_icons.get(value,fallback));node(s,row,'span',**{'class':'about-feature-divider','aria-hidden':'true'});node(s,row,'span',value)
     if not p.highlights:chips.decompose()
-    # The full description is already rendered in the section; do not expose the old prototype overlay.
-    if len(p.description or '')>160:
-        put(s,'.about-editorial-lede',(p.description or '')[:160].rsplit(' ',1)[0]+'…')
-        dialog=node(s,s.body,'dialog',id='aeV2About',**{'class':'ae-v2-dialog'})
-        node(s,dialog,'button','×',type='button',**{'data-dialog-close':'','class':'ae-v2-close','aria-label':'Close description'})
-        node(s,dialog,'h2','About '+name);node(s,dialog,'p',p.description)
-        if address:node(s,dialog,'p',address)
-        if p.highlights:
-            highlights=node(s,dialog,'ul')
-            for item in p.highlights:node(s,highlights,'li',item)
-        if p.amenities:
-            node(s,dialog,'h3','Amenities')
-            amenities_list=node(s,dialog,'ul')
-            for item in p.amenities:node(s,amenities_list,'li',item)
-        if p.landmarks:
-            node(s,dialog,'h3','Nearby landmarks')
-            for item in p.landmarks:node(s,dialog,'p',' · '.join(x for x in [item.get('name'),item.get('detail')] if x))
+    full=overrides.get('overview.popup_body',p.description or '')
+    if len(p.description or '')>160 or full and full!=p.description:
+        if len(p.description or '')>160:put(s,'.about-editorial-lede',(p.description or '')[:160].rsplit(' ',1)[0]+'…')
+        dialog=shell('aboutDetailsDialog','aeV2About')
+        put(dialog,'#aboutDetailTitle',overrides.get('overview.popup_title') or 'About '+name)
+        put(dialog,'#aboutDetailLead',(p.description or '')[:160])
+        reading=clear(dialog,'.about-detail-reading')
+        block=node(s,reading,'section',**{'class':'about-detail-section'})
+        for paragraph in str(full).splitlines():
+            if paragraph.strip():node(s,block,'p',paragraph.strip())
+        remove(dialog,'.about-detail-secondary')
+        primary=dialog.select_one('.about-detail-primary')
+        if primary:primary['data-dialog-jump']=''
         trigger=s.select_one('#aboutViewMore');trigger['aria-controls']='aeV2About';trigger['data-open-dialog']='aeV2About'
+        if overrides.get('overview.popup_label'):
+            for child in list(trigger.contents):
+                if isinstance(child,str):child.extract()
+            trigger.insert(0,overrides['overview.popup_label']+' ')
     else:remove(s,'.about-editorial-actions')
     offers=clear(s,'.ae-ticket-list')
-    remove(s,'#offers .ae-ticket-footer')
-    for offer in p.offers or []:
+    extra=0
+    for i,offer in enumerate(p.offers or []):
         row=node(s,offers,'li',**{'class':'ae-ticket-row'})
+        if offer.get('more') is True or (offer.get('more') is None and i>=3):
+            row['hidden']='';row['data-extra-offer']='';extra+=1
         button=node(s,row,'button',type='button',**{'class':'ae-ticket-offer','data-enquire':'','data-offer':offer.get('title','')})
-        node(s,button,'span','%',**{'class':'ae-ticket-icon','aria-hidden':'true'})
+        slot=node(s,button,'span',**{'class':'ae-ticket-icon','aria-hidden':'true'})
+        icon(s,slot,offer.get('icon') or 'tag','tag')
         copy=node(s,button,'span',**{'class':'ae-ticket-copy'})
-        node(s,copy,'strong',offer.get('title',''))
-        if offer.get('description'):node(s,copy,'span',' '+offer['description'])
-        if offer.get('valid_until'):node(s,copy,'small',' Valid until '+offer['valid_until'])
-        node(s,button,'span','›',**{'class':'ae-ticket-arrow','aria-hidden':'true'})
+        description=offer.get('description','')
+        node(s,copy,'span',description or offer.get('title',''))
+        arrow=icon(s,button,'arrow');arrow['class']='ae-ticket-arrow'
     if not p.offers:empty(s,offers,'Ask our team about current offers.')
+    more_offers=s.select_one('#aeOffersMore')
+    if extra and more_offers:more_offers['data-offers-more']='';more_offers.attrs.pop('aria-controls',None)
+    else:remove(s,'#offers .ae-ticket-footer')
     amenities=clear(s,'.amx-groups')
-    group=node(s,amenities,'section',**{'class':'amx-group'})
-    node(s,group,'h3','Property amenities')
-    items=node(s,group,'div',**{'class':'amx-grid','role':'list'})
-    for value in p.amenities or []:node(s,items,'div',value,**{'class':'amx-item','role':'listitem'})
-    if not p.amenities:empty(s,items,'Ask about available facilities.')
-    remove(s,'#amenities button,#amenities dialog')
-    if len(p.amenities or [])>6:
-        more=node(s,s.body,'dialog',id='aeV2Amenities',**{'class':'ae-v2-dialog'})
-        node(s,more,'button','×',type='button',**{'data-dialog-close':'','class':'ae-v2-close','aria-label':'Close amenities'});node(s,more,'h2','All amenities')
-        listing=node(s,more,'ul')
-        for value in p.amenities:node(s,listing,'li',value)
-        for item in items.select('.amx-item')[6:]:item.decompose()
-        node(s,amenities,'button','View all amenities',type='button',**{'class':'outline-button','data-open-dialog':'aeV2Amenities'})
+    records=amenity_records(p.amenities,overrides)
+    for cat,title in [('special','Special Amenities'),('bills','Bills Included'),('common','Common Amenities')]:
+        entries=[r for r in records if r['category']==cat]
+        if not entries:continue
+        group=node(s,amenities,'section',**{'class':'amx-group amx-group-'+cat})
+        header=node(s,group,'div',**{'class':'amx-group-head'});node(s,header,'h3',title)
+        if cat=='bills':node(s,header,'span','Included in rent',**{'class':'amx-included-note'})
+        items=node(s,group,'div',**{'class':'amx-grid','role':'list','aria-label':title})
+        for entry in [e for e in entries if not e['popup_only']][:5]:
+            item=node(s,items,'div',**{'class':'amx-item','role':'listitem'});node(s,item,'span',entry['name'])
+        ident='aeV2Amenities' if cat=='special' or not s.select_one('#aeV2Amenities') else 'aeV2Amenities-'+cat
+        dialog=shell('amenitiesDialog',ident)
+        put(dialog,'#amenitiesDialogTitle',title)
+        dialog.select_one('#amenitiesDialogTitle')['id']=ident+'-title'
+        for x in dialog.select('.ae-amx-category-details'):x.decompose()
+        details=node(s,dialog.select_one('.about-detail-content'),'div',**{'class':'ae-amx-category-details','data-amx-category':cat})
+        groups={}
+        for entry in entries:
+            label=entry['group']
+            if label not in groups:
+                section=node(s,details,'section',**{'class':'ae-amx-subcategory'});node(s,section,'h3',label);groups[label]=node(s,section,'ul')
+            li=node(s,groups[label],'li');icon(s,li,entry['icon']);node(s,li,'span',entry['name'])
+        action=node(s,group,'div',**{'class':'ae-amx-category-action'})
+        button=node(s,action,'button','View more ',type='button',**{'class':'ae-amx-more','data-open-dialog':ident,'data-amenity-category':cat,'aria-controls':ident,'aria-label':'View more '+title.lower()})
+        icon(s,button,'arrow')
+    if not records:empty(s,amenities,'Ask about available facilities.')
     # Construct the map only from the stored property address.
     loc=s.select_one('.ae-location-grid')
     card=loc.select_one('.ae-location-card')
@@ -156,6 +190,9 @@ def render_latest(p,data,related,public_url,preview=False):
     for item in p.landmarks or []:
         destination=', '.join(x for x in [item.get('name',''),p.city,p.country] if x)
         row=node(s,landmarks,'a' if address else 'div',**({'href':map_directions(address,destination),'target':'_blank','rel':'noopener noreferrer','class':'ae-location-landmark'} if address else {'class':'ae-location-landmark'}))
+        badge=node(s,row,'span',**{'class':'ae-location-landmark-icon'})
+        kind=(item.get('name','')+' '+item.get('category','')).casefold()
+        icon(s,badge,item.get('icon') or ('graduation' if any(x in kind for x in ('university','college','education')) else 'train' if any(x in kind for x in ('station','rail','transport')) else 'pin'),'pin')
         label=node(s,row,'div',**{'class':'ae-location-landmark-text'})
         node(s,label,'strong',item.get('name',''))
         node(s,row,'span',item.get('detail',''),**{'class':'ae-location-time'})
@@ -249,17 +286,19 @@ def render_latest(p,data,related,public_url,preview=False):
             row=node(s,parent,'article',**{'class':'policy-item'})
             content=node(s,row,'div');node(s,content,'h3',item.get('question',''));node(s,content,'p',item.get('answer',''))
             node(s,row,'button','View more',type='button',**{'class':'policy-more','data-open-dialog':key,'aria-controls':key})
-            dialog=node(s,s.body,'dialog',id=key,**{'class':'ae-v2-dialog'})
-            node(s,dialog,'button','×',type='button',**{'class':'ae-v2-close','data-dialog-close':'','aria-label':'Close policy'})
-            node(s,dialog,'h2',item.get('question',''));node(s,dialog,'p',item.get('answer',''))
+            dialog=shell('policyDetailsDialog',key);dialog['data-policy-drawer']=''
+            put(dialog,'#policyDetailsTitle',item.get('question',''))
+            body=clear(dialog,'#policyDetailsBody');body['id']=key+'-body'
+            title=dialog.select_one('#policyDetailsTitle');title['id']=key+'-title'
+            for line in (item.get('popup') or item.get('answer','')).splitlines():
+                if line.strip():node(s,body,'p',line.strip())
     if not rules.contents:empty(s,rules,'Ask for the current house rules and cancellation terms.')
     if not payments.contents:empty(s,payments,'Ask for current payment schedules, fees and deposit terms.')
     questions=clear(s,'#faqList');faq(s,questions,p.faq or [])
     if not p.faq:empty(s,questions,'Contact our team with your questions.')
     remove(s,'#faqs button')
     if len(p.faq or [])>5:
-        more=node(s,s.body,'dialog',id='aeV2Faqs',**{'class':'ae-v2-dialog'})
-        node(s,more,'button','×',type='button',**{'data-dialog-close':'','class':'ae-v2-close','aria-label':'Close FAQs'});node(s,more,'h2','All FAQs');faq(s,more,p.faq)
+        more=shell('aeFaqDialog','aeV2Faqs');faq(s,clear(more,'#aeFaqMore'),p.faq)
         for item in questions.select('details')[5:]:item.decompose()
         node(s,s.select_one('#faqs'),'button','View all FAQs',type='button',**{'class':'outline-button','data-open-dialog':'aeV2Faqs'})
     reviews=clear(s,'#aeReviewGroup')
@@ -341,4 +380,12 @@ def render_latest(p,data,related,public_url,preview=False):
     style.string='[hidden]{display:none!important}.ae-v2-room{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:1rem;border:1px solid #e6e6e6;border-radius:1rem;padding:1rem;margin:0 0 1rem;background:white}.ae-v2-room-photo{min-height:10rem;border-radius:.75rem;overflow:hidden;background:#f5f5f5}.ae-v2-room-photo img{width:100%;height:100%;object-fit:cover}.ae-v2-room-body{display:grid;gap:.6rem;align-content:start}.ae-v2-room-body .primary-button{justify-self:start}.ae-v2-room-actions{display:flex;flex-wrap:wrap;gap:.5rem}.ae-v2-room-actions button{font:inherit}.ae-v2-dialog .ae-v2-close{position:sticky;top:0;z-index:4;background:#fff;border:1px solid #ddd;border-radius:8px;min-width:40px;min-height:40px}.ae-v2-dialog:not([open]){display:none!important}.ae-v2-room-detail-photo{width:100%;max-height:240px;object-fit:cover;border-radius:12px}.ae-v2-compare-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ae-v2-rate{font-size:1.5rem}.ae-v2-landmark{display:flex;justify-content:space-between;gap:.5rem;padding:.6rem 0;border-bottom:1px solid #eee}.ae-data-empty,.ae-v2-answer{padding:.8rem;color:#666}.ae-v2-dialog{width:min(92vw,36rem);max-height:88vh;overflow:auto;border:0;border-radius:1rem;padding:1.5rem}.ae-v2-map{width:100%;height:15rem;border:0;border-radius:.75rem;margin:.75rem 0}.ae-v2-dialog::backdrop{background:#16161699}.ae-v2-dialog form{display:grid;gap:.65rem;margin-top:1rem}.ae-v2-dialog label{display:grid;gap:.25rem;font-size:.85rem}.ae-v2-dialog input:not([type=checkbox]){border:1px solid #ddd;border-radius:.5rem;padding:.6rem;width:100%}.ae-v2-close{float:right;font-size:1.5rem}.ae-v2-gallery{width:min(92vw,70rem)}.ae-v2-gallery img{width:100%;max-height:70vh;object-fit:contain}.ae-v2-gallery-controls{display:flex;justify-content:space-between;padding:.75rem}.ae-v2-preview{padding:.75rem;background:#fff3c4;color:#161616}.ae-sim-media img{width:100%;height:100%;object-fit:cover}.offer-ribbon-row,.amx-item,.ae-review-card,.rule-card,.ae-sim-card{opacity:1!important;transform:none!important}@media(max-width:600px){.ae-v2-room{grid-template-columns:1fr}}'
     style.string += '.rail-walk-row{border-bottom:0!important}.ae-ticket-arrow{font-size:22px}.ae-ticket-copy>span{display:block}.we-dock button{position:relative}.ae-v2-dialog .policy-more{cursor:pointer}.ae-v2-preview{position:relative}.room-media .ae-data-empty{position:absolute;inset:0;display:grid;place-content:center}.ae-v2-dialog h2{margin-bottom:16px}'
     s.head.append(style)
+    for sheet in s.select('style'):
+        if sheet.string:
+            css=str(sheet.string)
+            for old,new in [('aboutDetailsDialog','#aeV2About'),('policyDetailsDialog','[data-policy-drawer]'),('amenitiesDialog','[id^="aeV2Amenities"]'),('aeFaqDialog','[id="aeV2Faqs"]'),('amenitiesDialogTitle','[id^="aeV2Amenities"][id$="-title"]')]:css=re.sub(r'#'+old+r'(?![\\w-])',lambda _:new,css)
+            sheet.string=css
+    fixed=s.new_tag('style')
+    fixed.string='dialog.about-detail-dialog[open],dialog.ae-amx-category-drawer[open]{opacity:1!important;transform:none!important}dialog.about-detail-dialog:not([open]),dialog.ae-amx-category-drawer:not([open]){display:none!important}dialog.ae-amx-category-drawer .about-detail-topbar{flex-shrink:0}dialog.ae-amx-category-drawer .about-detail-content{min-height:0;overflow:auto}'
+    s.head.append(fixed)
     return str(s)

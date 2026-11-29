@@ -114,6 +114,15 @@ try {
   assert((await draftFrame.locator('#aeV2RoomBody').innerText()).includes('£315'));
   await draftFrame.locator('#aeV2RoomDetails [aria-label="Close room details"]').click();
   await draftFrame.locator('#aeV2RoomDetails').waitFor({state:'hidden'});
+  await page.getByLabel('Preview popup').selectOption('amenities-bills');
+  await draftFrame.locator('#aeV2Amenities-bills[open]').waitFor({timeout:10000});
+  assert((await draftFrame.locator('#aeV2Amenities-bills').innerText()).includes('Wi-Fi'));
+  await draftFrame.locator('#aeV2Amenities-bills [data-dialog-close]').click();
+  await draftFrame.locator('#aeV2Amenities-bills').waitFor({state:'hidden'});
+  await page.getByLabel('Preview popup').selectOption('amenities-common');
+  await draftFrame.locator('#aeV2Amenities-common[open]').waitFor({timeout:10000});
+  await draftFrame.locator('#aeV2Amenities-common [data-dialog-close]').click();
+  await draftFrame.locator('#aeV2Amenities-common').waitFor({state:'hidden'});
   await page.getByLabel('Preview popup').selectOption('compare');
   await draftFrame.locator('#aeV2Compare[open]').waitFor({timeout:10000});
   assert((await draftFrame.locator('#aeV2CompareBody').innerText()).includes('Silver En Suite'));
@@ -130,6 +139,18 @@ try {
 
 
 
+  const offerEditor=page.locator('#accom-section-offers');
+  const offerToggle=offerEditor.locator('.accom-stack-toggle');
+  if(await offerToggle.getAttribute('aria-expanded')!=='true')await offerToggle.click();
+  const offerRepeater=offerEditor.getByRole('region',{name:'Offers and promotions'});
+  const offerGroupToggle=offerRepeater.locator('.repeater-toggle');
+  if(await offerGroupToggle.getAttribute('aria-expanded')!=='true')await offerGroupToggle.click();
+  if(await offerRepeater.locator('.ae-icon-select').count()===0){await offerRepeater.getByRole('button',{name:'Add another'}).click();await offerRepeater.getByRole('textbox',{name:'Offer title'}).last().fill('QA offer');await offerRepeater.getByRole('textbox',{name:'Details'}).last().fill('QA offer description');}
+  assert.equal(await offerEditor.getByText('Valid until',{exact:true}).count(),0);
+  await offerEditor.locator('.ae-icon-select').first().click();
+  await offerEditor.getByRole('button',{name:'Icon gift',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelector('#offers .ae-ticket-icon svg path')?.getAttribute('d')?.includes('M3 8h18v4H3z'),null,{timeout:20000});
+  if(await page.locator('#accom-section-top > .accom-stack-toggle').getAttribute('aria-expanded')!=='true')await page.locator('#accom-section-top > .accom-stack-toggle').click();
   await page.locator('.accom-editor-preview-controls').getByRole('button',{name:'Original',exact:true}).click();
   const sourceFrame=page.frameLocator('iframe[title="Complete original Accom source page"]');
   await sourceFrame.locator('#payments').waitFor({state:'attached',timeout:20000});

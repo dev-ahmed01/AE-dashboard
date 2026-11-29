@@ -5,6 +5,8 @@ accessibility attributes are exposed; nested markup, scripts and controls are
 never replaced by user-supplied HTML.
 """
 import re
+import json
+from listing_icons import ICONS
 from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 
 SECTIONS = [
@@ -311,6 +313,18 @@ def valid_overrides(values):
     for key, value in values.items():
         if not isinstance(key, str) or len(key) > 500:
             raise ValueError("Invalid page-copy field identifier")
+        if key in ('amenities.meta','overview.highlight_icons'):
+            if not isinstance(value,str) or len(value)>50000:raise ValueError('Invalid icon or amenity metadata')
+            try: items=json.loads(value)
+            except (ValueError,TypeError):raise ValueError('Invalid metadata')
+            if not isinstance(items,list) or len(items)>80:raise ValueError('Invalid metadata entries')
+            for item in items:
+                if not isinstance(item,dict) or not isinstance(item.get('name'),str) or len(item['name'])>350 or not isinstance(item.get('icon'),str) or item['icon'] not in ICONS:raise ValueError('Invalid icon selection')
+                if key=='amenities.meta' and (item.get('category') not in ('special','bills','common') or not isinstance(item.get('group'),str) or len(item['group'])>100 or type(item.get('popup_only')) is not bool):raise ValueError('Invalid amenity category')
+            continue
+        if key in ('overview.popup_body','overview.popup_title','overview.popup_label'):
+            if not isinstance(value,str) or len(value)>(12000 if key.endswith('body') else 240):raise ValueError('Invalid popup copy')
+            continue
         if key in FIELD_BY_KEY:
             if not _approved_structured(FIELD_BY_KEY[key], value):
                 raise ValueError("Invalid section field value or CTA destination")

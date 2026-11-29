@@ -503,6 +503,7 @@ class MediaInput(BaseModel):
 class PairInput(BaseModel):
     question: str = Field(min_length=2,max_length=240)
     answer: str = Field(min_length=2,max_length=3500)
+    popup: str | None = Field(default=None,max_length=3500)
 class AmbassadorInput(BaseModel):
     title:str=Field(min_length=2,max_length=180)
     description:str=Field(min_length=2,max_length=1500)
@@ -520,10 +521,13 @@ class LandmarkInput(BaseModel):
     name: str = Field(min_length=2,max_length=200)
     detail: str = Field(default='',max_length=240)
     category: str = Field(default='Other',max_length=100)
+    icon: str | None = Field(default=None,max_length=40)
 class OfferInput(BaseModel):
     title: str = Field(min_length=2,max_length=200)
     description: str = Field(min_length=2,max_length=2500)
-    valid_until: date | None = None
+    valid_until: date | None = None  # legacy compatibility; no longer displayed
+    icon: str = Field(default='tag',max_length=40)
+    more: bool | None = None
 class ReviewInput(BaseModel):
     name: str = Field(min_length=2,max_length=180)
     quote: str = Field(min_length=2,max_length=2000)
@@ -943,7 +947,10 @@ def _serialize_data(model):
 
 def _as_db(model):
     data=model.model_dump(exclude={'edit_version','parent_edit_version','room_price_updates'})
-    if isinstance(model,PropertyInput):data['offers']=[o.model_dump(mode='json') for o in model.offers]
+    if isinstance(model,PropertyInput):
+        data['offers']=[o.model_dump(mode='json',exclude_none=True) for o in model.offers]
+        for key in ('policies','payment_policies','faq','landmarks'):
+            data[key]=[o.model_dump(exclude_none=True) for o in getattr(model,key)]
     if isinstance(model,RoomInput):data['tenancies']=[t.model_dump(mode='json') for t in model.tenancies]
     return data
 
@@ -1115,7 +1122,7 @@ def create_property_draft(data:NewPropertyDraft,user:User=Depends(require_admin)
                   static_sections=config['static_sections'],content_overrides=config['shared_copy'],section_order=config['section_order'])
     if data.use_listing2_template:
         page.name='iQ Kingston'
-        for key,value in listing2_sample().items():setattr(page,key,value)
+        for key,value in listing2_sample().items():setattr(page,key,{**(page.content_overrides or {}),**value} if key=='content_overrides' else value)
         page.is_demo=True
     db.add(page);db.flush()
     if data.use_listing2_template:

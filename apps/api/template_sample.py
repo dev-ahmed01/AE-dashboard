@@ -115,19 +115,29 @@ def listing2_sample():
             if not record['detail']:record['detail']=detail
     landmarks=list(by_name.values())
     def policies(section):
-        return [{'question':value(el,'h3'),'answer':value(el,'p')} for el in soup.select(section+' .policy-item') if value(el,'h3')]
+        return [{'question':value(el,'h3'),'answer':value(el,'p'),'popup':'\n'.join(x.get_text(' ',strip=True) for x in soup.select('#policy-'+section[1:]+'-'+str(i+1)+' li'))} for i,el in enumerate(soup.select(section+' .policy-item')) if value(el,'h3')]
     categories=['En suites','Shared spaces','Studios','Shared spaces','Exterior']
     gallery=[{'url':f'/api/template-assets/listing2/{i+1}','alt':el.get('alt') or 'Illustrative accommodation photo','category':categories[i],'layout':'large' if i==0 else 'regular'} for i,el in enumerate(soup.select('#weGalGrid img')[:5])]
+    from listing_icons import amenity_defaults
+    import json
+    meta=[]
+    for cat in ('special','bills','common'):
+        visible={el.get_text(' ',strip=True) for el in soup.select('.amx-group-'+cat+' .amx-item')}
+        for group in soup.select('#amenitiesDialog [data-amx-category="'+cat+'"] .ae-amx-subcategory'):
+            for el in group.select('li'):
+                name=el.get_text(' ',strip=True);_,_,ic=amenity_defaults(name)
+                meta.append({'name':name,'category':cat,'group':value(group,'h3'),'icon':ic,'popup_only':name not in visible})
     return {
+        'content_overrides':{'amenities.meta':json.dumps(meta,ensure_ascii=False),'overview.popup_title':value(soup,'#aboutDetailTitle'),'overview.popup_body':'\n\n'.join(el.get_text(' ',strip=True) for el in soup.select('#aboutDetailsDialog .about-detail-reading h3,#aboutDetailsDialog .about-detail-reading p'))[:12000]},
         'city':city,'country':'United Kingdom','address':address,'postcode':postcode,
         'university':next((x['name'] for x in landmarks if 'University' in x['name']),''),
         'description':'\n\n'.join([value(soup,'.about-editorial-lede'),value(soup,'#aboutDetailLead'),*[el.get_text(' ',strip=True) for el in soup.select('#aboutDetailsDialog .about-detail-reading > section:first-child > p')]]),
         'highlights':[el.get_text(' ',strip=True) for el in soup.select('.about-feature-pills li')],
         'highlight_descriptions':[],
-        'amenities':list(dict.fromkeys(el.get_text(' ',strip=True) for el in soup.select('.amx-groups .amx-item'))),
+        'amenities':list(dict.fromkeys(x['name'] for x in meta)),
         'gallery':gallery,'landmarks':landmarks,
         'policies':policies('#rules'),'payment_policies':policies('#payments'),
-        'offers':[{'title':el.get('data-offer') or value(el,'.ae-ticket-copy'),'description':value(el,'.ae-ticket-copy'),'valid_until':None} for el in soup.select('#offers .ae-ticket-offer')],
+        'offers':[{'title':el.get('data-offer') or value(el,'.ae-ticket-copy'),'description':value(el,'.ae-ticket-copy'),'icon':'tag','more':bool(el.find_parent('li').has_attr('hidden'))} for el in soup.select('#offers .ae-ticket-offer')],
         'faq':[{'question':value(el,'summary'),'answer':value(el,'.ae-faq-a')} for el in soup.select('#faqList details,#aeFaqDialog details')],
     }
 
