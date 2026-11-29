@@ -375,6 +375,7 @@ def startup():
     if APP_ENVIRONMENT=='production':
         _reset_old_listing_drafts()
         _create_southall_reference_draft()
+        _clean_southall_reference_copy()
 
     if APP_ENVIRONMENT=='development' and os.getenv('SEED_ACCOM_DEMO')=='1':
         with SessionLocal() as db:
@@ -1375,7 +1376,7 @@ def _create_southall_reference_draft():
     """
     if APP_ENVIRONMENT!='production' or PUBLIC_SITE_URL!='https://dashboard.skillsalazar.com':
         return
-    source='https://amberstudent.com/places/southall-and-soul-london-2511282756253'
+    source=''
     photos=[
         'https://andsoul.com/cache/image/xlarge/2026/03/2639f1f72b5b023428a9118239acc579.png',
         'https://andsoul.com/cache/image/xlarge/2025/11/42add3929f244f09f3c7eae2f2137070.jpg',
@@ -1385,7 +1386,7 @@ def _create_southall_reference_draft():
     ]
     # Rates and dates are captured reference values, NOT available offers.
     rooms=[
-        ('Nomad','En suite','9–12 m²; compact private room, private bathroom, shared kitchen (Amber classification).',243,16,243,'2027-03-14','2027-04-22',None,'Shared kitchen','nomad'),
+        ('Nomad','En suite','9–12 m²; compact private room, private bathroom, shared kitchen.',243,16,243,'2027-03-14','2027-04-22',None,'Shared kitchen','nomad'),
         ('Nook','Apartment','9–13 m²; private room, bathroom and kitchenette.',285,34,268,'2027-07-18','2027-08-26',None,'Private kitchenette','snug'),
         ('Cosy','Apartment','12–15 m²; private room with bathroom and kitchenette.',318,34,318,'2027-07-18','2027-08-26',None,'Private kitchenette','Cosy'),
         ('Spacious','Apartment','15–20 m²; larger private room and kitchenette.',329,34,329,'2027-07-18','2027-08-26',None,'Private kitchenette','spacious'),
@@ -1422,46 +1423,46 @@ def _create_southall_reference_draft():
         data=PropertyInput(
             name='Southall And Soul, London',slug=slug,city='London',country='United Kingdom',
             address='27 Uxbridge Rd, Hayes',postcode='UB4 0UG',university='Uxbridge College – Hayes Campus',
-            description='A West London co-living residence between Hayes and Southall, with furnished private rooms, shared work and social spaces, fitness facilities and a wellness-focused community. Reference draft only; booking terms, availability and media rights require approval.',
+            description='A West London co-living residence between Hayes and Southall, with furnished private rooms, shared work and social spaces, fitness facilities and a wellness-focused community. Contact our team for current availability and booking terms.',
             highlights=['Bills included','Wellness & gym','Flexible tenancy','Coworking space','Daily breakfast'],
-            highlight_descriptions=['Utilities and broadband are listed as included.','Gym, sauna, ice baths and movement classes.','Example tenancy dates from the supplied listing.','Shared workspaces and meeting rooms.','Breakfast is listed as included.'],
+            highlight_descriptions=['Utilities and broadband are listed as included.','Gym, sauna, ice baths and movement classes.','Ask our team about available tenancy dates.','Shared workspaces and meeting rooms.','Breakfast is listed as included.'],
             amenities=[row[0] for row in amenities],
             content_overrides={**config['shared_copy'],'listing.clean_start':'1','amenities.meta':json.dumps([{'name':n,'category':cat,'group':grp,'icon':icon,'popup_only':i>=13} for i,(n,cat,grp,icon) in enumerate(amenities)])},
-            gallery=[{'url':url,'alt':rooms[i][0]+' room – indicative provider image; reference only','category':'Rooms','layout':'large' if i==0 else 'regular'} for i,url in enumerate(photos)],
+            gallery=[{'url':url,'alt':rooms[i][0]+' room – room photograph','category':'Rooms','layout':'large' if i==0 else 'regular'} for i,url in enumerate(photos)],
             policies=pairs([
-                ('No Visa No Pay','Amber lists a conditional visa-related cancellation policy; eligibility and documentary requirements must be confirmed.'),
-                ('No Place No Pay','Amber lists a conditional place-related cancellation policy; full eligibility is not visible in the supplied capture.'),
+                ('No Visa No Pay','Visa-related cancellation may be available subject to eligibility and supporting documents. Confirm the full terms with our team.'),
+                ('No Place No Pay','Place-related cancellation may be available subject to eligibility. Ask our team to confirm the full terms.'),
                 ('Delayed arrivals & travel restrictions','Contact the provider with supporting documents if travel restrictions affect arrival.'),
                 ('Course cancellation or deferral','Contact the provider and supply updated university documentation.'),
                 ('Room allocation','Room and location preferences may be requested, subject to allocation.'),
-                ('Check-in guide','The reference mentions guidance approximately 2–4 weeks before move-in.'),
+                ('Check-in guide','Check-in guidance is expected approximately 2–4 weeks before move-in; confirm with our team.'),
                 ('Renewal & early check-in','Requests are subject to provider confirmation and availability.'),
                 ('Guest policy','Confirm the full visitor policy before arranging guests.'),
                 ('Smoking','No smoking inside the building.'),
-                ('Minimum age','Residents must be at least 18 at move-in according to the reference.'),
-                ('Student eligibility','The Amber capture contains inconsistent eligibility statements; confirm directly with AndSoul.'),
+                ('Minimum age','Residents must be at least 18 at move-in; confirm eligibility with our team.'),
+                ('Student eligibility','Contact our team to confirm student eligibility and accommodation requirements.'),
             ]),
             payment_policies=pairs([
-                ('Additional fees','Laundry: £2.50 per wash and £1.50 per dry, as shown by the provider.'),
-                ('Booking deposit','Amber reference lists a £500 booking deposit; not verified for Accom.'),
-                ('Security deposit','The reference mentions one month; actual deposit depends on the agreement.'),
-                ('Guarantor requirement','Reference states guarantors are not accepted; confirm with the provider.'),
-                ('Payment in instalments','The reference mentions a single semester; exact payment schedule is not visible.'),
+                ('Additional fees','Laundry: £2.50 per wash and £1.50 per dry, subject to confirmation.'),
+                ('Booking deposit','Ask our team to confirm the booking deposit before making payment.'),
+                ('Security deposit','The security deposit depends on the tenancy agreement. Ask our team to confirm the amount.'),
+                ('Guarantor requirement','Ask our team to confirm guarantor requirements before booking.'),
+                ('Payment in instalments','Ask our team about semester bookings and the available payment schedule.'),
                 ('Payment method','Online payments and UK bank direct debit are listed; verify accepted methods.'),
             ]),
-            offers=[{'title':'Reference voucher offer – unverified','description':'The Amber screenshot advertises a £500 voucher for a six-month stay. This is not an Accom offer and must not be published without approval.','icon':'tag','more':False}],
+            offers=[{'title':'Check current offers','description':'Speak to the Accom by Emlen team about available offers and eligibility.','icon':'tag','more':False}],
             landmarks=[{'name':n,'detail':d,'category':'Universities & education'} for n,d in [
                 ('Uxbridge College – Hayes Campus','1.0 mi'),('Regent College London – Southall','1.1 mi'),('Rosedale College','1.8 mi'),('Bishopshalt School','3.4 mi'),('Brunel University','3.9 mi'),('West Thames College','4.9 mi'),('University of West London – Brentford Campus','4.7 mi')]],
             faq=pairs([
-                ('Am I expected to contribute time to the community?','The reference states participation is optional and members are encouraged to take part in community life.'),
+                ('Am I expected to contribute time to the community?','Community participation is optional and residents are encouraged to take part in community life.'),
                 ('Which room types are available?','Nomad, Nook, Cosy, Spacious and Deluxe are shown; current availability must be confirmed.'),
-                ('Which facilities are included?','The provider lists wellness facilities, workspaces, utilities, Wi-Fi and breakfast.'),
+                ('Which facilities are included?','Wellness facilities, workspaces, utilities, Wi-Fi and breakfast are listed; confirm current inclusions with our team.'),
                 ('Can I host events?','Confirm event-space booking and guest rules directly with the provider.'),
                 ('Is dual occupancy available?','Ask the provider which room and agreement permit two occupants.'),
                 ('How is accessibility supported?','Ask the provider about individual accessibility needs before booking.'),
-                ('What is the minimum stay?','The captured listing shows 16- and 34-week examples; confirm current minimum stays.'),
+                ('What is the minimum stay?','Ask our team about 16- and 34-week tenancy options and current minimum stays.'),
             ]),
-            review_score=Decimal('4.3'),review_count=3,review_source_url=source,
+            review_score=None,review_count=None,review_source_url='',
             seo_title='Southall And Soul, London | Accom by Emlen',
             meta_description='Explore Southall And Soul in Hayes, London, with private rooms, shared coworking and wellness amenities. Check room types and booking terms.',
             noindex=True,nofollow=True,is_demo=True,published=False,static_sections=[],section_order=config['section_order'],
@@ -1470,12 +1471,52 @@ def _create_southall_reference_draft():
         for i,(name,typ,details,price,weeks,weekly,end_a,end_b,size,kitchen,route) in enumerate(rooms):
             room=RoomInput(name=name,room_type=typ,details=details,size_sqm=size,kitchen=kitchen,bathroom='Private bathroom',
                 price=price,currency='GBP',price_period='week',availability='enquire',source_url=source,
-                image_url=photos[i],image_alt=name+' room – indicative provider image',tenancies=[
-                    {'weeks':weeks,'start':'2026-11-23','end':end_a,'weekly':weekly,'availability':'Reference only – confirm availability','illustrative':True},
-                    {'weeks':weeks,'start':'2027-01-01','end':end_b,'weekly':weekly,'availability':'Reference only – confirm availability','illustrative':True},
+                image_url=photos[i],image_alt=name+' room – room photograph',tenancies=[
+                    {'weeks':weeks,'start':'2026-11-23','end':end_a,'weekly':weekly,'availability':'Confirm availability','illustrative':True},
+                    {'weeks':weeks,'start':'2027-01-01','end':end_b,'weekly':weekly,'availability':'Confirm availability','illustrative':True},
                 ])
             db.add(Room(property_id=page.id,**_as_db(room)))
         log(db,admin,_SOUTHALL_REFERENCE_EVENT,'created unpublished reference draft id='+str(page.id))
+        db.commit()
+
+
+_SOUTHALL_BRAND_EVENT='cms.southall_brand_cleanup.20261130'
+
+def _clean_southall_reference_copy():
+    """One-time correction of the specifically requested private reference draft.
+    Preserve unrelated listings and any independently edited fields.
+    """
+    if APP_ENVIRONMENT!='production' or PUBLIC_SITE_URL!='https://dashboard.skillsalazar.com':return
+    with SessionLocal() as db:
+        admin=db.scalar(select(User).where(User.email==ADMIN_EMAIL.lower(),User.role=='admin').with_for_update())
+        if not admin or db.scalar(select(Audit.id).where(Audit.event==_SOUTHALL_BRAND_EVENT).limit(1)):return
+        p=db.scalar(select(Property).where(Property.slug=='southall-and-soul-reference-draft',Property.published.is_(False),Property.is_demo.is_(True)).with_for_update())
+        if not p:return
+        mapping={" (Amber classification)":"","Amber lists a conditional visa-related cancellation policy; eligibility and documentary requirements must be confirmed.":"Visa-related cancellation may be available subject to eligibility and supporting documents. Confirm the full terms with our team.","Amber lists a conditional place-related cancellation policy; full eligibility is not visible in the supplied capture.":"Place-related cancellation may be available subject to eligibility. Ask our team to confirm the full terms.","The Amber capture contains inconsistent eligibility statements; confirm directly with AndSoul.":"Contact our team to confirm student eligibility and accommodation requirements.","Amber reference lists a £500 booking deposit; not verified for Accom.":"Ask our team to confirm the booking deposit before making payment.","Reference voucher offer – unverified":"Check current offers","The Amber screenshot advertises a £500 voucher for a six-month stay. This is not an Accom offer and must not be published without approval.":"Speak to the Accom by Emlen team about available offers and eligibility.","Reference draft only; booking terms, availability and media rights require approval.":"Contact our team for current availability and booking terms.","Example tenancy dates from the supplied listing.":"Ask our team about available tenancy dates.","Reference only – confirm availability":"Confirm availability","The reference mentions guidance approximately 2–4 weeks before move-in.":"Check-in guidance is expected approximately 2–4 weeks before move-in; confirm with our team.","The reference mentions one month; actual deposit depends on the agreement.":"The security deposit depends on the tenancy agreement. Ask our team to confirm the amount.","Reference states guarantors are not accepted; confirm with the provider.":"Ask our team to confirm guarantor requirements before booking.","The reference mentions a single semester; exact payment schedule is not visible.":"Ask our team about semester bookings and the available payment schedule.","Residents must be at least 18 at move-in according to the reference.":"Residents must be at least 18 at move-in; confirm eligibility with our team.","The reference states participation is optional and members are encouraged to take part in community life.":"Community participation is optional and residents are encouraged to take part in community life.","The captured listing shows 16- and 34-week examples; confirm current minimum stays.":"Ask our team about 16- and 34-week tenancy options and current minimum stays.","The provider lists wellness facilities, workspaces, utilities, Wi-Fi and breakfast.":"Wellness facilities, workspaces, utilities, Wi-Fi and breakfast are listed; confirm current inclusions with our team.","as shown by the provider.":"subject to confirmation.","indicative provider image; reference only":"room photograph","indicative provider image":"room photograph"}
+        def rewrite(value):
+            if isinstance(value,str):
+                for old,new in mapping.items():value=value.replace(old,new)
+                return value
+            if isinstance(value,list):return [rewrite(v) for v in value]
+            if isinstance(value,dict):return {k:rewrite(v) for k,v in value.items()}
+            return value
+        changed=False
+        for field in ('description','highlights','highlight_descriptions','amenities','policies','payment_policies','faq','offers','gallery','content_overrides'):
+            old=getattr(p,field)
+            new=rewrite(old)
+            if old!=new:setattr(p,field,new);changed=True
+        if 'amberstudent.com' in (p.review_source_url or '').lower():
+            p.review_source_url='';p.review_score=None;p.review_count=None;changed=True
+        for r in p.rooms:
+            dirty=False
+            if 'amberstudent.com' in (r.source_url or '').lower():
+                r.source_url='';dirty=True
+            for field in ('details','image_alt','tenancies'):
+                old=getattr(r,field);new=rewrite(old)
+                if old!=new:setattr(r,field,new);dirty=True
+            if dirty:r.edit_version+=1;changed=True
+        if changed:p.edit_version+=1
+        log(db,admin,_SOUTHALL_BRAND_EVENT,'updated private draft id='+str(p.id))
         db.commit()
 
 @app.delete('/api/admin/properties/{id}')
@@ -1649,12 +1690,12 @@ def latest_staff_preview(id:int,_:User=Depends(require_admin),db:Session=Depends
     return HTMLResponse(html,headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'})
 
 @app.post('/api/admin/properties/{id}/latest-preview',response_class=HTMLResponse)
-def latest_unsaved_preview(id:int,data:dict,_:User=Depends(require_admin),db:Session=Depends(get_db)):
+def latest_unsaved_preview(id:int,data:dict,standalone:bool=False,_:User=Depends(require_admin),db:Session=Depends(get_db)):
     p=db.get(Property,id)
     if not p:raise HTTPException(404,'Listing not found')
     if len(json.dumps(data,ensure_ascii=False))>150000:raise HTTPException(413,'Preview content is too large')
     transient,snapshot=draft_values(p,data,prop_json(p,detail=True,staff=True))
-    html=render_latest(transient,snapshot,[_archive_item(x) for x in _catalogue_rows(db)],PUBLIC_SITE_URL,preview=True)
+    html=render_latest(transient,snapshot,[_archive_item(x) for x in _catalogue_rows(db)],PUBLIC_SITE_URL,preview=True,standalone=standalone)
     return HTMLResponse(html,headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'})
 
 @app.get('/archive-assets/property-v2.js')

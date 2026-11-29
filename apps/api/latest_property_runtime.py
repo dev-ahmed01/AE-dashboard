@@ -3,7 +3,7 @@ from pathlib import Path
 from functools import lru_cache
 from datetime import date,timedelta
 from decimal import Decimal
-from urllib.parse import quote
+from urllib.parse import quote, urljoin
 import json,re
 from copy import deepcopy
 from listing_icons import icon,amenity_records
@@ -57,7 +57,7 @@ def faq(soup,parent,items):
         node(soup,summary,'span','+',**{'aria-hidden':'true','class':'ae-v2-plus'})
         node(soup,d,'p',item.get('answer',''),**{'class':'ae-v2-answer'})
 
-def render_latest(p,data,related,public_url,preview=False,canonical_live=False):
+def render_latest(p,data,related,public_url,preview=False,canonical_live=False,standalone=False):
     s=BeautifulSoup(source(),'html.parser')
     name=p.name;address=property_address(p)
     overrides=p.content_overrides or {}
@@ -397,4 +397,21 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False):
     fixed=s.new_tag('style')
     fixed.string='dialog.about-detail-dialog[open],dialog.ae-amx-category-drawer[open]{opacity:1!important;transform:none!important}dialog.about-detail-dialog:not([open]),dialog.ae-amx-category-drawer:not([open]){display:none!important}dialog.ae-amx-category-drawer .about-detail-topbar{flex-shrink:0}dialog.ae-amx-category-drawer .about-detail-content{min-height:0;overflow:auto}'
     s.head.append(fixed)
+    if standalone and preview:
+        # Downloaded file:// pages cannot resolve an origin-relative script.
+        # Embed our own trusted runtime; preserve hash navigation and keep preview submissions disabled.
+        runtime=s.select_one('script[src="/archive-assets/property-v2.js"]')
+        if runtime:
+            runtime.attrs.clear()
+            runtime.string=(Path(__file__).with_name('cms_references')/'property-v2.js').read_text(encoding='utf-8')
+        def absolute(value):
+            return urljoin(public_url.rstrip('/')+'/',value) if isinstance(value,str) and value.startswith('/') and not value.startswith('//') else value
+        for tag in s.find_all(True):
+            for attr in ('src','href','poster'):
+                if tag.has_attr(attr):tag[attr]=absolute(tag[attr])
+        export_data=json.loads(cfg.string)
+        export_data['preview']=True
+        for photo in export_data['photos']:photo['url']=absolute(photo.get('url',''))
+        for room in export_data['rooms']:room['image']=absolute(room.get('image',''))
+        cfg.string=json.dumps(export_data,ensure_ascii=False).replace('<','\\u003c')
     return str(s)
