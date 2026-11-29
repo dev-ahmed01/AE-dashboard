@@ -1052,7 +1052,7 @@ def update_shared_binding(id:int,data:SharedBindingInput,user:User=Depends(requi
     return {'id':p.id,'name':p.name,'edit_version':p.edit_version,'published':p.published,'keys':sorted(data.keys)}
 
 REFERENCE_LAYOUTS={
-    'property':{'filename':'property-reference-20261129.html','name':'Listing Page 2','source_sha':'cf29ccbf85d4ac6040298a5a8f6c7686d5224946',
+    'property':{'filename':'property-reference-20261129.html','name':'Listing Page 2','source_sha':'7f0e9f5e6841806325487f4a814de5d13e36dae6',
                 'sections':['Gallery','Property identity','About','Offers','Amenities','Location','Ambassadors','Rooms','House rules','Payment & fees','FAQs','Reviews','Similar properties','Enquiry rail']},
     'archive':{'filename':'archive-latest.html','name':'Listing Archive','source_sha':'55bb3fbfd70ec41ab764549649fb5f6b20e0cee5',
                'sections':['Hero','Search and filters','Property cards','Guidance rail','Comparison controls']},

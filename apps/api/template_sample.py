@@ -151,7 +151,7 @@ def listing2_photo(index):
 
 
 def listing2_room_samples():
-    """Literal room examples from listing-page-2.html (cf29ccbf).
+    """Literal room examples from listing-page-2.html (7f0e9f5e).
     The source explicitly marks its prices and dates illustrative.
     """
     rows=[

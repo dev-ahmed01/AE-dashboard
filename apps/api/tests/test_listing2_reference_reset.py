@@ -7,7 +7,7 @@ def test_current_source_reference_and_retired_templates(client,monkeypatch):
     auth=sign_in(client)
     metadata=client.get('/api/admin/cms/reference-layouts',headers=auth).json()
     reference=next(x for x in metadata if x['id']=='property')
-    assert reference['source_sha']=='cf29ccbf85d4ac6040298a5a8f6c7686d5224946'
+    assert reference['source_sha']=='7f0e9f5e6841806325487f4a814de5d13e36dae6'
     page=client.get('/api/admin/cms/reference-layouts/property',headers=auth)
     assert page.status_code==200
     soup=BeautifulSoup(page.text,'html.parser')
