@@ -99,7 +99,7 @@ try {
   assert.equal(await page.locator('.accom-template-sample-note').count(),0);
   await closeTools();
   assert.equal(await page.getByRole('textbox',{name:'Address',exact:true}).inputValue(),'15 Wood Street');
-  assert.equal(await page.getByRole('textbox',{name:'City',exact:true}).inputValue(),'Kingston upon Thames');
+  assert.equal(await page.getByRole('combobox',{name:'City',exact:true}).inputValue(),'Kingston upon Thames');
   await page.getByLabel('Nearby university 1',{exact:true}).fill('Kingston University');
   await page.getByRole('button',{name:'Add nearby university',exact:true}).click();
   await page.getByLabel('Nearby university 2',{exact:true}).fill('University of London');
@@ -195,7 +195,8 @@ try {
   const offerEditor=page.locator('#accom-section-offers');
   const offerToggle=offerEditor.locator('.accom-stack-toggle');
   if(await offerToggle.getAttribute('aria-expanded')!=='true')await offerToggle.click();
-  const offerRepeater=offerEditor.getByRole('region',{name:'Offers and promotions'});
+  assert.equal(await offerEditor.getByRole('combobox',{name:/Offer type [1-4]/}).count(),4);
+  const offerRepeater=offerEditor.getByRole('region',{name:'Other offers'});
   const offerGroupToggle=offerRepeater.locator('.repeater-toggle');
   if(await offerGroupToggle.getAttribute('aria-expanded')!=='true')await offerGroupToggle.click();
   await offerRepeater.getByRole('button',{name:'Add another'}).click();
@@ -213,7 +214,7 @@ try {
   await page.locator('.accom-editor-preview-controls').getByRole('button',{name:'Draft',exact:true}).click();
   await closeTools();
   await page.getByRole('textbox',{name:'Property name'}).fill('Visual QA Updated Residence');
-  await page.getByRole('textbox',{name:'City',exact:true}).fill('Birmingham');
+  await page.getByRole('combobox',{name:'City',exact:true}).fill('Birmingham');
   await page.getByRole('textbox',{name:'Address',exact:true}).fill('10 Example Road');
   await page.getByRole('button',{name:/About property/}).click();
   await page.getByRole('textbox',{name:'Property description'}).fill(
@@ -259,6 +260,14 @@ try {
   // Fixed design headings remain template-owned.
   await page.locator('#accom-section-amenities > .accom-stack-toggle').click();
   assert.equal(await page.locator('#accom-section-amenities .accom-copy-panel').count(),0);
+  const amenityEditor=page.locator('#accom-section-amenities');
+  const wifi=amenityEditor.getByRole('switch',{name:'Include Wi-Fi',exact:true});
+  await wifi.waitFor({state:'visible'});
+  const before=await wifi.getAttribute('aria-checked');
+  await wifi.click();
+  assert.notEqual(await wifi.getAttribute('aria-checked'),before);
+  await wifi.click();
+  assert.equal(await wifi.getAttribute('aria-checked'),before);
   assert.equal(await page.getByRole('button',{name:'SEO settings',exact:true}).count(),0,'No SEO shortcut in header');
   await page.locator('.accom-editor-seo-section').scrollIntoViewIfNeeded();
   assert(await page.locator('.accom-editor-seo-section').isVisible(),'SEO section is visible');
@@ -305,7 +314,7 @@ try {
   await page.getByRole('button',{name:'Add Property'}).click();
   await editor.waitFor({state:'visible',timeout:20000});
   assert.equal(await page.locator('.accom-template-sample-note').count(),0);
-  assert.equal(await page.getByRole('textbox',{name:'City',exact:true}).inputValue(),
+  assert.equal(await page.getByRole('combobox',{name:'City',exact:true}).inputValue(),
     'Kingston upon Thames','The inspected original city must fill the demo field');
   assert.equal(await page.getByRole('textbox',{name:'Address',exact:true}).inputValue(),
     '15 Wood Street','The inspected original address must fill the demo field');
@@ -351,7 +360,7 @@ try {
   await page.getByRole('button',{name:'Add Property'}).click();
   await editor.waitFor({state:'visible',timeout:20000});
   assert.equal(await page.getByRole('textbox',{name:'Property name',exact:true}).inputValue(),'Clean QA Residence');
-  assert.equal(await page.getByRole('textbox',{name:'City',exact:true}).inputValue(),'');
+  assert.equal(await page.getByRole('combobox',{name:'City',exact:true}).inputValue(),'');
   await openTools();
   await page.waitForFunction(()=>document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelector('h1')?.textContent==='Clean QA Residence',null,{timeout:20000});
   assert.equal(await page.frameLocator('iframe[title="Live property page visual preview"]').locator('#weGalGrid img').count(),0);
@@ -362,14 +371,14 @@ try {
   const roomEditor=page.getByRole('dialog',{name:'Room editor'});
   await roomEditor.waitFor({state:'visible',timeout:20000});
   await roomEditor.getByRole('textbox',{name:'Room name',exact:true}).fill('QA En Suite');
-  await roomEditor.getByLabel('Room category').selectOption('Shared');
-  assert.equal(await roomEditor.getByLabel('Bathroom').inputValue(),'Shared');
-  assert.equal(await roomEditor.getByLabel('Kitchen').inputValue(),'Shared');
-  assert.equal(await roomEditor.getByLabel('Bathroom').getAttribute('readonly'),'');
-  await roomEditor.getByLabel('Room category').selectOption('Studio');
-  assert.equal(await roomEditor.getByLabel('Bathroom').inputValue(),'Private');
-  assert.equal(await roomEditor.getByLabel('Kitchen').inputValue(),'Private');
-  await roomEditor.getByLabel('Room category').selectOption('En suite');
+  await roomEditor.getByLabel('Room category',{exact:true}).selectOption('Shared');
+  assert.equal(await roomEditor.getByLabel('Bathroom',{exact:true}).inputValue(),'Shared');
+  assert.equal(await roomEditor.getByLabel('Kitchen',{exact:true}).inputValue(),'Shared');
+  assert.equal(await roomEditor.getByLabel('Bathroom',{exact:true}).getAttribute('readonly'),'');
+  await roomEditor.getByLabel('Room category',{exact:true}).selectOption('Studio');
+  assert.equal(await roomEditor.getByLabel('Bathroom',{exact:true}).inputValue(),'Private');
+  assert.equal(await roomEditor.getByLabel('Kitchen',{exact:true}).inputValue(),'Private');
+  await roomEditor.getByLabel('Room category',{exact:true}).selectOption('En suite');
   assert.equal(await roomEditor.getByRole('button',{name:'Add tenancy',exact:true}).count(),0);
   assert.equal(await roomEditor.getByLabel('Rate source URL').count(),0);
   await roomEditor.getByRole('switch',{name:'Highlight room'}).click();
@@ -378,7 +387,10 @@ try {
   await roomEditor.waitFor({state:'hidden',timeout:20000});
   await editor.waitFor({state:'visible',timeout:20000});
   assert.equal(await page.locator('#accom-section-rooms > .accom-stack-toggle').getAttribute('aria-expanded'),'true','Room editor stays open after saving a room');
-  await page.locator('#accom-section-rooms').getByText('QA En Suite',{exact:true}).first().waitFor({state:'visible',timeout:15000});
+  const savedRoomRow=page.locator('#accom-section-rooms .accom-room-editor-row').filter({hasText:'QA En Suite'});
+  await savedRoomRow.waitFor({state:'visible',timeout:15000});
+  assert.equal(await savedRoomRow.count(),1,'Saved room must appear exactly once');
+  assert(await savedRoomRow.locator('.ae-room-highlight-tag').isVisible(),'Saved room keeps highlight state');
   await page.getByRole('button',{name:'Archive Listing',exact:true}).count().catch(()=>0);
   await page.getByRole('button',{name:'Back to properties',exact:true}).click();
   await editor.waitFor({state:'hidden',timeout:20000});
