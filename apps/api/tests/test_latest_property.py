@@ -206,3 +206,18 @@ def test_gallery_highlight_and_category_navigation(client):
     assert soup.select_one('#weGalGrid')['data-highlight']=='true'
     assert {button.get_text(strip=True) for button in soup.select('#gDock button')}=={'All photos','En suites','Studios','Shared spaces'}
     assert {button.get_text(strip=True) for button in soup.select('[data-gallery-category]')}=={'All photos','En suites','Studios','Shared spaces'}
+
+
+def test_offer_highlight_and_custom_directions(client):
+    auth=sign_in(client)
+    p=draft(client,auth,name='Offer and directions residence')
+    offers=[{'title':'Cashback','description':'Get £100 cashback when you book','highlight':'£100 cashback','more':False}]
+    landmarks=[{'name':'Example Station','detail':'5 minute walk','directions_url':'https://maps.google.com/?q=Example+Station'}]
+    response=client.patch('/api/admin/properties/'+str(p['id']),headers=auth,json={**p,'offers':offers,'landmarks':landmarks})
+    assert response.status_code==200,response.text
+    preview=client.get('/api/admin/properties/'+str(p['id'])+'/latest-preview',headers=auth)
+    assert preview.status_code==200
+    soup=BeautifulSoup(preview.text,'html.parser')
+    assert soup.select_one('#offers .ae-ticket-copy strong').get_text()=='£100 cashback'
+    assert soup.select_one('.ae-location-landmark-list a')['href']==landmarks[0]['directions_url']
+    assert soup.select_one('#aeV2Landmarks a')['href']==landmarks[0]['directions_url']

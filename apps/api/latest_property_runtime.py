@@ -153,14 +153,20 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
     extra=0
     for i,offer in enumerate(p.offers or []):
         row=node(s,offers,'li',**{'class':'ae-ticket-row'})
-        if offer.get('more') is True or (offer.get('more') is None and i>=3):
+        if offer.get('more') is True or (offer.get('more') is None and i>=4):
             row['hidden']='';row['data-extra-offer']='';extra+=1
         button=node(s,row,'button',type='button',**{'class':'ae-ticket-offer','data-enquire':'','data-offer':offer.get('title','')})
         slot=node(s,button,'span',**{'class':'ae-ticket-icon','aria-hidden':'true'})
         icon(s,slot,offer.get('icon') or 'tag','tag')
         copy=node(s,button,'span',**{'class':'ae-ticket-copy'})
         description=offer.get('description','')
-        node(s,copy,'span',description or offer.get('title',''))
+        line=description or offer.get('title','')
+        emphasis=offer.get('highlight') or ''
+        text_node=node(s,copy,'span')
+        start=line.casefold().find(emphasis.casefold()) if emphasis else -1
+        if start>=0:
+            text_node.append(line[:start]);node(s,text_node,'strong',line[start:start+len(emphasis)]);text_node.append(line[start+len(emphasis):])
+        else:text_node.append(line)
         arrow=icon(s,button,'arrow');arrow['class']='ae-ticket-arrow'
     if not p.offers:empty(s,offers,'Ask our team about current offers.')
     more_offers=s.select_one('#aeOffersMore')
@@ -175,7 +181,7 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
         header=node(s,group,'div',**{'class':'amx-group-head'});node(s,header,'h3',title)
         if cat=='bills':node(s,header,'span','Included in rent',**{'class':'amx-included-note'})
         items=node(s,group,'div',**{'class':'amx-grid','role':'list','aria-label':title})
-        for entry in [e for e in entries if not e['popup_only']][:5]:
+        for entry in [e for e in entries if not e['popup_only']]:
             item=node(s,items,'div',**{'class':'amx-item','role':'listitem'});node(s,item,'span',entry['name'])
         ident='aeV2Amenities' if cat=='special' or not s.select_one('#aeV2Amenities') else 'aeV2Amenities-'+cat
         dialog=shell('amenitiesDialog',ident)
@@ -205,7 +211,9 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
     landmarks=clear(s,'.ae-location-landmark-list')
     for item in p.landmarks or []:
         destination=', '.join(x for x in [item.get('name',''),p.city,p.country] if x)
-        row=node(s,landmarks,'a' if address else 'div',**({'href':map_directions(address,destination),'target':'_blank','rel':'noopener noreferrer','class':'ae-location-landmark'} if address else {'class':'ae-location-landmark'}))
+        url=item.get('directions_url') or ''
+        direction=url if url.startswith('https://') and LINK_URL.fullmatch(url) else map_directions(address,destination) if address else ''
+        row=node(s,landmarks,'a' if direction else 'div',**({'href':direction,'target':'_blank','rel':'noopener noreferrer','class':'ae-location-landmark'} if direction else {'class':'ae-location-landmark'}))
         badge=node(s,row,'span',**{'class':'ae-location-landmark-icon'})
         kind=(item.get('name','')+' '+item.get('category','')).casefold()
         icon(s,badge,item.get('icon') or ('graduation' if any(x in kind for x in ('university','college','education')) else 'train' if any(x in kind for x in ('station','rail','transport')) else 'pin'),'pin')
@@ -229,7 +237,9 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
                 node(s,groups[category],'h3',category)
             destination=', '.join(x for x in [item.get('name',''),p.city,p.country] if x)
             row=node(s,groups[category],'div',**{'class':'ae-v2-landmark'})
-            node(s,row,'a',item.get('name',''),href=map_directions(address,destination),target='_blank',rel='noopener noreferrer') if address else node(s,row,'strong',item.get('name',''))
+            url=item.get('directions_url') or ''
+            direction=url if url.startswith('https://') and LINK_URL.fullmatch(url) else map_directions(address,destination) if address else ''
+            node(s,row,'a',item.get('name',''),href=direction,target='_blank',rel='noopener noreferrer') if direction else node(s,row,'strong',item.get('name',''))
             node(s,row,'span',item.get('detail',''))
     elif view_all:view_all.decompose()
     rail=clear(s,'.rail-nearby-list');put(s,'.rail-nearby-header strong','Nearby landmarks');put(s,'.rail-nearby-header span','')
