@@ -195,7 +195,8 @@ try {
   const offerEditor=page.locator('#accom-section-offers');
   const offerToggle=offerEditor.locator('.accom-stack-toggle');
   if(await offerToggle.getAttribute('aria-expanded')!=='true')await offerToggle.click();
-  const offerRepeater=offerEditor.getByRole('region',{name:'Offers and promotions'});
+  assert.equal(await offerEditor.getByRole('combobox',{name:/Offer type [1-4]/}).count(),4);
+  const offerRepeater=offerEditor.getByRole('region',{name:'Other offers'});
   const offerGroupToggle=offerRepeater.locator('.repeater-toggle');
   if(await offerGroupToggle.getAttribute('aria-expanded')!=='true')await offerGroupToggle.click();
   await offerRepeater.getByRole('button',{name:'Add another'}).click();
@@ -259,6 +260,14 @@ try {
   // Fixed design headings remain template-owned.
   await page.locator('#accom-section-amenities > .accom-stack-toggle').click();
   assert.equal(await page.locator('#accom-section-amenities .accom-copy-panel').count(),0);
+  const amenityEditor=page.locator('#accom-section-amenities');
+  const wifi=amenityEditor.getByRole('switch',{name:'Include Wi-Fi',exact:true});
+  await wifi.waitFor({state:'visible'});
+  const before=await wifi.getAttribute('aria-checked');
+  await wifi.click();
+  assert.notEqual(await wifi.getAttribute('aria-checked'),before);
+  await wifi.click();
+  assert.equal(await wifi.getAttribute('aria-checked'),before);
   assert.equal(await page.getByRole('button',{name:'SEO settings',exact:true}).count(),0,'No SEO shortcut in header');
   await page.locator('.accom-editor-seo-section').scrollIntoViewIfNeeded();
   assert(await page.locator('.accom-editor-seo-section').isVisible(),'SEO section is visible');
