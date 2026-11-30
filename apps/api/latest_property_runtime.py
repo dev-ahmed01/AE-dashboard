@@ -13,7 +13,7 @@ from custom_canvas import render_blocks
 from native_layout import apply_layout
 from location_binding import property_address,map_search,map_directions
 from pricing_binding import effective_room_rate,starting_rate,contract_total
-from property_facts import facts, room_facts, property_stats, structured_offers, structured_policies, gbp
+from property_facts import facts as read_property_facts, room_facts, property_stats, structured_offers, structured_policies, gbp
 
 @lru_cache(maxsize=1)
 def source():
@@ -62,7 +62,7 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
     s=BeautifulSoup(source(),'html.parser')
     name=p.name;address=property_address(p)
     overrides=p.content_overrides or {}
-    f=facts(overrides)
+    f=read_property_facts(overrides)
     shells={key:deepcopy(s.select_one('#'+key)) for key in ('aboutDetailsDialog','amenitiesDialog','policyDetailsDialog','aeFaqDialog','aeLandmarksDialog')}
     def shell(key,ident):
         dialog=deepcopy(shells[key]);dialog['id']=ident
