@@ -261,7 +261,7 @@ def test_public_listing_catalogue_only_exposes_published_snapshot(client):
 def test_structured_property_facts_validation_and_render(client):
     import json
     auth=sign_in(client)
-    p=draft(client,auth,name='Structured facts residence',content_overrides={'property.facts':json.dumps({'year':2010,'total_rooms':120,'accom_cashback':100,'property_cashback':50,'group_discount':25,'deposit':'£200'})})
+    p=draft(client,auth,name='Structured facts residence',content_overrides={'property.facts':json.dumps({'year':2010,'total_rooms':120,'accom_cashback':100,'property_cashback':50,'group_discount':25,'deposit':'£200','check_in':'14:00','check_out':'10:30'})})
     result=client.get(f"/api/admin/properties/{p['id']}/latest-preview",headers=auth)
     assert result.status_code==200,result.text[:300]
     soup=BeautifulSoup(result.text,'html.parser')
@@ -269,5 +269,17 @@ def test_structured_property_facts_validation_and_render(client):
     assert '120 rooms' in soup.get_text(' ',strip=True)
     assert 'Accom by Emlen cashback' in soup.get_text(' ',strip=True)
     assert 'Security deposit' in soup.get_text(' ',strip=True)
+    for expected in ('Check-in time','14:00','Check-out time','10:30'):
+        assert expected in soup.get_text(' ',strip=True)
     bad=client.patch(f"/api/admin/properties/{p['id']}",headers=auth,json={**p,'content_overrides':{'property.facts':'{"total_rooms":-1}'}})
     assert bad.status_code==422
+
+
+def test_property_times_reject_non_numeric_and_out_of_range_values(client):
+    import json
+    auth=sign_in(client)
+    p=draft(client,auth,name='Time validation residence')
+    for key in ('check_in','check_out'):
+        for value in ('afternoon','25:00','12:60','2 PM'):
+            response=client.patch(f"/api/admin/properties/{p['id']}",headers=auth,json={**p,'content_overrides':{'property.facts':json.dumps({key:value})}})
+            assert response.status_code==422,response.text[:300]
