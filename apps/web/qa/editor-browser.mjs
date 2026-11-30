@@ -387,7 +387,10 @@ try {
   await roomEditor.waitFor({state:'hidden',timeout:20000});
   await editor.waitFor({state:'visible',timeout:20000});
   assert.equal(await page.locator('#accom-section-rooms > .accom-stack-toggle').getAttribute('aria-expanded'),'true','Room editor stays open after saving a room');
-  await page.locator('#accom-section-rooms').getByText('QA En Suite',{exact:true}).first().waitFor({state:'visible',timeout:15000});
+  const savedRoomRow=page.locator('#accom-section-rooms .accom-room-editor-row').filter({hasText:'QA En Suite'});
+  await savedRoomRow.waitFor({state:'visible',timeout:15000});
+  assert.equal(await savedRoomRow.count(),1,'Saved room must appear exactly once');
+  assert(await savedRoomRow.locator('.ae-room-highlight-tag').isVisible(),'Saved room keeps highlight state');
   await page.getByRole('button',{name:'Archive Listing',exact:true}).count().catch(()=>0);
   await page.getByRole('button',{name:'Back to properties',exact:true}).click();
   await editor.waitFor({state:'hidden',timeout:20000});
