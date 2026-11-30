@@ -767,7 +767,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
        {sections.map(item=>{
         const expanded=activeSection===item.id
         return <div className="ae-section-group-item" key={item.id}><section className={'accom-stack-section '+(expanded?'expanded':'')} id={'accom-section-'+item.id} key={item.id} aria-label={item.title}>
-         <button type="button" className="accom-stack-toggle" aria-expanded={expanded} aria-controls={'accom-section-panel-'+item.id} onClick={()=>setActiveSection(expanded?'':item.id)}>
+         <button type="button" className="accom-stack-toggle" aria-expanded={expanded} aria-controls={'accom-section-panel-'+item.id} onClick={()=>{setActiveSection(expanded?'':item.id);if(!expanded)requestAnimationFrame(()=>document.querySelector('#accom-section-'+item.id+' > .accom-stack-toggle')?.scrollIntoView({block:'nearest',inline:'nearest'}))}}>
           <span className="accom-stack-index">{item.index}</span>
           <span className="accom-stack-heading"><strong>{item.title}</strong></span>
           <ChevronDown className="accom-stack-chevron" size={17}/>
