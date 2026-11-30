@@ -1,6 +1,6 @@
 """Validated structured property facts stored in existing versioned CMS JSON."""
 import json
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 from typing import Literal
 
 class PropertyFacts(BaseModel):
@@ -14,6 +14,17 @@ class PropertyFacts(BaseModel):
     accom_cashback: float | None = Field(default=None,ge=0,le=100000)
     property_cashback: float | None = Field(default=None,ge=0,le=100000)
     group_discount: float | None = Field(default=None,ge=0,le=100000)
+    internship_amount: float | None = Field(default=None,ge=0,le=100000)
+    offer_order: str = ''
+
+    @field_validator('offer_order')
+    @classmethod
+    def valid_offer_order(cls, value):
+        if value:
+            keys=value.split(',')
+            if len(keys)!=4 or set(keys)!={'accom_cashback','property_cashback','group_discount','internship_amount'}:
+                raise ValueError('Offer order must contain each standard offer exactly once')
+        return value
     check_in: str = Field(default='',max_length=120)
     key_charge: str = Field(default='',max_length=120)
     lockout_charge: str = Field(default='',max_length=120)
@@ -70,8 +81,22 @@ def property_stats(f):
         'Pets allowed: '+f['pets'] if f.get('pets') else '',
     ] if label]
 def structured_offers(f):
-    return [{'title':label,'description':label+' '+gbp(f[key]),'highlight':gbp(f[key]),'icon':icon} for key,label,icon in [
-        ('accom_cashback','Accom by Emlen cashback','gift'),('property_cashback','Property cashback','wallet'),('group_discount','Group discount','users')] if f.get(key) is not None and f[key]>0]
+    definitions={
+        'accom_cashback':('Accom by Emlen cashback','gift'),
+        'property_cashback':('Property cashback','wallet'),
+        'group_discount':('Group discount','users'),
+        'internship_amount':('Student internship opportunities','briefcase'),
+    }
+    order=f.get('offer_order','').split(',') if f.get('offer_order') else list(definitions)
+    result=[]
+    for key in order:
+        amount=f.get(key)
+        if amount is None or (amount==0 and not f.get('offer_order')):
+            continue
+        label,icon=definitions[key]
+        highlighted=gbp(amount)+('/month' if key=='internship_amount' else '')
+        result.append({'title':label,'description':label+' '+highlighted,'highlight':highlighted,'icon':icon})
+    return result
 def structured_policies(f,kind):
     entries= [('check_in','Check-in time'),('cctv','CCTV'),('staff','Guard / staff')] if kind=='rules' else [('key_charge','Replacement access key'),('lockout_charge','Lockout charge'),('laundry_charge','Laundry charge'),('insurance','Insurance'),('bills','Bills'),('deposit','Security deposit'),('instalments','Instalments'),('payment_methods','Payment methods')]
     return [{'question':label,'answer':f[key],'popup':''} for key,label in entries if f.get(key)]
