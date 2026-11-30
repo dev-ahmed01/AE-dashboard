@@ -862,6 +862,15 @@ def _archive_item(p):
     data['bills_included']=any(str(v).strip().lower() in ('bills included','all bills included','utility bills included') for v in [*(p.highlights or []),*(p.amenities or [])])
     return data
 
+@app.get('/api/listing-catalogue')
+def public_listing_catalogue(db:Session=Depends(get_db)):
+    records=[]
+    for p in _catalogue_rows(db):
+        item=_archive_item(p)
+        records.append({k:item.get(k) for k in ('id','name','slug','city','country','address','postcode','university','gallery','from_price','currency','price_period','room_types','highlights','bills_included')})
+    # Public inventory only; no credentials, draft information or administrative data.
+    return Response(json.dumps(records,ensure_ascii=False),media_type='application/json',headers={'Access-Control-Allow-Origin':'*','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'})
+
 @app.get('/listings',response_class=HTMLResponse)
 @app.get('/listings/{slug}',response_class=HTMLResponse)
 def public_archive(slug:str|None=None,db:Session=Depends(get_db)):

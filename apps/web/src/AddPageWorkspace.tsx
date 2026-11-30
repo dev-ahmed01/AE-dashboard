@@ -7,6 +7,7 @@ type ApprovedTemplate={
   sections:{id:string;name:string}[]
 }
 type Props={
+  propertyMode?:boolean
   name:string
   selectedId:number|null
   templates:ApprovedTemplate[]
@@ -25,23 +26,23 @@ type Props={
 }
 
 export default function AddPageWorkspace({
-  name,selectedId,templates,selected,previewHtml,previewUrl,busy,isAdmin,
+  propertyMode=false,name,selectedId,templates,selected,previewHtml,previewUrl,busy,isAdmin,
   onNameChange,onSelect,onSubmit,onCancel,onUpload,includeExample=false,onExampleChange
 }:Props){
   return <div className="category-create-screen we-add-workspace" role="tabpanel" aria-label="Create a new page">
     <section className="category-form-card we-add-form">
       <header className="we-add-heading">
         <span className="small-label">01 / NEW PAGE</span>
-        <h2>Add Page</h2>
+        <h2>{propertyMode?'Add Property':'Add Page'}</h2>
         <p>Create a draft using an approved page design.</p>
       </header>
 
       <div className="we-add-field">
-        <label htmlFor="category-new-page-name">Page name</label>
+        <label htmlFor="category-new-page-name">{propertyMode?'Property name':'Page name'}</label>
         <input id="category-new-page-name" value={name} maxLength={200}
           onChange={e=>onNameChange(e.target.value)}
-          placeholder="Enter page name" aria-label="Page name"/>
-        <small>This name identifies the page in your dashboard.</small>
+          placeholder={propertyMode?'Enter property name':'Enter page name'} aria-label={propertyMode?'Property name':'Page name'}/>
+        
       </div>
 
       <div className="we-add-template-heading">
@@ -82,7 +83,7 @@ export default function AddPageWorkspace({
         <button type="button" className="outline" onClick={onCancel}>Cancel</button>
         <button type="button" className="primary" onClick={onSubmit}
           disabled={busy||!selectedId||!name.trim()}>
-          <Plus size={16}/> Add Page <ArrowUpRight size={15}/>
+          <Plus size={16}/> {propertyMode?'Add Property':'Add Page'} <ArrowUpRight size={15}/>
         </button>
       </div>
     </section>

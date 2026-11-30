@@ -241,3 +241,18 @@ def test_room_highlight_is_unique_and_first_in_preview(client):
     assert changed.status_code==200,changed.text
     stored=next(x for x in client.get('/api/admin/properties',headers=auth).json() if x['id']==p['id'])
     assert [x['id'] for x in stored['rooms'] if x['image_layout']=='large']==[former['id']]
+
+
+def test_public_listing_catalogue_only_exposes_published_snapshot(client):
+    auth=sign_in(client)
+    p,r=published(client,auth)
+    hidden=draft(client,auth,name='Unpublished catalogue residence')
+    response=client.get('/api/listing-catalogue',headers={'Origin':'https://skillsalazar.com'})
+    assert response.status_code==200
+    assert response.headers['access-control-allow-origin']=='*'
+    entries=response.json()
+    assert p['id'] in [v['id'] for v in entries]
+    assert hidden['id'] not in [v['id'] for v in entries]
+    entry=next(v for v in entries if v['id']==p['id'])
+    assert entry['name']==p['name']
+    assert 'edit_version' not in entry and 'rooms' not in entry

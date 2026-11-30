@@ -23,12 +23,12 @@ try {
   await page.locator('.auth-form button.primary').click();
   await page.waitForURL('**/admin',{timeout:30000});
 
-  await page.getByRole('tab',{name:'All Pages'}).click();
-  assert(await page.getByRole('tab',{name:'Add Page'}).isVisible());
+  await page.getByRole('tab',{name:'All Properties'}).click();
+  assert(await page.getByRole('tab',{name:'Add Property'}).isVisible());
   assert(await page.getByRole('tab',{name:'Edit Template'}).isVisible());
   assert.equal(await page.locator('.category-table-header').count(),1,'Minimal directory table must exist');
   assert.equal(await page.getByText('iQ Kingston',{exact:true}).count(),0,'Old seeded demo should not appear in page directory');
-  await page.getByRole('tab',{name:'Add Page'}).click();
+  await page.getByRole('tab',{name:'Add Property'}).click();
   assert(await page.getByText('Select a template',{exact:true}).isVisible(),'No template selected initially');
   await page.getByRole('combobox',{name:'Template',exact:true}).selectOption('-1');
   const addPreview=page.frameLocator('iframe[title="Approved Property Page preview"]');
@@ -42,15 +42,15 @@ try {
   await fullSource.locator('#rooms').waitFor({state:'attached',timeout:20000});
   assert.equal(await fullSource.locator('script').count(),0,'Reference preview must be read-only');
   await page.getByRole('dialog',{name:'Latest design reference'}).getByRole('button',{name:/Close/}).click();
-  await page.getByRole('tab',{name:'Add Page'}).click();
-  const name = page.getByRole('textbox',{name:'Page name'});
+  await page.getByRole('tab',{name:'Add Property'}).click();
+  const name = page.getByRole('textbox',{name:'Property name'});
   await name.waitFor();
   const width = await name.evaluate(el=>el.getBoundingClientRect().width);
   assert(width>=350,'Add Page name input is too narrow: '+width);
   await name.fill('Visual QA Residence');
   await page.getByRole('combobox',{name:'Template',exact:true}).selectOption('-1');
   await page.getByRole('radio',{name:/Example listing/}).check();
-  await page.getByRole('button',{name:'Add Page'}).click();
+  await page.getByRole('button',{name:'Add Property'}).click();
   const editor = page.locator('.accom-page-editor');
   await editor.waitFor({state:'visible',timeout:20000});
   const appSidebar=await page.locator('.accom-editor-site-sidebar').boundingBox();
@@ -58,7 +58,7 @@ try {
   const openTools=async()=>{await page.locator('.ae-section-preview-action button').first().click();await page.getByRole('dialog',{name:'Property page tools'}).waitFor()};
   const closeTools=async()=>{await page.getByRole('button',{name:'Close page tools'}).click();await page.getByRole('dialog',{name:'Property page tools'}).waitFor({state:'detached'})};
   assert(appSidebar&&stacked,'Global brand sidebar and stacked forms must render');
-  assert.deepEqual((await page.getByRole('navigation',{name:'Editor navigation'}).getByRole('button').allTextContents()).map(t=>t.trim()),['Home','Property Page','Archive Listing']);
+  assert.deepEqual((await page.getByRole('navigation',{name:'Editor navigation'}).getByRole('button').allTextContents()).map(t=>t.trim()),['Property','Archive Listing']);
   assert(appSidebar.width>=195&&stacked.x>=appSidebar.x+appSidebar.width,'Keep the original global brand sidebar');
   assert.equal(await page.locator('.accom-editor-sidebar').count(),0,'Remove the extra Edit sections sidebar entirely');
   assert(stacked.width>=850,'Editor uses available full width');
@@ -298,11 +298,11 @@ try {
   await page.screenshot({path:'qa/evidence/category-pages-desktop.png'});
   // A brand-new demo draft must open with real, editable examples from
   // the approved master — not empty city, address, highlights or photos.
-  await page.getByRole('tab',{name:'Add Page'}).click();
-  await page.getByRole('textbox',{name:'Page name'}).fill('Demo_11');
+  await page.getByRole('tab',{name:'Add Property'}).click();
+  await page.getByRole('textbox',{name:'Property name'}).fill('Demo_11');
   await page.getByRole('combobox',{name:'Template',exact:true}).selectOption('-1');
   await page.getByRole('radio',{name:/Example listing/}).check();
-  await page.getByRole('button',{name:'Add Page'}).click();
+  await page.getByRole('button',{name:'Add Property'}).click();
   await editor.waitFor({state:'visible',timeout:20000});
   assert.equal(await page.locator('.accom-template-sample-note').count(),0);
   assert.equal(await page.getByRole('textbox',{name:'City',exact:true}).inputValue(),
@@ -336,19 +336,19 @@ try {
   const removable=page.locator('.category-page-row').filter({hasText:'/demo-11/'});
   await removable.waitFor({timeout:15000});
   await removable.locator('summary[aria-label="Actions"]').click();
-  assert.deepEqual((await removable.locator('.category-row-action-dropdown button').allTextContents()).map(s=>s.trim()),['Edit page','Delete page'],'Row action menu must contain only edit and delete');
+  assert.deepEqual((await removable.locator('.category-row-action-dropdown button').allTextContents()).map(s=>s.trim()),['Edit property','Push to listing','Delete property'],'Property action menu must include publishing');
   page.once('dialog',dialog=>dialog.accept());
-  await removable.getByRole('button',{name:'Delete page',exact:true}).click();
+  await removable.getByRole('button',{name:'Delete property',exact:true}).click();
   await removable.waitFor({state:'detached',timeout:15000});
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('.category-table-header').waitFor({state:'visible'});
   assert.equal(await page.locator('.category-page-row').filter({hasText:'/demo-11/'}).count(),0,'Deleted draft must stay gone after reload');
 
-  await page.getByRole('tab',{name:'Add Page'}).click();
-  await page.getByRole('textbox',{name:'Page name'}).fill('Clean QA Residence');
+  await page.getByRole('tab',{name:'Add Property'}).click();
+  await page.getByRole('textbox',{name:'Property name'}).fill('Clean QA Residence');
   await page.getByRole('combobox',{name:'Template',exact:true}).selectOption('-1');
   assert(await page.getByRole('radio',{name:/New property/}).isChecked());
-  await page.getByRole('button',{name:'Add Page'}).click();
+  await page.getByRole('button',{name:'Add Property'}).click();
   await editor.waitFor({state:'visible',timeout:20000});
   assert.equal(await page.getByRole('textbox',{name:'Property name',exact:true}).inputValue(),'Clean QA Residence');
   assert.equal(await page.getByRole('textbox',{name:'City',exact:true}).inputValue(),'');
@@ -380,9 +380,9 @@ try {
   assert.equal(await page.locator('#accom-section-rooms > .accom-stack-toggle').getAttribute('aria-expanded'),'true','Room editor stays open after saving a room');
   await page.locator('#accom-section-rooms').getByText('QA En Suite',{exact:true}).first().waitFor({state:'visible',timeout:15000});
   await page.getByRole('button',{name:'Archive Listing',exact:true}).count().catch(()=>0);
-  await page.getByRole('button',{name:'Back to pages',exact:true}).click();
+  await page.getByRole('button',{name:'Back to properties',exact:true}).click();
   await editor.waitFor({state:'hidden',timeout:20000});
-  await page.getByRole('tab',{name:'Add Page'}).click();
+  await page.getByRole('tab',{name:'Add Property'}).click();
   await page.getByRole('button',{name:'Bulk create',exact:true}).click();
   await page.getByRole('textbox',{name:'CSV data'}).fill('name,city\\nBulk QA North,Birmingham\\nBulk QA South,London'.replaceAll('\\n','\n'));
   await page.getByRole('button',{name:'Validate CSV'}).click();
@@ -406,12 +406,12 @@ try {
   assert(await inspection.getByText('Build/export required for visual editing.').isVisible(),'Dynamic component cannot be represented as pixel-perfect HTML without build');
   await page.screenshot({path:'qa/evidence/category-source-inspection.png'});
   const nav=page.getByRole('navigation',{name:'Admin navigation'});
-  assert.equal(await nav.getByRole('button').allTextContents().then(xs=>xs.map(x=>x.trim()).join('|')),'Home|Property Page|Archive Listing');
+  assert.equal(await nav.getByRole('button').allTextContents().then(xs=>xs.map(x=>x.trim()).join('|')),'Property|Archive Listing');
   await page.getByRole('button',{name:'Change password',exact:true}).click();
   await page.getByRole('dialog',{name:'Change password'}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Close change password'}).click();
-  await nav.getByRole('button',{name:'Home',exact:true}).click();
-  await page.getByRole('tab',{name:'Add Page'}).waitFor({state:'visible'});
+  await nav.getByRole('button',{name:'Property',exact:true}).click();
+  await page.getByRole('tab',{name:'Add Property'}).waitFor({state:'visible'});
   await page.getByRole('tab',{name:'Edit Template'}).waitFor({state:'visible'});
   const catalogue=await browser.newPage();
   await catalogue.goto(base+'/listings',{waitUntil:'domcontentloaded'});
