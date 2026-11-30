@@ -704,3 +704,9 @@
 .ae-gallery-toggle.on{background:#ed2024}.ae-gallery-toggle.on span{transform:translateX(18px)}
 .ae-gallery-empty{display:grid;justify-items:center;gap:8px;padding:36px 12px;border:1px dashed #d8d2ce;border-radius:12px;background:#faf9f8;color:#80756f}
 .ae-gallery-empty strong{color:#161616}
+
+/* Optional image link and single description field */
+.accom-page-editor .ae-gallery-card-upload{position:relative;display:flex;align-items:center;justify-content:center;gap:7px;min-height:38px;border-radius:8px;cursor:pointer}
+.ae-gallery-card-upload input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.ae-gallery-card-upload:focus-within{outline:2px solid #161616;outline-offset:2px}
+.accom-page-editor .ae-about-single textarea{min-height:230px!important;resize:vertical}

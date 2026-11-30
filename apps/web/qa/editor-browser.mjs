@@ -205,7 +205,7 @@ try {
   await page.getByRole('textbox',{name:'City',exact:true}).fill('Birmingham');
   await page.getByRole('textbox',{name:'Address',exact:true}).fill('10 Example Road');
   await page.getByRole('button',{name:/About property/}).click();
-  await page.getByRole('textbox',{name:'Overview / property description'}).fill(
+  await page.getByRole('textbox',{name:'Property description'}).fill(
     'A demonstration accommodation listing for testing the Category editing experience.'
   );
   await openTools();
@@ -234,13 +234,13 @@ try {
 
 
   await page.getByRole('button',{name:/About property/}).click();
-  await page.getByRole('region',{name:'Property highlights',exact:true}).getByRole('button',{name:'Add another'}).click();
-  await page.getByRole('textbox',{name:'Highlight title',exact:true}).last().fill('Premium student support');
+  assert.equal(await page.locator('#accom-section-overview textarea').count(),1,'Only one description input');
+  const longDescription='Premium student support is available at this property. '+ 'Residents have access to comfortable shared spaces and useful local transport connections. '.repeat(4);
+  await page.getByRole('textbox',{name:'Property description'}).fill(longDescription);
   await openTools();
-  await page.waitForFunction(()=>{
-    const frame=document.querySelector('iframe[title="Live property page visual preview"]');
-    return frame?.contentDocument?.body?.textContent?.includes('Premium student support');
-  },null,{timeout:20000});
+  await page.getByLabel('Preview popup').selectOption('about');
+  await draftFrame.locator('#aeV2About[open]').waitFor({timeout:15000});
+  assert((await draftFrame.locator('#aeV2About').innerText()).includes('useful local transport connections'));
   await closeTools();
 
   assert.equal(await page.locator('.accom-stack-section').count(),14,
@@ -316,7 +316,7 @@ try {
     'Five exact template photos must be ready to edit');
   await page.screenshot({path:'qa/evidence/demo-gallery-prefilled.png'});
   await page.getByRole('button',{name:/About property/}).click();
-  assert((await page.getByRole('textbox',{name:'Overview / property description'}).inputValue()).length>40,
+  assert((await page.getByRole('textbox',{name:'Property description'}).inputValue()).length>40,
     'Overview must be prefilled with original page text');
   await page.screenshot({path:'qa/evidence/demo-overview-prefilled.png'});
   await page.locator('.accom-editor-head-actions .primary').click();
