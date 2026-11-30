@@ -446,13 +446,11 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  const [form,setForm]=useState({...defaults,...(source||{}),name:originalTemplateName,gallery:(source?.gallery||[]).map((photo,i):Media=>({...photo,layout:photo.layout||(i===0?'large':'regular')}))})
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
  const [activeSection,setActiveSection]=useState('top')
- const [rightTab,setRightTab]=useState<'preview'|'static'>('preview')
  const [toolsOpen,setToolsOpen]=useState(false)
  const [editorNavOpen,setEditorNavOpen]=useState(false)
  const [frameLoaded,setFrameLoaded]=useState('')
  const closeTools=()=>{setToolsOpen(false);setPopupChoice('');setFrameLoaded('')}
  useEffect(()=>{if(!toolsOpen)return;const handle=(e:KeyboardEvent)=>{if(e.key==='Escape'){setToolsOpen(false);setPopupChoice('');setFrameLoaded('')}};window.addEventListener('keydown',handle);return()=>window.removeEventListener('keydown',handle)},[toolsOpen])
- const [linkedOpen,setLinkedOpen]=useState(false)
  const [popupChoice,setPopupChoice]=useState('')
  const popupTarget=useRef<{index:number;roomId?:number}>({index:0})
  const [previewRenderedSignature,setPreviewRenderedSignature]=useState('')
@@ -541,7 +539,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  }
  const allSections=[
   {id:'gallery',title:'Photo gallery',desc:'Gallery images and categories',icon:ImageIcon},
-  {id:'top',title:'Property identity',desc:'Property name, address and university',icon:Home},
+  {id:'top',title:'Property details',desc:'Name, address and university',icon:Home},
   {id:'overview',title:'About property',desc:'Description and property highlights',icon:LayoutDashboard},
   {id:'offers',title:'Offers',desc:'Cashback, discounts and promotions',icon:Wallet},
   {id:'amenities',title:'Amenities & bills',desc:'Included facilities',icon:Check},
@@ -553,11 +551,12 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
   {id:'faqs',title:'FAQs',desc:'Questions and answers',icon:Search},
   {id:'reviews',title:'Student reviews',desc:'Reviews and attribution',icon:Heart},
   {id:'similar-properties',title:'Similar properties',desc:'Linked published listings',icon:LayoutDashboard},
-  {id:'enquiry',title:'Enquiry sidebar',desc:'Linked name, prices and nearby places',icon:ArrowRight},
+  {id:'enquiry',title:'Booking card',desc:'Automatically filled from property details, rooms and landmarks',icon:ArrowRight},
  ]
  const ordered=['gallery','top',...(form.section_order.length?form.section_order:NATIVE_ORDER),'enquiry']
  const sections=[...new Set(ordered)].flatMap(id=>{const section=allSections.find(x=>x.id===id);return section?[section]:[]}).map((section,i)=>({...section,index:String(i+1).padStart(2,'0')}))
- const copyFields=contentSections.filter(section=>section.id===activeSection||(activeSection==='overview'&&section.id==='about')).flatMap(section=>section.fields).filter(field=>field.key!=='location.cta_link'&&!['about.detail_1','about.detail_2','about.room_guide_title','about.room_guide_note','about.rooms_cta_label','about.rooms_cta_link'].includes(field.key))
+ const propertyCopyKeys=new Set(['hero.eyebrow','rooms.description','location.description','reviews.subheading'])
+ const copyFields=contentSections.filter(section=>section.id===activeSection).flatMap(section=>section.fields).filter(field=>propertyCopyKeys.has(field.key))
  const copyGroups=[...new Set(copyFields.map(field=>field.group))].map(name=>({name,fields:copyFields.filter(field=>field.group===name)}))
  const applyTemplateSample=(sample:Record<string,unknown>)=>{
   setForm(previous=>{
@@ -590,7 +589,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  const copyEditor=(<>
        {copyFields.length>0&&<div className="accom-copy-panel">
         {copyGroups.map(group=><section key={group.name} className="accom-field-frame" aria-label={group.name}>
-          <div className="accom-field-frame-title"><strong>{group.name}</strong><span>{group.fields.length} {group.fields.length===1?'field':'fields'}</span></div>
+          <div className="accom-field-frame-title"><strong>Additional property details</strong></div>
           <div className="accom-field-frame-content">
             {group.fields.map(field=>{
               const value=form.content_overrides?.[field.key]??field.value
@@ -612,7 +611,6 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
         </section>)}
        </div>}
        {contentError&&<p className="error" role="alert">{contentError}</p>}
-       {!copyFields.length&&!contentError&&!['top','gallery','overview'].includes(activeSection)&&<p className="accom-fields-help">{source?'Loading section content…':'Save your draft to load its section content.'}</p>}
 
  </>)
  const linkedAddress=[form.address,form.city,form.postcode,form.country].filter(Boolean).join(', ')
@@ -624,10 +622,10 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  const cheapest=rateGroups.size===1?[...usableRates].sort((a,b)=>Number(a.price)-Number(b.price))[0]:undefined
  const linkedPrice=cheapest?money(cheapest.price,cheapest.currency,cheapest.price_period):'Price on request'
  const popupControls=[{id:'about',label:'About / View more',selector:'#aboutViewMore',section:'overview'},{id:'gallery',label:'Photo gallery',selector:'#weGalGrid [data-photo]',section:'gallery'},{id:'amenities',label:'Special amenities',selector:'[data-amenity-category="special"]',section:'amenities'},{id:'amenities-bills',label:'Bills included',selector:'[data-amenity-category="bills"]',section:'amenities'},{id:'amenities-common',label:'Common amenities',selector:'[data-amenity-category="common"]',section:'amenities'},{id:'offer',label:'Offer enquiry',selector:'#offers .ae-ticket-offer',section:'offers'},{id:'rules',label:'House rules / View more',selector:'#rules .policy-more',section:'rules'},{id:'payments',label:'Payment / View more',selector:'#payments .policy-more',section:'payments'},{id:'landmarks',label:'Nearby landmarks',selector:'#aeLocationViewAll',section:'location'},{id:'room',label:'Room details',selector:'[data-room-details]',section:'rooms'},{id:'compare',label:'Compare rooms',selector:'[data-compare-open]',section:'rooms'},{id:'faq',label:'All FAQs',selector:'[data-open-dialog="aeV2Faqs"]',section:'faqs'},{id:'enquiry',label:'Enquiry / unlock offer',selector:'[data-enquire]',section:'offers'}]
- const inspectPopup=(id:string,index=0,roomId?:number)=>{const entry=popupControls.find(x=>x.id===id);if(!entry){setPopupChoice('');return}popupTarget.current={index,roomId};setPreviewError('');setPopupChoice(id);setActiveSection(entry.section);setSourceReference(false);setRightTab('preview');setToolsOpen(true)}
- const openSectionPreview=()=>{setPopupChoice('');setSourceReference(false);setRightTab('preview');setToolsOpen(true)}
+ const inspectPopup=(id:string,index=0,roomId?:number)=>{const entry=popupControls.find(x=>x.id===id);if(!entry){setPopupChoice('');return}popupTarget.current={index,roomId};setPreviewError('');setPopupChoice(id);setActiveSection(entry.section);setSourceReference(false);setToolsOpen(true)}
+ const openSectionPreview=()=>{setPopupChoice('');setSourceReference(false);setToolsOpen(true)}
  const previewSignature=JSON.stringify(form)
- useEffect(()=>{if(!toolsOpen||!popupChoice||sourceReference||rightTab!=='preview'||previewLoading||previewRenderedSignature!==previewSignature||frameLoaded!==previewSignature)return;const entry=popupControls.find(x=>x.id===popupChoice);if(!entry)return;const open=()=>{try{const doc=previewFrameRef.current?.contentDocument;const target=popupTarget.current;const trigger=target.roomId!==undefined?doc?.querySelector<HTMLElement>('[data-room-details="'+target.roomId+'"]'):doc?.querySelectorAll<HTMLElement>(entry.selector)[target.index];if(!trigger){setPreviewError('This popup requires content in its linked section.');return}if(popupChoice==='compare')doc?.querySelectorAll<HTMLElement>('[data-compare]').forEach((b,i)=>{if(i<2&&b.getAttribute('aria-pressed')!=='true')b.click()});trigger.click()}catch{}};const timer=window.setTimeout(()=>{open();setPopupChoice('')},150);return()=>window.clearTimeout(timer)},[toolsOpen,popupChoice,sourceReference,rightTab,previewLoading,previewHtml,previewRenderedSignature,previewSignature,frameLoaded])
+ useEffect(()=>{if(!toolsOpen||!popupChoice||sourceReference||previewLoading||previewRenderedSignature!==previewSignature||frameLoaded!==previewSignature)return;const entry=popupControls.find(x=>x.id===popupChoice);if(!entry)return;const open=()=>{try{const doc=previewFrameRef.current?.contentDocument;const target=popupTarget.current;const trigger=target.roomId!==undefined?doc?.querySelector<HTMLElement>('[data-room-details="'+target.roomId+'"]'):doc?.querySelectorAll<HTMLElement>(entry.selector)[target.index];if(!trigger){setPreviewError('This popup requires content in its linked section.');return}if(popupChoice==='compare')doc?.querySelectorAll<HTMLElement>('[data-compare]').forEach((b,i)=>{if(i<2&&b.getAttribute('aria-pressed')!=='true')b.click()});trigger.click()}catch{}};const timer=window.setTimeout(()=>{open();setPopupChoice('')},150);return()=>window.clearTimeout(timer)},[toolsOpen,popupChoice,sourceReference,previewLoading,previewHtml,previewRenderedSignature,previewSignature,frameLoaded])
  useEffect(()=>{
   if(!source?.id){setPreviewHtml('');return}
   let cancelled=false
@@ -660,7 +658,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
   const obs=new ResizeObserver(resize)
   obs.observe(node)
   return()=>obs.disconnect()
- },[previewMode,rightTab,toolsOpen])
+ },[previewMode,toolsOpen])
  useEffect(()=>{
   if(!previewHtml)return
   const frame=previewFrameRef.current
@@ -710,7 +708,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
     <div className="accom-editor-head-actions">
       <span className={'accom-editor-saving-state '+(dirty?'unsaved':'')}>{busy?'Saving…':dirty?'Unsaved changes':'Saved'}</span>
 
-      <button type="button" className="outline" onClick={()=>{setRightTab('static');setToolsOpen(true)}}><SlidersHorizontal size={15}/> Section settings</button><button type="button" className="outline" onClick={source?.id?openLatestPreview:openFullPreview} disabled={!source?.id&&!previewHtml}> <ImageIcon size={15}/> Preview</button><button type="button" className="outline" disabled={!source?.id||exportingDraft} onClick={downloadDraft}><Download size={15}/> {exportingDraft?"Exporting…":"HTML"}</button>
+      <button type="button" className="outline" onClick={source?.id?openLatestPreview:openFullPreview} disabled={!source?.id&&!previewHtml}> <ImageIcon size={15}/> Preview</button><button type="button" className="outline" disabled={!source?.id||exportingDraft} onClick={downloadDraft}><Download size={15}/> {exportingDraft?"Exporting…":"HTML"}</button>
       <button type="submit" form="accom-property-edit-form" className="primary" disabled={busy}><Check size={15}/>{busy?'Saving…':'Save draft'}</button>
     </div>
    </header>
@@ -719,17 +717,9 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
     <div className="accom-editor-workspace">
      <div className="accom-editor-content-grid">
      <div className="accom-stacked-sections" aria-label="Page content sections">
-       <section className="ae-linked-data"><button type="button" className="accom-stack-toggle" aria-expanded={linkedOpen} onClick={()=>setLinkedOpen(v=>!v)}><span className="accom-stack-index"><Layers size={16}/></span><span className="accom-stack-heading"><strong>Linked data</strong><small>Edit once · updates every linked field</small></span><ChevronDown size={17}/></button>
-       {linkedOpen&&<div className="ae-linked-data-groups ae-linked-inline">
-        <section className="ae-linked-inline-group"><h3>Property identity</h3><fieldset disabled={form.static_sections.includes('top')}><label>Property name<input required minLength={3} value={form.name} onChange={e=>set('name',e.target.value)}/></label></fieldset><small>Heading · enquiry sidebar · archive · enquiry popup</small></section>
-        <section className="ae-linked-inline-group"><h3>Location</h3><fieldset disabled={form.static_sections.includes('top')}><label>Address<input value={form.address} onChange={e=>set('address',e.target.value)}/></label><div className="form-grid"><label>City<input value={form.city} onChange={e=>set('city',e.target.value)}/></label><label>Postcode<input value={form.postcode} onChange={e=>set('postcode',e.target.value)}/></label><label>Country<input value={form.country} onChange={e=>set('country',e.target.value)}/></label><label>Nearby university<input value={form.university} onChange={e=>set('university',e.target.value)}/></label></div></fieldset><small>Property address · map · directions · archive · enquiry popup</small></section>
-        <section className="ae-linked-inline-group"><h3>Pricing</h3><fieldset disabled={form.static_sections.includes('rooms')}><div className="ae-linked-rate"><label>Starting price (automatic)<input readOnly value={linkedPrice}/></label><strong>{linkedPrice}</strong></div>{editedRooms.map(room=><label key={room.id} className="ae-linked-room-price"><span>{room.name}<small>{room.currency} / {room.price_period}{!room.active||room.availability==='unavailable'?' · Unavailable':''}</small></span><input aria-label={room.name+' price'} type="number" min={0} max={10000000} step=".01" value={room.price??''} onChange={e=>changeRoomPrice(room,e.target.value)}/></label>)}{!editedRooms.length&&<small>Add a room in Rooms & tenancy plans to enter pricing.</small>}</fieldset><small>Room cards · starting price · mobile CTA · inherited tenancy rates · popups · archive</small></section>
-        <section className="ae-linked-inline-group"><h3>Nearby landmarks</h3><fieldset disabled={form.static_sections.includes('location')}><RepeatableField<Landmark> title="Nearby landmarks" items={form.landmarks} create={()=>({name:'',detail:'',category:'Other'})} onChange={v=>set('landmarks',v)} describe={v=>v.name||'New landmark'} render={(v,change)=><><label>Category<select value={v.category||'Other'} onChange={e=>change({...v,category:e.target.value})}>{[...new Set(['Stations & transport','Universities & education','Other',v.category||'Other'])].map(c=><option key={c}>{c}</option>)}</select></label><label>Landmark<input value={v.name} onChange={e=>change({...v,name:e.target.value})}/></label><label>Distance / description<input value={v.detail} onChange={e=>change({...v,detail:e.target.value})}/></label><IconPicker value={v.icon} fallback={landmarkIcon(v.name,v.category)} onChange={icon=>change({...v,icon})}/></>}/></fieldset><small>Location section · nearby sidebar · landmarks popup</small></section>
-       </div>}</section>
        {sections.map(item=>{
         const expanded=activeSection===item.id
-        const extraCount=contentSections.find(section=>section.id===item.id)?.fields.length||0
-        const detail=item.id==='offers'?form.offers.length+' offers':item.id==='gallery'?form.gallery.length+' photos':item.id==='overview'?form.highlights.length+' highlights':item.id==='rooms'?(source?.rooms?.length||0)+' room types':item.id==='faqs'?form.faq.length+' FAQs':item.id==='rules'?form.policies.length+' policies':item.id==='location'?form.landmarks.length+' landmarks':item.id==='amenities'?form.amenities.length+' amenities':item.id==='reviews'?form.reviews.length+' reviews':item.id==='payments'?form.payment_policies.length+' payment terms':item.id==='ambassadors'?form.ambassadors.length+' programmes':item.id==='similar-properties'||item.id==='enquiry'?'Automatic':extraCount?extraCount+' mapped fields':item.desc
+                const detail=item.id==='offers'?form.offers.length+' offers':item.id==='gallery'?form.gallery.length+' photos':item.id==='overview'?form.highlights.length+' highlights':item.id==='rooms'?(source?.rooms?.length||0)+' room types':item.id==='faqs'?form.faq.length+' FAQs':item.id==='rules'?form.policies.length+' policies':item.id==='location'?form.landmarks.length+' landmarks':item.id==='amenities'?form.amenities.length+' amenities':item.id==='reviews'?form.reviews.length+' reviews':item.id==='payments'?form.payment_policies.length+' payment terms':item.id==='ambassadors'?form.ambassadors.length+' programmes':item.id==='similar-properties'||item.id==='enquiry'?'Automatic':item.desc
         return <div className="ae-section-group-item" key={item.id}><section className={'accom-stack-section '+(expanded?'expanded':'')} id={'accom-section-'+item.id} key={item.id} aria-label={item.title}>
          <button type="button" className="accom-stack-toggle" aria-expanded={expanded} aria-controls={'accom-section-panel-'+item.id} onClick={()=>setActiveSection(expanded?'':item.id)}>
           <span className="accom-stack-index">{item.index}</span>
@@ -738,20 +728,18 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
          </button>
          {expanded&&<div className="accom-stack-expanded" id={'accom-section-panel-'+item.id}>
  <div className="ae-section-preview-action"><button type="button" className="outline tiny" onClick={openSectionPreview}><Eye size={15}/> Preview section</button></div>
-           {form.static_sections.includes(item.id)&&<p className="accom-section-static-note">Static section · unlock it in Section settings to edit.</p>}
+           {form.static_sections.includes(item.id)&&<p className="accom-section-static-note">This section is locked by the template. Ask an administrator if it needs changing.</p>}
            <fieldset className="accom-section-lock-fieldset" disabled={form.static_sections.includes(item.id)}><div className="accom-editor-fields-body">
-       {activeSection!=='top'&&copyEditor}
-
-       {activeSection==='top'&&linkedOpen&&<div className="ae-linked-location"><strong>{form.name}</strong><p>{linkedAddress}</p><small>Values are edited in Linked data above.</small></div>}
-       {activeSection==='top'&&!linkedOpen&&<div className="accom-edit-card-stack">
+       
+       {activeSection==='top'&&<div className="accom-edit-card-stack">
         <section className="accom-edit-card" aria-label="Property identity">
-         <header className="accom-edit-card-heading"><span className="accom-edit-card-number">01</span><div><strong>Property identity</strong><p>Name displayed as the main H1 on the listing.</p></div></header>
+         <header className="accom-edit-card-heading"><div><strong>Property name</strong><p>Used on the listing, booking card and archive automatically.</p></div></header>
          <div className="accom-edit-card-body">
           <label>Property name<input required minLength={3} value={form.name} onChange={e=>set('name',e.target.value)}/></label>
          </div>
         </section>
         <section className="accom-edit-card" aria-label="Address and location">
-         <header className="accom-edit-card-heading"><span className="accom-edit-card-number">02</span><div><strong>Address & location</strong><p>Displayed below the property title and in the location section.</p></div></header>
+         <header className="accom-edit-card-heading"><div><strong>Address & location</strong><p>Enter once. The address and map use the same information.</p></div></header>
          <div className="accom-edit-card-body">
           <label>Address<input value={form.address} onChange={e=>set('address',e.target.value)}/></label>
           <div className="form-grid">
@@ -769,11 +757,11 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
          <div className="accom-edit-card-body">
           <RepeatableField title="Gallery photos" items={form.gallery} create={()=>({url:'',alt:'',category:'Rooms',layout:'regular' as const})} onChange={v=>set('gallery',v)} describe={(v,i)=>v.alt||v.category||('Picture '+(i+1))} help="Use approved photos. Regular or Large controls the five-tile gallery layout." render={(item,change)=>media(item,change,'Property')}/>
          </div>
-        </section>
+        <div className="ae-inline-preview"><button type="button" className="outline tiny" onClick={()=>inspectPopup('gallery')}>Preview gallery popup</button></div></section>
        </div>}
        {activeSection==='overview'&&<div className="accom-fields-group">
         <label>Overview / property description<textarea rows={4} value={form.description} onChange={e=>set('description',e.target.value)}/></label>
-        <div className="ae-popup-fields"><strong>View more popup</strong><label>Button label<input value={form.content_overrides['overview.popup_label']??'View more'} onChange={e=>extraCopy('overview.popup_label',e.target.value)}/></label><label>Popup heading<input value={form.content_overrides['overview.popup_title']??('About '+form.name)} onChange={e=>extraCopy('overview.popup_title',e.target.value)}/></label><RepeatableField<{heading:string;body:string}> title="Popup content sections" items={popupSections} create={()=>({heading:'',body:''})} onChange={v=>set('content_overrides',{...formRef.current.content_overrides,'overview.popup_body':'','overview.popup_sections':JSON.stringify(v)})} describe={v=>v.heading||'Content section'} render={(v,change)=><><label>Section title<input value={v.heading} onChange={e=>change({...v,heading:e.target.value})}/></label><label>Section content<textarea rows={4} value={v.body} onChange={e=>change({...v,body:e.target.value})}/></label></>}/><button type="button" className="outline" onClick={()=>inspectPopup('about')}>Preview popup</button></div>
+        <div className="ae-popup-fields"><strong>About · View more</strong><small>Add extra information only if needed. The property name is used automatically.</small><RepeatableField<{heading:string;body:string}> title="About details (optional)" items={popupSections} create={()=>({heading:'',body:''})} onChange={v=>set('content_overrides',{...formRef.current.content_overrides,'overview.popup_body':'','overview.popup_sections':JSON.stringify(v)})} describe={v=>v.heading||'Content section'} render={(v,change)=><><label>Heading (optional)<input value={v.heading} onChange={e=>change({...v,heading:e.target.value})}/></label><label>Details<textarea rows={4} value={v.body} onChange={e=>change({...v,body:e.target.value})}/></label></>}/><button type="button" className="outline" onClick={()=>inspectPopup('about')}>Preview popup</button></div>
         <RepeatableField title="Property highlights" items={form.highlights.map((title,i)=>{let selected: {name:string;icon:string}[]=[];try{selected=JSON.parse(form.content_overrides['overview.highlight_icons']||'[]')}catch{}return {title,detail:form.highlight_descriptions[i]||'',icon:selected.find(r=>r.name===title)?.icon||highlightIcon(title)}})} create={()=>({title:'',detail:'',icon:'check'})} onChange={v=>commitForm({...formRef.current,highlights:v.map(item=>item.title),highlight_descriptions:v.map(item=>item.detail),content_overrides:{...formRef.current.content_overrides,'overview.highlight_icons':JSON.stringify(v.map(item=>({name:item.title,icon:item.icon})))}})} describe={v=>v.title||'New highlight'} render={(v,change)=><><label>Highlight title<input value={v.title} onChange={e=>change({...v,title:e.target.value})}/></label><label>Highlight description<textarea rows={2} value={v.detail} onChange={e=>change({...v,detail:e.target.value})}/></label><IconPicker value={v.icon} onChange={icon=>change({...v,icon})}/></>}/>
        </div>}
        {activeSection==='tours'&&<div className="accom-fields-group">
@@ -781,23 +769,23 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
         <p className="accom-fields-help">Main photos are managed in Photo gallery. This section includes the original photo-category and tour copy below.</p>
        </div>}
        {activeSection==='amenities'&&<div className="accom-fields-group">
-        {(['special','bills','common'] as const).map(category=><div key={category} className="ae-amenity-editor"><RepeatableField<AmenityRecord> title={category==='special'?'Special Amenities':category==='bills'?'Bills Included':'Common Amenities'} items={amenityItems.filter(r=>r.category===category)} create={()=>({...amenityDefaults(''),category,group:'',icon:'check'})} onChange={rows=>changeAmenities([...amenityItems.filter(r=>r.category!==category),...rows])} describe={v=>v.name||'New amenity'} render={(v,change)=><><label>Amenity<input value={v.name} onChange={e=>change({...v,name:e.target.value})}/></label><label>Popup group<input value={v.group} onChange={e=>change({...v,group:e.target.value})}/></label><IconPicker value={v.icon} onChange={icon=>change({...v,icon})}/><label className="ae-inline-check"><input type="checkbox" checked={v.popup_only} onChange={e=>change({...v,popup_only:e.target.checked})}/> Show only in View more popup</label></>}/><button type="button" className="outline tiny" onClick={()=>inspectPopup(category==='special'?'amenities':category==='bills'?'amenities-bills':'amenities-common')}>Preview {category==='special'?'special amenities':category==='bills'?'bills included':'common amenities'} popup</button></div>)}
+        {(['special','bills','common'] as const).map(category=><div key={category} className="ae-amenity-editor"><RepeatableField<AmenityRecord> title={category==='special'?'Special Amenities':category==='bills'?'Bills Included':'Common Amenities'} items={amenityItems.filter(r=>r.category===category)} create={()=>({...amenityDefaults(''),category,group:'',icon:'check'})} onChange={rows=>changeAmenities([...amenityItems.filter(r=>r.category!==category),...rows])} describe={v=>v.name||'New amenity'} render={(v,change)=><><label>Amenity<input value={v.name} onChange={e=>change({...v,name:e.target.value})}/></label><label>Group in View more (optional)<input value={v.group} onChange={e=>change({...v,group:e.target.value})}/></label><IconPicker value={v.icon} onChange={icon=>change({...v,icon})}/><label className="ae-inline-check"><input type="checkbox" checked={v.popup_only} onChange={e=>change({...v,popup_only:e.target.checked})}/> Show only when someone clicks View more</label></>}/><button type="button" className="outline tiny" onClick={()=>inspectPopup(category==='special'?'amenities':category==='bills'?'amenities-bills':'amenities-common')}>Preview {category==='special'?'special amenities':category==='bills'?'bills included':'common amenities'} popup</button></div>)}
        </div>}
        {activeSection==='rooms'&&<div className="accom-fields-group">
-        <div className="ae-linked-location"><label>Starting price (automatic)<input readOnly value={linkedPrice}/></label><small>Calculated from eligible room inventory. The sidebar, archive and popups use this source.</small></div><div className="accom-room-editor-heading ae-repeat-heading"><div><strong>Room types</strong><small>{source?.rooms?.length||0} room records</small></div><button type="button" className="outline ae-add-plus" title="Add room type" aria-label="Add room type" disabled={!source||busy} onClick={()=>void openRoomManager(null)}><Plus size={18}/></button></div>
+        <div className="ae-derived-value"><span>Starting price</span><strong>{linkedPrice}</strong><small>Calculated automatically from room prices.</small></div><div className="accom-room-editor-heading ae-repeat-heading"><div><strong>Room types</strong><small>{source?.rooms?.length||0} room records</small></div><button type="button" className="outline ae-add-plus" title="Add room type" aria-label="Add room type" disabled={!source||busy} onClick={()=>void openRoomManager(null)}><Plus size={18}/></button></div>
         {editedRooms.length?editedRooms.map(room=><div className="accom-room-editor-row" key={room.id}>
           <div><strong>{room.name}</strong><small>{room.room_type} · {room.availability} · {room.price===null?'Price on request':money(room.price,room.currency,room.price_period)}</small><small>{room.tenancies?.length||0} tenancy options</small></div>
-          <div className="ae-room-row-actions"><button type="button" className="outline tiny" onClick={()=>inspectPopup('room',0,room.id)}>Preview popup</button><button type="button" className="outline tiny" disabled={busy} onClick={()=>void openRoomManager(room)}>Edit room</button></div>
+          <div className="ae-room-row-actions"><label className="ae-room-rate-input">Room price ({room.currency} / {room.price_period})<input aria-label={room.name+' price'} type="number" min={0} max={10000000} step=".01" value={room.price??''} onChange={e=>changeRoomPrice(room,e.target.value)}/></label><button type="button" className="outline tiny" onClick={()=>inspectPopup('room',0,room.id)}>Preview popup</button><button type="button" className="outline tiny" disabled={busy} onClick={()=>void openRoomManager(room)}>Edit room</button></div>
         </div>):<p className="accom-fields-help">No room types have been entered for this property yet.</p>}
        </div>}
        {activeSection==='rules'&&<div className="accom-fields-group">
-        <RepeatableField<Pair> title="House rules and policies" items={form.policies} create={()=>({question:'',answer:'',popup:''})} onChange={v=>set('policies',v)} describe={v=>v.question||'New policy'} render={(v,change,i)=><><label>Policy title<input value={v.question} onChange={e=>change({...v,question:e.target.value})}/></label><label>Details<textarea rows={2} value={v.answer} onChange={e=>change({...v,answer:e.target.value})}/></label><label>View more popup content<textarea rows={4} value={v.popup??v.answer} onChange={e=>change({...v,popup:e.target.value})}/></label><button type="button" className="outline tiny ae-popup-entry-preview" onClick={()=>inspectPopup('rules',i)}>Preview popup</button></>}/>
+        <RepeatableField<Pair> title="House rules and policies" items={form.policies} create={()=>({question:'',answer:'',popup:''})} onChange={v=>set('policies',v)} describe={v=>v.question||'New policy'} render={(v,change,i)=><><label>Policy title<input value={v.question} onChange={e=>change({...v,question:e.target.value})}/></label><label>Details<textarea rows={2} value={v.answer} onChange={e=>change({...v,answer:e.target.value})}/></label><label>More details (optional)<textarea rows={4} value={v.popup??v.answer} onChange={e=>change({...v,popup:e.target.value})}/></label><button type="button" className="outline tiny ae-popup-entry-preview" onClick={()=>inspectPopup('rules',i)}>Preview popup</button></>}/>
        </div>}
        {activeSection==='payments'&&<div className="accom-fields-group">
-        <RepeatableField<Pair> title="Payment policies and fees" items={form.payment_policies} create={()=>({question:'',answer:'',popup:''})} onChange={v=>set('payment_policies',v)} describe={v=>v.question||'New payment policy'} render={(v,change,i)=><><label>Policy title<input value={v.question} onChange={e=>change({...v,question:e.target.value})}/></label><label>Confirmed payment terms<textarea rows={3} value={v.answer} onChange={e=>change({...v,answer:e.target.value})}/></label><label>View more popup content<textarea rows={4} value={v.popup??v.answer} onChange={e=>change({...v,popup:e.target.value})}/></label><button type="button" className="outline tiny ae-popup-entry-preview" onClick={()=>inspectPopup('payments',i)}>Preview popup</button></>}/>
+        <RepeatableField<Pair> title="Payment policies and fees" items={form.payment_policies} create={()=>({question:'',answer:'',popup:''})} onChange={v=>set('payment_policies',v)} describe={v=>v.question||'New payment policy'} render={(v,change,i)=><><label>Policy title<input value={v.question} onChange={e=>change({...v,question:e.target.value})}/></label><label>Confirmed payment terms<textarea rows={3} value={v.answer} onChange={e=>change({...v,answer:e.target.value})}/></label><label>More details (optional)<textarea rows={4} value={v.popup??v.answer} onChange={e=>change({...v,popup:e.target.value})}/></label><button type="button" className="outline tiny ae-popup-entry-preview" onClick={()=>inspectPopup('payments',i)}>Preview popup</button></>}/>
        </div>}
        {activeSection==='offers'&&<div className="accom-fields-group">
-        <RepeatableField<Offer> title="Offers and promotions" items={form.offers} create={()=>({title:'',description:'',icon:'tag',more:false})} onChange={v=>set('offers',v)} describe={v=>v.title||'New offer'} render={(v,change,i)=><><label>Offer title<input value={v.title} onChange={e=>change({...v,title:e.target.value})}/></label><label>Details<textarea rows={2} value={v.description} onChange={e=>change({...v,description:e.target.value})}/></label><IconPicker value={v.icon} fallback="tag" onChange={icon=>change({...v,icon})}/><label className="ae-inline-check"><input type="checkbox" checked={v.more??i>=3} onChange={e=>change({...v,more:e.target.checked})}/> Show under View more offers</label><button type="button" className="outline tiny ae-popup-entry-preview" onClick={()=>inspectPopup('offer',i)}>Preview offer popup</button></>}/>
+        <RepeatableField<Offer> title="Offers and promotions" items={form.offers} create={()=>({title:'',description:'',icon:'tag',more:false})} onChange={v=>set('offers',v)} describe={v=>v.title||'New offer'} render={(v,change,i)=><><label>Offer title<input value={v.title} onChange={e=>change({...v,title:e.target.value})}/></label><label>Details<textarea rows={2} value={v.description} onChange={e=>change({...v,description:e.target.value})}/></label><IconPicker value={v.icon} fallback="tag" onChange={icon=>change({...v,icon})}/><label className="ae-inline-check"><input type="checkbox" checked={v.more??i>=3} onChange={e=>change({...v,more:e.target.checked})}/> Show only under View more offers</label><button type="button" className="outline tiny ae-popup-entry-preview" onClick={()=>inspectPopup('offer',i)}>Preview offer popup</button></>}/>
        </div>}
        {activeSection==='ambassadors'&&<div className="accom-fields-group">
         <RepeatableField title="Ambassador programme cards" items={form.ambassadors} create={()=>({title:'',description:'',image_url:'',image_alt:''})} onChange={v=>set('ambassadors',v)} describe={v=>v.title||'New programme card'} render={(v,change)=><><label>Programme title<input value={v.title} onChange={e=>change({...v,title:e.target.value})}/></label><label>Description<textarea rows={3} value={v.description} onChange={e=>change({...v,description:e.target.value})}/></label><label>Image URL (optional)<input value={v.image_url} onChange={e=>change({...v,image_url:e.target.value})}/></label><label>Upload approved image<input type="file" accept="image/jpeg,image/png,image/webp" onChange={async e=>{const f=e.target.files?.[0];if(!f)return;try{change({...v,image_url:await uploadPhoto(f)})}catch(err){setError((err as Error).message)}}}/></label><label>Alt text<input value={v.image_alt} onChange={e=>change({...v,image_alt:e.target.value})}/></label></>}/>
@@ -806,11 +794,11 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
         <RepeatableField title="Floor-plan images" items={form.floorplans} create={()=>({url:'',alt:'',category:'Floor plan',layout:'regular' as const})} onChange={v=>set('floorplans',v)} describe={(v,i)=>v.alt||('Floor plan '+(i+1))} render={(v,change)=>media(v,change,'Floor plan')}/>
        </div>}
        {activeSection==='faqs'&&<div className="accom-fields-group">
-        <RepeatableField title="Frequently asked questions" items={form.faq} create={()=>({question:'',answer:''})} onChange={v=>set('faq',v)} describe={v=>v.question||'New FAQ'} render={(v,change)=><><label>Question<input value={v.question} onChange={e=>change({...v,question:e.target.value})}/></label><label>Answer<textarea rows={2} value={v.answer} onChange={e=>change({...v,answer:e.target.value})}/></label></>}/>
+        <RepeatableField title="Frequently asked questions" items={form.faq} create={()=>({question:'',answer:''})} onChange={v=>set('faq',v)} describe={v=>v.question||'New FAQ'} render={(v,change)=><><label>Question<input value={v.question} onChange={e=>change({...v,question:e.target.value})}/></label><label>Answer<textarea rows={2} value={v.answer} onChange={e=>change({...v,answer:e.target.value})}/></label></>}/><button type="button" className="outline tiny" onClick={()=>inspectPopup('faq')}>Preview FAQs popup</button>
        </div>}
        {activeSection==='location'&&<div className="accom-fields-group">
-        <div className="ae-linked-location"><label>Property address<input readOnly value={[form.address,form.city,form.postcode,form.country].filter(Boolean).join(', ')}/></label><button type="button" className="outline tiny" onClick={()=>setActiveSection('top')}>Edit property address <ArrowRight size={14}/></button><small>Linked to Property identity. The address and map links update from the same record. Landmarks below are shared with the enquiry sidebar.</small></div>
-        {linkedOpen?<small>Nearby landmarks are managed in Linked data above.</small>:<RepeatableField<Landmark> title="Nearby landmarks" items={form.landmarks} create={()=>({name:'',detail:'',category:'Other'})} onChange={v=>set('landmarks',v)} describe={v=>v.name||'New landmark'} render={(v,change)=><><label>Category<select value={v.category||'Other'} onChange={e=>change({...v,category:e.target.value})}>{[...new Set(['Stations & transport','Universities & education','Other',v.category||'Other'])].map(c=><option key={c}>{c}</option>)}</select></label><label>Landmark<input value={v.name} onChange={e=>change({...v,name:e.target.value})}/></label><label>Distance / description<input value={v.detail} onChange={e=>change({...v,detail:e.target.value})}/></label><IconPicker value={v.icon} fallback={landmarkIcon(v.name,v.category)} onChange={icon=>change({...v,icon})}/></>}/>}
+        <div className="ae-derived-value"><span>Property address</span><strong>{linkedAddress||"Enter the address in Property details"}</strong><small>The map uses this address automatically.</small></div>
+        {<RepeatableField<Landmark> title="Nearby landmarks" items={form.landmarks} create={()=>({name:'',detail:'',category:'Other'})} onChange={v=>set('landmarks',v)} describe={v=>v.name||'New landmark'} render={(v,change)=><><label>Category<select value={v.category||'Other'} onChange={e=>change({...v,category:e.target.value})}>{[...new Set(['Stations & transport','Universities & education','Other',v.category||'Other'])].map(c=><option key={c}>{c}</option>)}</select></label><label>Landmark<input value={v.name} onChange={e=>change({...v,name:e.target.value})}/></label><label>Distance / description<input value={v.detail} onChange={e=>change({...v,detail:e.target.value})}/></label><IconPicker value={v.icon} fallback={landmarkIcon(v.name,v.category)} onChange={icon=>change({...v,icon})}/></>}/>}<button type="button" className="outline tiny" onClick={()=>inspectPopup('landmarks')}>Preview landmarks popup</button>
        </div>}
        {activeSection==='reviews'&&<div className="accom-fields-group">
         <RepeatableField title="Student reviews" items={form.reviews} create={()=>({name:'',quote:'',source_url:''})} onChange={v=>set('reviews',v)} describe={v=>v.name||'New review'} help="Only enter reviews authorised for publication." render={(v,change)=><><label>Reviewer<input value={v.name} onChange={e=>change({...v,name:e.target.value})}/></label><label>Review<textarea rows={2} value={v.quote} onChange={e=>change({...v,quote:e.target.value})}/></label><label>Source URL<input type="url" value={v.source_url} onChange={e=>change({...v,source_url:e.target.value})}/></label></>}/>
@@ -818,8 +806,8 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
         <div className="form-grid"><label>Review score (0–5)<input type="number" min="0" max="5" step=".1" value={form.review_score??''} onChange={e=>set('review_score',e.target.value?Number(e.target.value):null)}/></label><label>Review count<input type="number" min="0" value={form.review_count??''} onChange={e=>set('review_count',e.target.value?Number(e.target.value):null)}/></label></div>
        </div>}
        {activeSection==='similar-properties'&&<p className="accom-fields-help">Listings are selected from published properties using city and comparable room prices.</p>}
-       {activeSection==='enquiry'&&<div className="ae-linked-location"><label>Property name<input readOnly value={form.name}/></label><label>Address<input readOnly value={linkedAddress}/></label><label>Starting price<input readOnly value={linkedPrice}/></label><button type="button" className="outline tiny" onClick={()=>setActiveSection('top')}>Edit property identity</button><button type="button" className="outline tiny" onClick={()=>setActiveSection('rooms')}>Edit room prices</button><button type="button" className="outline tiny" onClick={()=>setActiveSection('location')}>Edit nearby landmarks</button></div>}
-       {activeSection==='top'&&copyEditor}
+       {activeSection==='enquiry'&&<div className="ae-derived-value"><span>Automatically filled booking card</span><strong>{form.name||'Property name'} · {linkedPrice}</strong><small>The booking card uses your property details, eligible room prices and nearby landmarks. No extra information is required here.</small><button type="button" className="outline tiny" onClick={()=>inspectPopup('enquiry')}>Preview enquiry popup</button></div>}
+       {copyEditor}
 
 
            </div></fieldset>
@@ -827,12 +815,8 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
         </section></div>
        })}
      </div>
-     {toolsOpen&&<div className="ae-editor-tools-backdrop" onClick={e=>{if(e.target===e.currentTarget)closeTools()}}><aside className="accom-editor-right-panel ae-editor-tools-dialog" role="dialog" aria-modal="true" aria-label="Property page tools"><div className="ae-editor-tools-title"><strong>{rightTab==='preview'?'Property page preview':'Section settings'}</strong><button type="button" className="outline tiny" aria-label="Close page tools" onClick={closeTools}><X size={18}/></button></div>
-      <div className="accom-editor-right-tabs" role="tablist" aria-label="Editor tools">
-       {(['preview','static'] as const).map(tab=><button key={tab} type="button" role="tab" aria-selected={rightTab===tab} className={rightTab===tab?'selected':''} onClick={()=>{setRightTab(tab);setFrameLoaded('')}}>{tab==='preview'?'Preview':'Static'}</button>)}
-      </div>
-      {rightTab==='preview'&&<>
-     <section className="accom-editor-preview" aria-label="Complete Accom property preview">
+     {toolsOpen&&<div className="ae-editor-tools-backdrop" onClick={e=>{if(e.target===e.currentTarget)closeTools()}}><aside className="accom-editor-right-panel ae-editor-tools-dialog" role="dialog" aria-modal="true" aria-label="Property page tools"><div className="ae-editor-tools-title"><strong>Property page preview</strong><button type="button" className="outline tiny" aria-label="Close page tools" onClick={closeTools}><X size={18}/></button></div>
+      <section className="accom-editor-preview" aria-label="Complete Accom property preview">
       <div className="accom-editor-preview-head">
         <div className="accom-editor-preview-label"><h3>Section preview</h3><small>{sections.find(item=>item.id===activeSection)?.title||'Choose a section'}</small></div>
         <div className="accom-editor-preview-controls">
@@ -852,23 +836,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
         </div>:<div className="accom-editor-preview-empty"><ImageIcon size={30}/><strong>{source?'Preparing draft preview':'Save a draft to preview its data'}</strong></div>}
       </div>
       {previewLoading&&<div className="accom-editor-preview-foot" role="status">Updating draft preview…</div>}{previewError&&<div className="accom-editor-preview-foot" role="alert">{previewError}</div>}
-     </section>
-
-      </>}
-      {rightTab==='static'&&<section className="accom-right-static" aria-label="Static section settings"><NativeOrder order={form.section_order} change={v=>set('section_order',v)}/>
-       <div className="accom-right-panel-intro"><strong>Static sections</strong><span>Keep approved content unchanged</span></div>
-       <div className="accom-right-panel-scroll">
-        <p className="accom-right-static-note">Mark sections as static to lock their editing fields. You can still preview the content.</p>
-        <div className="accom-static-list">
-         {sections.map(item=><label className="accom-static-row" key={item.id}>
-          <span><strong>{item.index} / {item.title}</strong><small>{form.static_sections.includes(item.id)?'Static · editing locked':'Editable'}</small></span>
-          <input type="checkbox" checked={form.static_sections.includes(item.id)} onChange={e=>set('static_sections',e.target.checked?[...form.static_sections,item.id]:form.static_sections.filter(id=>id!==item.id))} aria-label={'Static '+item.title}/>
-          <span className="accom-static-switch" aria-hidden="true"/>
-         </label>)}
-        </div>
-       </div>
-      </section>}
-     </aside></div>}
+     </section></aside></div>}
      </div>
       <section className="accom-editor-seo-section accom-right-seo" id="accom-seo-settings" aria-label="SEO Settings">
        <header className="ae-seo-heading"><small>02 / SEARCH</small><h2>SEO Settings</h2><p>Manage search appearance and indexing for this page.</p></header>

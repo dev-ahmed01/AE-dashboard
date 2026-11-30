@@ -66,7 +66,7 @@ try {
   assert.equal(await page.locator('.ae-editor-category').count(),0,'Render sections directly in page order');
   assert.equal(await page.locator('.ae-repeater-index').count(),0,'No separate repeater overview');
   assert.equal(await page.locator('.accom-editor-list-intro').count(),0,'Linked data is the first editor card');
-  assert(await page.locator('.accom-stacked-sections > .ae-linked-data').isVisible());
+  assert.equal(await page.locator('.ae-linked-data').count(),0,'No duplicate linked data section');
   assert.equal(await page.locator('.accom-editor-right-panel').count(),0,'No permanent preview panel');
   assert.equal(await page.locator('.accom-editor-seo-section').count(),1,'Standalone SEO follows the editor');
   await openTools();
@@ -140,16 +140,14 @@ try {
   }
   assert(await local.locator('#aeV2Form button[type=submit]').isDisabled(),'Export cannot submit enquiries');
   await local.close();
-  await page.getByRole('button',{name:/Linked data/}).click();
-  const linked=page.locator('.ae-linked-inline');
-  assert.equal(await linked.getByRole('textbox',{name:'Property name',exact:true}).inputValue(),'iQ Kingston');
-  assert.equal(await linked.locator('.ae-linked-inline-group').count(),4);
-  await linked.getByRole('spinbutton',{name:'Saver En Suite price',exact:true}).fill('299');
+  await page.locator('#accom-section-rooms > .accom-stack-toggle').click();
+  const rooms=page.locator('#accom-section-rooms');
+  await rooms.getByRole('spinbutton',{name:'Saver En Suite price',exact:true}).fill('299');
   await openTools();
   await page.waitForFunction(()=>document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelector('#railPrice')?.textContent.includes('£299'),null,{timeout:20000});
   await closeTools();
-  assert.equal(await linked.getByRole('textbox',{name:'Starting price (automatic)'}).inputValue(),'£299/wk');
-  await linked.getByRole('spinbutton',{name:'Saver En Suite price',exact:true}).fill('315');
+  assert((await rooms.locator('.ae-derived-value').innerText()).includes('£299/wk'));
+  await rooms.getByRole('spinbutton',{name:'Saver En Suite price',exact:true}).fill('315');
   await openTools();
   await page.waitForFunction(()=>document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelector('#railPrice')?.textContent.includes('£315'),null,{timeout:20000});
   await page.getByLabel('Preview popup').selectOption('room');
@@ -245,22 +243,9 @@ try {
 
   assert.equal(await page.locator('.accom-stack-section').count(),14,
     'Editor navigation must reflect all fourteen editable property areas');
-  // The new About design intentionally has no section heading. Its copy
-  // was verified through the description and highlights above. Test a real
-  // mapped heading in the current Amenities section instead.
+  // Fixed design headings remain template-owned.
   await page.locator('#accom-section-amenities > .accom-stack-toggle').click();
-  await page.locator('#accom-section-amenities .accom-copy-field').first().waitFor({state:'visible',timeout:15000});
-  const actualCopy = await page.locator('#accom-section-amenities .accom-copy-field input,#accom-section-amenities .accom-copy-field textarea').first().inputValue();
-  assert(actualCopy.trim().length>1,'Mapped page fields must be prefilled from the rendered design');
-  const amenitiesHeading = page.locator('#accom-section-amenities .accom-copy-panel').getByRole('textbox',{name:'Section heading'}).first();
-  await amenitiesHeading.fill('Designed around your student life');
-  await openTools();
-  await page.waitForFunction(()=>{
-    const frame=document.querySelector('iframe[title="Live property page visual preview"]');
-    return frame?.contentDocument?.querySelector('#amenitiesHeading')?.textContent?.includes('Designed around your student life');
-  },null,{timeout:20000});
-  await page.screenshot({path:'qa/evidence/prefilled-page-copy-edit.png'});
-  await closeTools();
+  assert.equal(await page.locator('#accom-section-amenities .accom-copy-panel').count(),0);
   assert.equal(await page.getByRole('button',{name:'SEO settings',exact:true}).count(),0,'No SEO shortcut in header');
   await page.locator('.accom-editor-seo-section').scrollIntoViewIfNeeded();
   assert(await page.locator('.accom-editor-seo-section').isVisible(),'SEO section is visible');
@@ -279,27 +264,8 @@ try {
   assert.equal(await page.locator('.accom-editor-workspace input[placeholder*="slug"]').count(),0,'URL slug removed from the editor');
   await page.screenshot({path:'qa/evidence/seo-right-panel.png'});
 
-  await page.getByRole('button',{name:'Section settings',exact:true}).click();
-  const staticPanel=page.locator('.accom-right-static');
-  assert.equal(await staticPanel.locator('.accom-static-row').count(),14,'Static tab shows all page sections');
-  await staticPanel.getByRole('checkbox',{name:'Static Payments & fees'}).check();
-  const staticRow=staticPanel.locator('.accom-static-row:has(input[aria-label="Static Payments & fees"])');
-  const staticRowLayout=await staticRow.evaluate(el=>{
-    const label=el.querySelector('span:first-child').getBoundingClientRect();
-    const track=el.querySelector('.accom-static-switch').getBoundingClientRect();
-    return {labelRight:label.right,trackLeft:track.left,labelTop:label.top,trackTop:track.top,trackBottom:track.bottom,labelBottom:label.bottom};
-  });
-  assert(staticRowLayout.trackLeft>=staticRowLayout.labelRight-4,
-    'Static switches should align to the right of row text: '+JSON.stringify(staticRowLayout));
-  await closeTools();
-  await page.locator('#accom-section-payments > .accom-stack-toggle').click();
-  assert((await page.locator('#accom-section-payments fieldset').getAttribute('disabled'))!==null,'Static sections must apply the native disabled fieldset attribute');
-  assert(await page.locator('#accom-section-payments fieldset button').first().isDisabled(),'Locked section action buttons must be disabled');
-  await page.screenshot({path:'qa/evidence/static-right-panel.png'});
-  await openTools();
-  assert(await page.locator('iframe[title="Live property page visual preview"]').count()===1,'Preview remains accessible after SEO and Static');
-  await closeTools();
-  await page.getByRole('button',{name:/Property identity/}).click();
+  assert.equal(await page.getByRole('button',{name:'Section settings',exact:true}).count(),0);
+  await page.locator('#accom-section-top > .accom-stack-toggle').click();
   assert.equal(await page.locator('.accom-stack-section').count(),14);
 
   await page.setViewportSize({width:390,height:844});
@@ -435,7 +401,7 @@ try {
   assert.equal(await catalogue.locator('#query').inputValue(),'');
   await catalogue.close();
   assert.deepEqual(errors,[],'Unexpected uncaught page exceptions');
-  console.log('PASS: full-width property sections with modal Preview/Static and standalone SEO, robots options, lock fields, saved draft, mobile and project inspection');
+  console.log('PASS: simplified property sections with modal Preview and standalone SEO, robots options, lock fields, saved draft, mobile and project inspection');
 } finally {
   await browser.close();
 }

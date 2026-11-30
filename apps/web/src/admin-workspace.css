@@ -664,3 +664,20 @@
 @media(max-width:900px){.ae-editor-menu-toggle{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px}.accom-editor-shell .accom-editor-site-sidebar.ae-sidebar-open{display:flex;position:fixed;inset:0 auto 0 0;width:238px;height:100dvh;z-index:200;flex-direction:column;align-items:stretch}.accom-page-editor .accom-stacked-sections{padding:8px;gap:9px}.accom-page-editor .accom-stack-expanded{padding:12px}.ae-editor-tools-backdrop{padding:8px}.accom-page-editor .ae-editor-tools-dialog{height:calc(100dvh - 16px);border-radius:12px}}
 
 @media(min-width:901px) and (max-width:1250px){.accom-editor-shell{grid-template-columns:216px minmax(0,1fr)}}
+
+/* Intern-facing property content editor: one entry point for each value. */
+.accom-page-editor .accom-stacked-sections{background:transparent;border:0;padding:0;gap:12px}
+.accom-page-editor .accom-stack-section{background:#fff;border-radius:14px}
+.accom-page-editor .accom-stack-toggle{padding:15px 20px;min-height:68px}
+.accom-page-editor .accom-stack-expanded{padding:16px 20px 22px}
+.accom-page-editor .accom-editor-fields-body{padding:0}
+.accom-page-editor .accom-edit-card-stack{grid-template-columns:minmax(0,1fr);gap:14px}
+.accom-page-editor #accom-section-top .accom-edit-card-stack{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.accom-page-editor .ae-section-preview-action{margin-bottom:12px}
+.accom-page-editor .ae-derived-value{display:grid;gap:5px;padding:15px 18px;border:1px solid #e8e2de;background:#faf9f8;border-radius:12px;align-items:start;justify-items:start}
+.ae-derived-value>span{font-size:12px;color:#736b66}.ae-derived-value>strong{font-size:16px;color:#161616}.ae-derived-value>small{font-size:12px;color:#736b66}
+.accom-page-editor .ae-room-row-actions{align-items:center;flex-wrap:wrap;gap:9px}
+.accom-page-editor .ae-room-rate-input{display:grid;gap:4px;font-size:11px!important;min-width:120px}
+.accom-page-editor .ae-room-rate-input input{width:140px}
+.accom-page-editor .ae-inline-preview{padding:0 16px 16px}
+@media(max-width:650px){.accom-page-editor .accom-stack-toggle{min-height:62px;padding:12px}.accom-page-editor .accom-stack-expanded{padding:12px}.accom-page-editor .ae-room-row-actions{justify-content:flex-start}.accom-page-editor .ae-room-rate-input input{width:100%}}
