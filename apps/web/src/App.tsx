@@ -516,7 +516,8 @@ function legacyStandardOffer(offer:Offer):{key:StandardOfferKey;amount:number}|n
  if(!key||!m)return null
  const amount=Number(m[1].replaceAll(',',''));return Number.isFinite(amount)&&amount>=0&&amount<=100000?{key,amount}:null
 }
-function offerFacts(facts:FactMap,offers:Offer[]):FactMap{const next={...facts};for(const offer of offers){const legacy=legacyStandardOffer(offer);if(legacy&&next[legacy.key]==null)next[legacy.key]=legacy.amount}return next}
+function offerFacts(facts:FactMap,offers:Offer[]):FactMap{const next={...facts};if(!facts.offer_order)for(const offer of offers){const legacy=legacyStandardOffer(offer);if(legacy&&next[legacy.key]==null)next[legacy.key]=legacy.amount}return next}
+function customOffers(facts:FactMap,offers:Offer[]):Offer[]{return facts.offer_order?offers:offers.filter(v=>!legacyStandardOffer(v))}
 function StandardOfferRows({value,onChange}:{value:FactMap;onChange:(patch:FactMap)=>void}){
  const order=standardOrder(value.offer_order)
  return <section aria-label="Standard offers" style={{display:'grid',gap:12}}><div className="repeater-heading"><strong>Offers</strong></div>
@@ -573,8 +574,8 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
  const changePills=(rows:PropertyPill[])=>{commitForm({...formRef.current,highlights:rows.map(r=>r.name),highlight_descriptions:rows.map(r=>r.detail),content_overrides:{...formRef.current.content_overrides,'overview.highlight_icons':JSON.stringify(rows.map(r=>({name:r.name.trim(),icon:r.icon})))}});setSaveNotice('')}
  const switchMore=(label:string,checked:boolean,onChange:()=>void)=><div className="ae-inline-visibility"><span>{label}</span><button type="button" role="switch" aria-label={label} aria-checked={checked} className={'ae-gallery-toggle'+(checked?' on':'')} onClick={onChange}><span/></button></div>
  const standardOfferFacts=offerFacts(structured,form.offers)
- const otherOffers=form.offers.filter(v=>!legacyStandardOffer(v))
- const changeStandardOffers=(patch:FactMap,other?:Offer[])=>{const current=formRef.current;const next={...offerFacts(readFacts(current.content_overrides['property.facts']),current.offers),...patch};commitForm({...current,offers:other??current.offers.filter(v=>!legacyStandardOffer(v)),content_overrides:{...current.content_overrides,'property.facts':JSON.stringify(next)}});setSaveNotice('')}
+ const otherOffers=customOffers(structured,form.offers)
+ const changeStandardOffers=(patch:FactMap,other?:Offer[])=>{const current=formRef.current;const previous=readFacts(current.content_overrides['property.facts']);const next={...offerFacts(previous,current.offers),...patch};commitForm({...current,offers:other??customOffers(previous,current.offers),content_overrides:{...current.content_overrides,'property.facts':JSON.stringify(next)}});setSaveNotice('')}
  const changeOfferRows=(rows:Offer[])=>changeStandardOffers({offer_order:standardOrder(standardOfferFacts.offer_order).join(',')},rows)
 
 
@@ -899,7 +900,7 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
         <RepeatableField<Pair> autoFirst title="Payment policies and fees" items={form.payment_policies} create={()=>({question:'',answer:'',popup:''})} onChange={v=>set('payment_policies',v)} describe={v=>v.question||'New payment policy'} render={(v,change)=><><label>Policy name<input value={v.question} onChange={e=>change({...v,question:e.target.value})}/></label><label>Policy details<textarea rows={3} value={v.answer} onChange={e=>change({...v,answer:e.target.value})}/></label><label>Additional details (View more)<textarea rows={4} value={v.popup??''} onChange={e=>change({...v,popup:e.target.value})}/></label></>}/>
        </div>}
        {activeSection==='offers'&&<div className="accom-fields-group ae-compact-entries"><StandardOfferRows value={standardOfferFacts} onChange={changeStandardOffers}/>
- <RepeatableField<Offer> title="Other offers" items={otherOffers} create={()=>({title:'',description:'',highlight:'',icon:'tag',more:undefined})} onChange={changeOfferRows} describe={v=>v.description||'New offer'} render={(v,change)=><><label>Offer text<input value={v.description} onChange={e=>change({...v,description:e.target.value,title:e.target.value.slice(0,200)})}/></label><label>Highlight<input value={v.highlight??''} onChange={e=>change({...v,highlight:e.target.value})}/></label>{switchMore('Show under View more offers',v.more??false,()=>change({...v,more:!(v.more??false)}))}</>}/>
+ <RepeatableField<Offer> title="Other offers" items={otherOffers} create={()=>({title:'',description:'',highlight:'',icon:'tag',more:true})} onChange={changeOfferRows} describe={v=>v.description||'New offer'} render={(v,change)=><><label>Offer text<input value={v.description} onChange={e=>change({...v,description:e.target.value,title:e.target.value.slice(0,200)})}/></label><label>Highlight<input value={v.highlight??''} onChange={e=>change({...v,highlight:e.target.value})}/></label>{switchMore('Show under View more offers',v.more??(STANDARD_OFFERS.filter(o=>standardOfferFacts[o.key]!=null).length+i>=4),()=>change({...v,more:!(v.more??(STANDARD_OFFERS.filter(o=>standardOfferFacts[o.key]!=null).length+i>=4))}))}</>}/>
  </div>}
  {activeSection==='floorplan'&&<div className="accom-fields-group">
         <RepeatableField autoFirst title="Floor-plan images" items={form.floorplans} create={()=>({url:'',alt:'',category:'Floor plan',layout:'regular' as const})} onChange={v=>set('floorplans',v)} describe={(v,i)=>v.alt||('Floor plan '+(i+1))} render={(v,change)=>media(v,change,'Floor plan')}/>
