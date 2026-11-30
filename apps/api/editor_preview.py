@@ -51,7 +51,7 @@ def _draft_list(key, value):
             'ambassadors': ('title', 'description', 'image_url', 'image_alt'),
             'faq': ('question', 'answer'),
             'landmarks': ('name', 'detail', 'category','icon'),
-            'offers': ('title', 'description', 'icon'),
+            'offers': ('title', 'description', 'highlight', 'icon'),
             'reviews': ('name', 'quote', 'source_url'),
         }.get(key, ())
         for field in expected:
