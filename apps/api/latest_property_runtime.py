@@ -13,7 +13,7 @@ from custom_canvas import render_blocks
 from native_layout import apply_layout
 from location_binding import property_address,map_search,map_directions
 from pricing_binding import effective_room_rate,starting_rate,contract_total
-from property_facts import facts as read_property_facts, room_facts, property_stats, structured_offers, structured_policies, gbp
+from property_facts import facts as read_property_facts, room_facts, property_stats, structured_offers, structured_policies, gbp, cashback
 
 @lru_cache(maxsize=1)
 def source():
@@ -362,6 +362,13 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
     amount,currency,period,_=starting_rate(rooms,preview and bool(p.is_demo))
     price=rate(amount,currency,period)
     put(s,'#railPrice',price.split(' / ')[0]);put(s,'#railPriceUnit','/'+period if amount is not None else '');put(s,'#mobilePrice',price)
+    savings=cashback(f)
+    if savings is not None and savings>0:
+        rail_price=s.select_one('#railPrice')
+        if rail_price and rail_price.parent:
+            savings_tag=s.new_tag('div',attrs={'class':'ae-cashback-summary'})
+            savings_tag.string='Cashback '+gbp(savings)
+            rail_price.parent.insert_after(savings_tag)
     remove(s,'.page-footer p')
     for el in s.select('[data-compare-open]'):el['type']='button'
     if rooms:node(s,s.select_one('#rooms'),'button','Compare selected rooms',type='button',**{'class':'outline-button','data-compare-open':''})
