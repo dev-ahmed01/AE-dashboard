@@ -181,6 +181,10 @@ try {
 
 
 
+  await page.locator('#accom-section-location > .accom-stack-toggle').click();
+  const landmarkGroup=page.locator('#accom-section-location').getByRole('region',{name:'Nearby landmarks'});
+  assert(await landmarkGroup.getByRole('textbox',{name:'Name',exact:true}).first().isVisible(),'Landmarks open with editable rows');
+  assert.equal(await page.getByRole('button',{name:'Preview landmarks popup',exact:true}).count(),0);
   const offerEditor=page.locator('#accom-section-offers');
   const offerToggle=offerEditor.locator('.accom-stack-toggle');
   if(await offerToggle.getAttribute('aria-expanded')!=='true')await offerToggle.click();
