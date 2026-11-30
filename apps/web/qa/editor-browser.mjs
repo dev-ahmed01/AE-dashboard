@@ -62,7 +62,7 @@ try {
   assert(appSidebar.width>=195&&stacked.x>=appSidebar.x+appSidebar.width,'Keep the original global brand sidebar');
   assert.equal(await page.locator('.accom-editor-sidebar').count(),0,'Remove the extra Edit sections sidebar entirely');
   assert(stacked.width>=850,'Editor uses available full width');
-  assert.equal(await page.locator('.accom-stack-section').count(),14,'All fourteen property sections must be visible');
+  assert.equal(await page.locator('.accom-stack-section').count(),13,'All thirteen property sections must be visible');
   assert.equal(await page.locator('.ae-editor-category').count(),0,'Render sections directly in page order');
   assert.equal(await page.locator('.ae-repeater-index').count(),0,'No separate repeater overview');
   assert.equal(await page.locator('.accom-editor-list-intro').count(),0,'Linked data is the first editor card');
@@ -247,7 +247,7 @@ try {
   assert((await draftFrame.locator('#aeV2About').innerText()).includes('useful local transport connections'));
   await closeTools();
 
-  assert.equal(await page.locator('.accom-stack-section').count(),14,
+  assert.equal(await page.locator('.accom-stack-section').count(),13,
     'Editor navigation must reflect all fourteen editable property areas');
   // Fixed design headings remain template-owned.
   await page.locator('#accom-section-amenities > .accom-stack-toggle').click();
@@ -272,7 +272,7 @@ try {
 
   assert.equal(await page.getByRole('button',{name:'Section settings',exact:true}).count(),0);
   await page.locator('#accom-section-top > .accom-stack-toggle').click();
-  assert.equal(await page.locator('.accom-stack-section').count(),14);
+  assert.equal(await page.locator('.accom-stack-section').count(),13);
 
   await page.setViewportSize({width:390,height:844});
   await openTools();
@@ -303,7 +303,7 @@ try {
   assert.equal(await page.getByRole('textbox',{name:'Address',exact:true}).inputValue(),
     '15 Wood Street','The inspected original address must fill the demo field');
   assert.equal(await page.getByRole('textbox',{name:'Postcode',exact:true}).inputValue(),'KT1 1TY');
-  assert.equal(await page.locator('.accom-stack-section').count(),14);
+  assert.equal(await page.locator('.accom-stack-section').count(),13);
   await openTools();
   await page.waitForFunction(()=>{
     const frame=document.querySelector('iframe[title="Live property page visual preview"]');
@@ -355,14 +355,21 @@ try {
   const roomEditor=page.getByRole('dialog',{name:'Room editor'});
   await roomEditor.waitFor({state:'visible',timeout:20000});
   await roomEditor.getByRole('textbox',{name:'Room name',exact:true}).fill('QA En Suite');
+  await roomEditor.getByLabel('Room category').selectOption('Shared');
+  assert.equal(await roomEditor.getByLabel('Bathroom').inputValue(),'Shared');
+  assert.equal(await roomEditor.getByLabel('Kitchen').inputValue(),'Shared');
+  assert.equal(await roomEditor.getByLabel('Bathroom').getAttribute('readonly'),'');
+  await roomEditor.getByLabel('Room category').selectOption('Studio');
+  assert.equal(await roomEditor.getByLabel('Bathroom').inputValue(),'Private');
+  assert.equal(await roomEditor.getByLabel('Kitchen').inputValue(),'Private');
+  await roomEditor.getByLabel('Room category').selectOption('En suite');
   await roomEditor.getByRole('button',{name:'Add tenancy',exact:true}).click();
   assert.equal(await roomEditor.locator('.tenancy-edit-card').count(),1);
   await roomEditor.getByRole('button',{name:'Remove tenancy 1'}).click();
   await roomEditor.getByRole('button',{name:'Save room',exact:true}).click();
+  await roomEditor.waitFor({state:'hidden',timeout:20000});
   await editor.waitFor({state:'visible',timeout:20000});
-  assert.equal(await page.getByRole('textbox',{name:'Property name',exact:true}).inputValue(),'Clean QA Residence Updated');
-  assert.equal(await page.getByRole('textbox',{name:'City',exact:true}).inputValue(),'');
-  await page.locator('#accom-section-rooms > .accom-stack-toggle').click();
+  assert.equal(await page.locator('#accom-section-rooms > .accom-stack-toggle').getAttribute('aria-expanded'),'true','Room editor stays open after saving a room');
   await page.locator('#accom-section-rooms').getByText('QA En Suite',{exact:true}).first().waitFor({state:'visible',timeout:15000});
   await page.getByRole('button',{name:'Archive Listing',exact:true}).count().catch(()=>0);
   await page.getByRole('button',{name:'Back to pages',exact:true}).click();

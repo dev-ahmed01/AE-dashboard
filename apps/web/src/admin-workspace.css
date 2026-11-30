@@ -718,3 +718,10 @@
 .accom-page-editor .ae-inline-visibility{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;font-weight:600}
 .accom-page-editor .ae-compact-entries .repeater-fields{gap:10px}
 .accom-page-editor .ae-compact-entries .repeater-item{padding:12px}
+
+/* Room drawer stays above the mounted property editor. */
+.drawer-shade.ae-room-editor-overlay{z-index:700}
+.ae-room-editor-overlay input[readonly]{background:#f6f4f2;color:#52504e;cursor:default}
+.accom-page-editor .ae-walk-input{display:flex;align-items:center;gap:10px}
+.accom-page-editor .ae-walk-input input{min-width:0;flex:1}
+.accom-page-editor .ae-walk-input span{white-space:nowrap;font-size:13px;font-weight:600}
