@@ -196,6 +196,7 @@ try {
   const offerToggle=offerEditor.locator('.accom-stack-toggle');
   if(await offerToggle.getAttribute('aria-expanded')!=='true')await offerToggle.click();
   assert.equal(await offerEditor.getByRole('combobox',{name:/Offer type [1-4]/}).count(),4);
+  await offerEditor.getByRole('spinbutton',{name:'Amount for Student internship opportunities',exact:true}).fill('500');
   const offerRepeater=offerEditor.getByRole('region',{name:'Other offers'});
   const offerGroupToggle=offerRepeater.locator('.repeater-toggle');
   if(await offerGroupToggle.getAttribute('aria-expanded')!=='true')await offerGroupToggle.click();
@@ -205,6 +206,7 @@ try {
   assert.equal(await offerEditor.locator('.ae-icon-select').count(),0);
   await openTools();
   await page.waitForFunction(()=>Array.from(document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelectorAll('#offers .ae-ticket-copy strong')||[]).some(el=>el.textContent==='£100 cashback'),null,{timeout:20000});
+  await page.waitForFunction(()=>Array.from(document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelectorAll('#offers .ae-ticket-copy strong')||[]).some(el=>el.textContent==='£500/month'),null,{timeout:20000});
   await closeTools();
   if(await page.locator('#accom-section-top > .accom-stack-toggle').getAttribute('aria-expanded')!=='true')await page.locator('#accom-section-top > .accom-stack-toggle').click();
   await openTools();
@@ -247,9 +249,15 @@ try {
 
   await page.getByRole('button',{name:/About property/}).click();
   assert.equal(await page.locator('#accom-section-overview textarea').count(),1,'Only one description input');
+  const pills=page.getByRole('region',{name:'Property highlight pills'});
+  assert(await pills.isVisible(),'About property includes editable highlight pills');
+  const firstPill=pills.getByRole('textbox',{name:'Highlight pill 1',exact:true});
+  if(await firstPill.count())await firstPill.fill('QA study highlight');
+  else{await pills.getByRole('button',{name:'Add highlight pill'}).click();await pills.getByLabel('Pill text',{exact:true}).fill('QA study highlight');await pills.getByRole('button',{name:'Add pill',exact:true}).click();}
   const longDescription='Premium student support is available at this property. '+ 'Residents have access to comfortable shared spaces and useful local transport connections. '.repeat(4);
   await page.getByRole('textbox',{name:'Property description'}).fill(longDescription);
   await openTools();
+  await page.waitForFunction(()=>Array.from(document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelectorAll('.about-feature-pill')||[]).some(el=>el.textContent.includes('QA study highlight')),null,{timeout:20000});
   await page.getByLabel('Preview popup').selectOption('about');
   await draftFrame.locator('#aeV2About[open]').waitFor({timeout:15000});
   assert((await draftFrame.locator('#aeV2About').innerText()).includes('useful local transport connections'));
@@ -266,6 +274,9 @@ try {
   const before=await wifi.getAttribute('aria-checked');
   await wifi.click();
   assert.notEqual(await wifi.getAttribute('aria-checked'),before);
+  await openTools();
+  await page.waitForFunction(expected=>Array.from(document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelectorAll('.amx-item span,.ae-amx-category-details li span')||[]).some(el=>el.textContent.trim()==='Wi-Fi')===expected,before!=='true',{timeout:20000});
+  await closeTools();
   await wifi.click();
   assert.equal(await wifi.getAttribute('aria-checked'),before);
   assert.equal(await page.getByRole('button',{name:'SEO settings',exact:true}).count(),0,'No SEO shortcut in header');

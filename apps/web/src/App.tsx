@@ -457,7 +457,6 @@ type FactMap=Record<string,FactValue>
 const readFacts=(raw?:string):FactMap=>{try{const v=JSON.parse(raw||'{}');return v&&typeof v==='object'&&!Array.isArray(v)?v:{}}catch{return {}}}
 type FactField={key:string;label:string;options?:string[];number?:boolean;max?:number;min?:number;step?:number}
 const propertyFields:FactField[]=[{key:'year',label:'Year established',number:true,min:1600,max:2100},{key:'highest_floor',label:'Highest floor',number:true,max:300},{key:'total_rooms',label:'Total rooms',number:true,max:100000},{key:'entrances',label:'Entrances'},{key:'non_students',label:'Non-students allowed',options:['Yes','No']},{key:'pets',label:'Pets allowed',options:['Yes','No']}]
-const cashbackFields:FactField[]=[{key:'accom_cashback',label:'Accom by Emlen cashback (£)',number:true,step:.01,max:100000},{key:'property_cashback',label:'Property cashback (£)',number:true,step:.01,max:100000},{key:'group_discount',label:'Group discount (£)',number:true,step:.01,max:100000}]
 const securityFields:FactField[]=[{key:'check_in',label:'Check-in time'},{key:'cctv',label:'CCTV',options:['Yes','No']},{key:'staff',label:'Guard / staff'}]
 const paymentFields:FactField[]=[{key:'key_charge',label:'Replacement access key charge'},{key:'lockout_charge',label:'Locked-out charge'},{key:'laundry_charge',label:'Laundry charge'},{key:'insurance',label:'Insurance',options:['Included','Not included','Optional']},{key:'bills',label:'Bills',options:['All included','Some included','Not included']},{key:'deposit',label:'Security deposit'},{key:'instalments',label:'Instalments'},{key:'payment_methods',label:'Payment methods'}]
 function FactFields({fields,value,onChange}:{fields:FactField[];value:FactMap;onChange:(key:string,value:FactValue)=>void}){return <div className="form-grid ae-fact-fields">{fields.map(f=><label key={f.key}>{f.label}{f.options?<select value={String(value[f.key]??'')} onChange={e=>onChange(f.key,e.target.value)}><option value="">Select</option>{f.options.map(o=><option key={o}>{o}</option>)}</select>:<input type={f.number?'number':'text'} min={f.number?(f.min??0):undefined} max={f.max} step={f.step??1} maxLength={120} value={value[f.key]??''} onChange={e=>onChange(f.key,f.number?(e.target.value===''?null:Number(e.target.value)):e.target.value)}/>}</label>)}</div>}
@@ -517,7 +516,8 @@ function legacyStandardOffer(offer:Offer):{key:StandardOfferKey;amount:number}|n
  if(!key||!m)return null
  const amount=Number(m[1].replaceAll(',',''));return Number.isFinite(amount)&&amount>=0&&amount<=100000?{key,amount}:null
 }
-function offerFacts(facts:FactMap,offers:Offer[]):FactMap{const next={...facts};for(const offer of offers){const legacy=legacyStandardOffer(offer);if(legacy&&next[legacy.key]==null)next[legacy.key]=legacy.amount}return next}
+function offerFacts(facts:FactMap,offers:Offer[]):FactMap{const next={...facts};if(!facts.offer_order)for(const offer of offers){const legacy=legacyStandardOffer(offer);if(legacy&&next[legacy.key]==null)next[legacy.key]=legacy.amount}return next}
+function customOffers(facts:FactMap,offers:Offer[]):Offer[]{return facts.offer_order?offers:offers.filter(v=>!legacyStandardOffer(v))}
 function StandardOfferRows({value,onChange}:{value:FactMap;onChange:(patch:FactMap)=>void}){
  const order=standardOrder(value.offer_order)
  return <section aria-label="Standard offers" style={{display:'grid',gap:12}}><div className="repeater-heading"><strong>Offers</strong></div>
@@ -574,8 +574,8 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
  const changePills=(rows:PropertyPill[])=>{commitForm({...formRef.current,highlights:rows.map(r=>r.name),highlight_descriptions:rows.map(r=>r.detail),content_overrides:{...formRef.current.content_overrides,'overview.highlight_icons':JSON.stringify(rows.map(r=>({name:r.name.trim(),icon:r.icon})))}});setSaveNotice('')}
  const switchMore=(label:string,checked:boolean,onChange:()=>void)=><div className="ae-inline-visibility"><span>{label}</span><button type="button" role="switch" aria-label={label} aria-checked={checked} className={'ae-gallery-toggle'+(checked?' on':'')} onClick={onChange}><span/></button></div>
  const standardOfferFacts=offerFacts(structured,form.offers)
- const otherOffers=form.offers.filter(v=>!legacyStandardOffer(v))
- const changeStandardOffers=(patch:FactMap,other?:Offer[])=>{const current=formRef.current;const next={...offerFacts(readFacts(current.content_overrides['property.facts']),current.offers),...patch};commitForm({...current,offers:other??current.offers.filter(v=>!legacyStandardOffer(v)),content_overrides:{...current.content_overrides,'property.facts':JSON.stringify(next)}});setSaveNotice('')}
+ const otherOffers=customOffers(structured,form.offers)
+ const changeStandardOffers=(patch:FactMap,other?:Offer[])=>{const current=formRef.current;const previous=readFacts(current.content_overrides['property.facts']);const next={...offerFacts(previous,current.offers),...patch};commitForm({...current,offers:other??customOffers(previous,current.offers),content_overrides:{...current.content_overrides,'property.facts':JSON.stringify(next)}});setSaveNotice('')}
  const changeOfferRows=(rows:Offer[])=>changeStandardOffers({offer_order:standardOrder(standardOfferFacts.offer_order).join(',')},rows)
 
 
@@ -858,25 +858,15 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
            {form.static_sections.includes(item.id)&&<p className="accom-section-static-note">This section is locked by the template. Ask an administrator if it needs changing.</p>}
            <fieldset className="accom-section-lock-fieldset" disabled={form.static_sections.includes(item.id)}><div className="accom-editor-fields-body">
        
-       {activeSection==='top'&&<div className="accom-edit-card-stack">
-        <section className="accom-edit-card" aria-label="Property identity">
-         <header className="accom-edit-card-heading"><div><strong>Property name</strong></div></header>
-         <div className="accom-edit-card-body">
+       {activeSection==='top'&&<div className="accom-fields-group">
+        <div className="form-grid">
           <label>Property name<input required minLength={3} value={form.name} onChange={e=>set('name',e.target.value)}/></label>
-         </div>
-        </section>
-        <section className="accom-edit-card" aria-label="Address and location">
-         <header className="accom-edit-card-heading"><div><strong>Address & location</strong></div></header>
-         <div className="accom-edit-card-body">
           <label>Address<input value={form.address} onChange={e=>set('address',e.target.value)}/></label>
-          <div className="form-grid">
-           <label>City<input list="ae-existing-cities" value={form.city} onChange={e=>set('city',e.target.value)}/><datalist id="ae-existing-cities">{cities.map(city=><option key={city} value={city}/>)}</datalist></label>
-           <label>Postcode<input value={form.postcode} onChange={e=>set('postcode',e.target.value)}/></label>
-           <label>Country<input value={form.country} onChange={e=>set('country',e.target.value)}/></label>
-          </div>
-          <NearbyUniversities value={form.university} landmarks={form.landmarks} onChange={v=>set('university',v)}/>
-         </div>
-        </section>
+          <label>City<input list="ae-existing-cities" value={form.city} onChange={e=>set('city',e.target.value)}/><datalist id="ae-existing-cities">{cities.map(city=><option key={city} value={city}/>)}</datalist></label>
+          <label>Postcode<input value={form.postcode} onChange={e=>set('postcode',e.target.value)}/></label>
+          <label>Country<input value={form.country} onChange={e=>set('country',e.target.value)}/></label>
+        </div>
+        <NearbyUniversities value={form.university} landmarks={form.landmarks} onChange={v=>set('university',v)}/>
         <section className="accom-edit-card ae-facts-wide" aria-label="Property statistics"><header className="accom-edit-card-heading"><strong>Property statistics</strong></header><div className="accom-edit-card-body"><FactFields fields={propertyFields} value={structured} onChange={setFact}/></div></section>
        </div>}
        {activeSection==='gallery'&&<div className="ae-simple-gallery">
@@ -910,7 +900,7 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
         <RepeatableField<Pair> autoFirst title="Payment policies and fees" items={form.payment_policies} create={()=>({question:'',answer:'',popup:''})} onChange={v=>set('payment_policies',v)} describe={v=>v.question||'New payment policy'} render={(v,change)=><><label>Policy name<input value={v.question} onChange={e=>change({...v,question:e.target.value})}/></label><label>Policy details<textarea rows={3} value={v.answer} onChange={e=>change({...v,answer:e.target.value})}/></label><label>Additional details (View more)<textarea rows={4} value={v.popup??''} onChange={e=>change({...v,popup:e.target.value})}/></label></>}/>
        </div>}
        {activeSection==='offers'&&<div className="accom-fields-group ae-compact-entries"><StandardOfferRows value={standardOfferFacts} onChange={changeStandardOffers}/>
- <RepeatableField<Offer> title="Other offers" items={otherOffers} create={()=>({title:'',description:'',highlight:'',icon:'tag',more:undefined})} onChange={changeOfferRows} describe={v=>v.description||'New offer'} render={(v,change)=><><label>Offer text<input value={v.description} onChange={e=>change({...v,description:e.target.value,title:e.target.value.slice(0,200)})}/></label><label>Highlight<input value={v.highlight??''} onChange={e=>change({...v,highlight:e.target.value})}/></label>{switchMore('Show under View more offers',v.more??false,()=>change({...v,more:!(v.more??false)}))}</>}/>
+ <RepeatableField<Offer> title="Other offers" items={otherOffers} create={()=>({title:'',description:'',highlight:'',icon:'tag',more:true})} onChange={changeOfferRows} describe={v=>v.description||'New offer'} render={(v,change,i)=><><label>Offer text<input value={v.description} onChange={e=>change({...v,description:e.target.value,title:e.target.value.slice(0,200)})}/></label><label>Highlight<input value={v.highlight??''} onChange={e=>change({...v,highlight:e.target.value})}/></label>{switchMore('Show under View more offers',v.more??(STANDARD_OFFERS.filter(o=>standardOfferFacts[o.key]!=null).length+i>=4),()=>change({...v,more:!(v.more??(STANDARD_OFFERS.filter(o=>standardOfferFacts[o.key]!=null).length+i>=4))}))}</>}/>
  </div>}
  {activeSection==='floorplan'&&<div className="accom-fields-group">
         <RepeatableField autoFirst title="Floor-plan images" items={form.floorplans} create={()=>({url:'',alt:'',category:'Floor plan',layout:'regular' as const})} onChange={v=>set('floorplans',v)} describe={(v,i)=>v.alt||('Floor plan '+(i+1))} render={(v,change)=>media(v,change,'Floor plan')}/>
