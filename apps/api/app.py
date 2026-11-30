@@ -40,6 +40,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, rela
 from sqlalchemy.pool import StaticPool
 from original_runtime import render_property
 from page_content import describe, valid_overrides, SECTIONS, FIELD_BY_KEY, valid_styles
+from property_facts import RoomFacts, facts, room_facts, store_room_facts, cashback
 from custom_canvas import valid_blocks
 from archive_runtime import render_archive, city_slug
 from latest_property_runtime import render_latest
@@ -648,6 +649,7 @@ class TenancyInput(BaseModel):
     illustrative: bool = False
 
 class RoomInput(BaseModel):
+    profile: RoomFacts | None = None
     name: str = Field(min_length=2,max_length=180)
     room_type: str = 'En suite'
     details: str = ''
@@ -858,8 +860,10 @@ def _catalogue_rows(db):
 def _archive_item(p):
     data=prop_json(p)
     data['room_types']=sorted({r.room_type for r in _public_rooms(p) if r.room_type})
+    f=facts(p.content_overrides)
+    data['cashback']={'accom':f['accom_cashback'],'property':f['property_cashback'],'group':f['group_discount'],'total':cashback(f)}
     data['highlights']=list(p.highlights or [])
-    data['bills_included']=any(str(v).strip().lower() in ('bills included','all bills included','utility bills included') for v in [*(p.highlights or []),*(p.amenities or [])])
+    data['bills_included']=f['bills']=='All included' or (not f['bills'] and any(str(v).strip().lower() in ('bills included','all bills included','utility bills included') for v in [*(p.highlights or []),*(p.amenities or [])]))
     return data
 
 @app.get('/api/listing-catalogue')
@@ -867,7 +871,7 @@ def public_listing_catalogue(db:Session=Depends(get_db)):
     records=[]
     for p in _catalogue_rows(db):
         item=_archive_item(p)
-        records.append({k:item.get(k) for k in ('id','name','slug','city','country','address','postcode','university','gallery','from_price','currency','price_period','room_types','highlights','bills_included')})
+        records.append({k:item.get(k) for k in ('id','name','slug','city','country','address','postcode','university','gallery','from_price','currency','price_period','room_types','highlights','bills_included','cashback')})
     # Public inventory only; no credentials, draft information or administrative data.
     return Response(json.dumps(records,ensure_ascii=False),media_type='application/json',headers={'Access-Control-Allow-Origin':'*','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'})
 
@@ -968,7 +972,7 @@ def admin_properties(_:User=Depends(require_admin),db:Session=Depends(get_db)):
     return [prop_json(p,True,staff=True) for p in db.scalars(select(Property).order_by(Property.id.desc())).all()]
 
 def _serialize_data(model):
-    return model.model_dump(mode='json',exclude={'edit_version','parent_edit_version','room_price_updates'})
+    return model.model_dump(mode='json',exclude={'edit_version','parent_edit_version','room_price_updates','profile'})
 
 def _as_db(model):
     data=model.model_dump(exclude={'edit_version','parent_edit_version','room_price_updates'})
@@ -1311,7 +1315,9 @@ def add_room(id:int,data:RoomInput,user:User=Depends(require_admin),db:Session=D
     d=_as_db(data)
     if data.image_layout=='large':
         db.execute(update(Room).where(Room.property_id==id,Room.image_layout=='large').values(image_layout='regular',edit_version=Room.edit_version+1))
-    r=Room(property_id=id,**d);db.add(r);db.flush();log(db,user,'room.create',str(r.id));db.commit();return room_json(r)
+    r=Room(property_id=id,**d);db.add(r);db.flush()
+    if data.profile is not None:p.content_overrides=store_room_facts(p.content_overrides,r.id,data.profile)
+    log(db,user,'room.create',str(r.id));db.commit();return room_json(r)
 
 @app.patch('/api/admin/rooms/{id}')
 def update_room(id:int,data:RoomInput,user:User=Depends(require_admin),db:Session=Depends(get_db)):
@@ -1329,6 +1335,7 @@ def update_room(id:int,data:RoomInput,user:User=Depends(require_admin),db:Sessio
     if not changed.rowcount:db.rollback();raise HTTPException(409,'Another editor modified this room. Reload before saving.')
     if data.image_layout=='large':
         db.execute(update(Room).where(Room.property_id==p.id,Room.id!=id,Room.image_layout=='large').values(image_layout='regular',edit_version=Room.edit_version+1))
+    if data.profile is not None:p.content_overrides=store_room_facts(p.content_overrides,id,data.profile)
     log(db,user,'room.update',str(id));db.commit();db.expire_all();return room_json(db.get(Room,id))
 
 @app.post('/api/admin/properties/{id}/publish')

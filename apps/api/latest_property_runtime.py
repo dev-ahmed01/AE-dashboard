@@ -13,6 +13,7 @@ from custom_canvas import render_blocks
 from native_layout import apply_layout
 from location_binding import property_address,map_search,map_directions
 from pricing_binding import effective_room_rate,starting_rate,contract_total
+from property_facts import facts, room_facts, property_stats, structured_offers, structured_policies, gbp
 
 @lru_cache(maxsize=1)
 def source():
@@ -61,6 +62,7 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
     s=BeautifulSoup(source(),'html.parser')
     name=p.name;address=property_address(p)
     overrides=p.content_overrides or {}
+    f=facts(overrides)
     shells={key:deepcopy(s.select_one('#'+key)) for key in ('aboutDetailsDialog','amenitiesDialog','policyDetailsDialog','aeFaqDialog','aeLandmarksDialog')}
     def shell(key,ident):
         dialog=deepcopy(shells[key]);dialog['id']=ident
@@ -118,12 +120,13 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
     chips=clear(s,'.about-feature-pills')
     try: highlight_icons={x['name']:x['icon'] for x in json.loads(overrides.get('overview.highlight_icons','[]')) if isinstance(x,dict) and isinstance(x.get('name'),str)}
     except (ValueError,TypeError,KeyError):highlight_icons={}
-    for value in (p.highlights or [])[:10]:
+    highlights=list(dict.fromkeys([*property_stats(f),*(p.highlights or [])]))
+    for value in highlights[:10]:
         n=value.casefold()
         fallback='bed' if any(x in n for x in ('suite','studio','bed')) else 'wallet' if 'bill' in n else 'bath' if 'bath' in n else 'book' if 'study' in n else 'dumbbell' if 'gym' in n else 'shield' if 'secur' in n else 'check'
         row=node(s,chips,'li',**{'class':'about-feature-pill'})
         icon(s,row,highlight_icons.get(value,fallback));node(s,row,'span',**{'class':'about-feature-divider','aria-hidden':'true'});node(s,row,'span',value)
-    if not p.highlights:chips.decompose()
+    if not highlights:chips.decompose()
     full=overrides.get('overview.popup_body',p.description or '')
     try: blocks=json.loads(overrides.get('overview.popup_sections','[]'))
     except (ValueError,TypeError):blocks=[]
@@ -151,7 +154,8 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
     else:remove(s,'.about-editorial-actions')
     offers=clear(s,'.ae-ticket-list')
     extra=0
-    for i,offer in enumerate(p.offers or []):
+    combined_offers=structured_offers(f)+list(p.offers or [])
+    for i,offer in enumerate(combined_offers):
         row=node(s,offers,'li',**{'class':'ae-ticket-row'})
         if offer.get('more') is True or (offer.get('more') is None and i>=4):
             row['hidden']='';row['data-extra-offer']='';extra+=1
@@ -168,7 +172,7 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
             text_node.append(line[:start]);node(s,text_node,'strong',line[start:start+len(emphasis)]);text_node.append(line[start+len(emphasis):])
         else:text_node.append(line)
         arrow=icon(s,button,'arrow');arrow['class']='ae-ticket-arrow'
-    if not p.offers:empty(s,offers,'Ask our team about current offers.')
+    if not combined_offers:empty(s,offers,'Ask our team about current offers.')
     more_offers=s.select_one('#aeOffersMore')
     if extra and more_offers:more_offers['data-offers-more']='';more_offers.attrs.pop('aria-controls',None)
     else:remove(s,'#offers .ae-ticket-footer')
@@ -275,6 +279,9 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
         title=node(s,body,'div',**{'class':'room-title-line'});node(s,title,'h3',r['name'])
         node(s,body,'p',r.get('details') or r['room_type'],**{'class':'room-description'})
         features=' · '.join(str(v) for v in [r.get('room_type'),r.get('kitchen'),r.get('bathroom'),f"{r['size_sqm']} m²" if r.get('size_sqm') is not None else ''] if v)
+        profile=room_facts(overrides,r['id'])
+        extra=[('Floor',profile['floor']),('Bed',profile['bed']),('Desk',profile['desk']),('Kitchen facilities',profile['kitchen_features']),('Dual occupancy',profile['dual_occupancy']),('Deposit',gbp(profile['deposit']) if profile['deposit'] is not None else ''),('Room cashback',gbp(profile['cashback']) if profile['cashback'] is not None else '')]
+        features=' · '.join([features,*[label+': '+value for label,value in extra if value]])
         facts=node(s,body,'div',**{'class':'room-facts'})
         for feature in features.split(' · '):node(s,facts,'span',feature)
         illustrative=preview and bool(p.is_demo) and any(t.get('illustrative') for t in r.get('tenancies',[]))
@@ -307,7 +314,7 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
         node(s,booking,'button','Enquire',type='button',**{'class':'room-enquire','data-enquire':'','data-room':str(r['id'])})
     if not rooms:empty(s,roomlist,'Contact our team for available room options.')
     rules=clear(s,'#rules .policy-list');payments=clear(s,'#payments .policy-list')
-    for prefix,parent,records in [('rules',rules,p.policies or []),('payments',payments,getattr(p,'payment_policies',[]) or [])]:
+    for prefix,parent,records in [('rules',rules,structured_policies(f,'rules')+list(p.policies or [])),('payments',payments,structured_policies(f,'payments')+list(getattr(p,'payment_policies',[]) or []))]:
         for i,item in enumerate(records):
             key=f'aeV2Policy-{prefix}-{i}'
             row=node(s,parent,'article',**{'class':'policy-item'})

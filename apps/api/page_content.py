@@ -313,6 +313,10 @@ def valid_overrides(values):
     for key, value in values.items():
         if not isinstance(key, str) or len(key) > 500:
             raise ValueError("Invalid page-copy field identifier")
+        if key in ('property.facts','rooms.facts'):
+            from property_facts import validate_facts
+            validate_facts(key,value)
+            continue
         if key=='listing.clean_start':
             if value!='1':raise ValueError('Invalid listing mode')
             continue

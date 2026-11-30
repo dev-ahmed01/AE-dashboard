@@ -256,3 +256,18 @@ def test_public_listing_catalogue_only_exposes_published_snapshot(client):
     entry=next(v for v in entries if v['id']==p['id'])
     assert entry['name']==p['name']
     assert 'edit_version' not in entry and 'rooms' not in entry
+
+
+def test_structured_property_facts_validation_and_render(client):
+    import json
+    auth=sign_in(client)
+    p=draft(client,auth,name='Structured facts residence',content_overrides={'property.facts':json.dumps({'year':2010,'total_rooms':120,'accom_cashback':100,'property_cashback':50,'group_discount':25,'deposit':'£200'})})
+    result=client.get(f"/api/admin/properties/{p['id']}/latest-preview",headers=auth)
+    assert result.status_code==200,result.text[:300]
+    soup=BeautifulSoup(result.text,'html.parser')
+    assert 'Established 2010' in soup.get_text(' ',strip=True)
+    assert '120 rooms' in soup.get_text(' ',strip=True)
+    assert 'Accom by Emlen cashback' in soup.get_text(' ',strip=True)
+    assert 'Security deposit' in soup.get_text(' ',strip=True)
+    bad=client.patch(f"/api/admin/properties/{p['id']}",headers=auth,json={**p,'content_overrides':{'property.facts':'{"total_rooms":-1}'}})
+    assert bad.status_code==422

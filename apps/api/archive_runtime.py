@@ -57,6 +57,9 @@ def _card(soup,parent,p):
     for value in types:_node(soup,chips,'span',value,**{'class':'chip'})
     if bills:_node(soup,chips,'span','✓ Bills included',**{'class':'chip bills'})
     for value in p.get('highlights',[])[:3]:_node(soup,chips,'span',value,**{'class':'chip'})
+    savings=p.get('cashback') or {}
+    if savings.get('total'):
+        _node(soup,content,'div','Cashback '+format(savings['total'],'.2f').rstrip('0').rstrip('.')+' GBP',**{'class':'facts'})
     foot=_node(soup,content,'div',None,**{'class':'foot'})
     rate=_node(soup,foot,'div',None,**{'class':'rate'})
     if price is not None:

@@ -759,3 +759,5 @@
 .ae-university-heading strong{font-size:13px;font-weight:600;color:#342d29}
 .ae-university-row input{flex:1;min-width:0;width:100%}
 .ae-university-row>button{flex:none;padding:9px;display:grid;place-items:center}
+
+.ae-facts-wide{grid-column:1/-1}.ae-fact-fields{gap:14px;margin:8px 0 12px}.ae-contract-summary{display:grid;gap:12px}.ae-contract-summary h3,.accom-page-editor .accom-fields-group>h3{font-size:16px;margin:0 0 6px}.ae-room-editor-overlay .ae-fact-fields{margin:0}
