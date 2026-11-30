@@ -975,7 +975,7 @@ def _serialize_data(model):
     return model.model_dump(mode='json',exclude={'edit_version','parent_edit_version','room_price_updates','profile'})
 
 def _as_db(model):
-    data=model.model_dump(exclude={'edit_version','parent_edit_version','room_price_updates'})
+    data=model.model_dump(exclude={'edit_version','parent_edit_version','room_price_updates','profile'})
     if isinstance(model,PropertyInput):
         data['offers']=[o.model_dump(mode='json',exclude_none=True) for o in model.offers]
         for key in ('policies','payment_policies','faq','landmarks'):
