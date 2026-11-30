@@ -1,5 +1,6 @@
 """Validated structured property facts stored in existing versioned CMS JSON."""
 import json
+import re
 from pydantic import BaseModel, Field, ConfigDict, field_validator
 from typing import Literal
 
@@ -26,6 +27,7 @@ class PropertyFacts(BaseModel):
                 raise ValueError('Offer order must contain each standard offer exactly once')
         return value
     check_in: str = Field(default='',max_length=120)
+    check_out: str = Field(default='',max_length=5)
     key_charge: str = Field(default='',max_length=120)
     lockout_charge: str = Field(default='',max_length=120)
     laundry_charge: str = Field(default='',max_length=120)
@@ -59,7 +61,11 @@ def store_room_facts(overrides,room_id,profile):
     return values
 def validate_facts(key,value):
     if not isinstance(value,str) or len(value)>200000:raise ValueError('Invalid structured facts')
-    if key=='property.facts':PropertyFacts.model_validate_json(value)
+    if key=='property.facts':
+        model=PropertyFacts.model_validate_json(value)
+        for label, time in [('Check-in time',model.check_in),('Check-out time',model.check_out)]:
+            if time and not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d',time):
+                raise ValueError(label+' must be a valid HH:MM time (24-hour format)')
     else:
         rows=json.loads(value)
         if not isinstance(rows,dict) or len(rows)>500:raise ValueError('Invalid room facts')
@@ -98,5 +104,5 @@ def structured_offers(f):
         result.append({'title':label,'description':label+' '+highlighted,'highlight':highlighted,'icon':icon})
     return result
 def structured_policies(f,kind):
-    entries= [('check_in','Check-in time'),('cctv','CCTV'),('staff','Guard / staff')] if kind=='rules' else [('key_charge','Replacement access key'),('lockout_charge','Lockout charge'),('laundry_charge','Laundry charge'),('insurance','Insurance'),('bills','Bills'),('deposit','Security deposit'),('instalments','Instalments'),('payment_methods','Payment methods')]
+    entries= [('check_in','Check-in time'),('check_out','Check-out time'),('cctv','CCTV'),('staff','Guard / staff')] if kind=='rules' else [('key_charge','Replacement access key'),('lockout_charge','Lockout charge'),('laundry_charge','Laundry charge'),('insurance','Insurance'),('bills','Bills'),('deposit','Security deposit'),('instalments','Instalments'),('payment_methods','Payment methods')]
     return [{'question':label,'answer':f[key],'popup':''} for key,label in entries if f.get(key)]
