@@ -466,6 +466,35 @@ function NearbyUniversities({value,landmarks,onChange}:{value:string;landmarks:L
  </div>
 }
 
+function savedAmenityRows(raw?:string):AmenityRecord[]{try{const rows=JSON.parse(raw||'[]');return Array.isArray(rows)?rows.filter((r):r is AmenityRecord=>r&&typeof r.name==='string'&&typeof r.group==='string'&&['special','bills','common'].includes(r.category)&&typeof r.icon==='string'&&typeof r.popup_only==='boolean'):[]}catch{return []}}
+const amenityKey=(name:string)=>name.trim().toLowerCase()
+function AmenityCatalogue({selected,reference,remembered,onChange}:{selected:AmenityRecord[];reference:AmenityRecord[];remembered:AmenityRecord[];onChange:(rows:AmenityRecord[],meta:AmenityRecord[])=>void}){
+ const [search,setSearch]=useState(''),[adding,setAdding]=useState(''),[name,setName]=useState(''),[group,setGroup]=useState(''),[chosenIcon,setChosenIcon]=useState(''),[error,setError]=useState('')
+ const catalogue=new Map<string,AmenityRecord>(),active=new Map(selected.map(r=>[amenityKey(r.name),r]))
+ for(const r of [...reference,...remembered,...selected])catalogue.set(amenityKey(r.name),r)
+ for(const [category,groups] of Object.entries(AMENITY_CATALOG))for(const [subcategory,names] of Object.entries(groups))for(const label of names){if(!catalogue.has(amenityKey(label)))catalogue.set(amenityKey(label),{...amenityDefaults(label),category,group:subcategory})}
+ const save=(rows:AmenityRecord[],newRows:AmenityRecord[])=>{const meta=new Map([...remembered,...newRows,...rows].map(r=>[amenityKey(r.name),r]));if(meta.size>80){setError('Maximum 80 saved amenities. Remove unused custom amenities to add more.');return false}setError('');onChange(rows,[...meta.values()]);return true}
+ const toggle=(r:AmenityRecord)=>{const key=amenityKey(r.name);if(active.has(key)){save(selected.filter(x=>amenityKey(x.name)!==key),[r]);return}const existing=[...remembered,...reference].find(x=>amenityKey(x.name)===key);const row=existing||{...r,popup_only:selected.filter(x=>x.category===r.category&&!x.popup_only).length>=4};save([...selected,row],[row])}
+ const add=(category:string)=>{const label=name.trim();if(!label||catalogue.has(amenityKey(label))){setError('Use a unique name or enable the existing amenity.');return}const r={...amenityDefaults(label),category,group,icon:chosenIcon||amenityDefaults(label).icon,popup_only:selected.filter(x=>x.category===category&&!x.popup_only).length>=4};if(save([...selected,r],[r]))setAdding('')}
+ const preset=(r:AmenityRecord)=>reference.some(x=>amenityKey(x.name)===amenityKey(r.name))||Object.values(AMENITY_CATALOG).some(g=>Object.values(g).flat().some(n=>amenityKey(n)===amenityKey(r.name)))
+ return <div className="accom-fields-group ae-compact-entries"><label>Search amenities<input type="search" placeholder="Search amenities…" value={search} onChange={e=>setSearch(e.target.value)}/></label>{error&&<p className="error" role="alert">{error}</p>}
+ {(['special','bills','common'] as const).map(category=>{const title=category==='special'?'Special Amenities':category==='bills'?'Bills Included':'Common Amenities';const records=[...catalogue.values()].filter(r=>r.category===category);const groups=[...new Set([...records.map(r=>r.group),...Object.keys(AMENITY_CATALOG[category])])];return <section className="ae-amenity-editor" key={category} aria-label={title}>
+ <div className="repeater-heading"><span><strong>{title}</strong> <small>({selected.filter(r=>r.category===category).length} selected)</small></span><button className="outline ae-add-plus" type="button" aria-label={'Add '+title.toLowerCase()+' amenity'} onClick={()=>{setAdding(adding===category?'':category);setName('');setGroup(groups[0]);setChosenIcon('');setError('')}}><Plus size={18}/></button></div>
+ {adding===category&&<div style={{display:'grid',gap:10,padding:'12px 0'}}><div className="form-grid"><label>Amenity name<input maxLength={350} value={name} onChange={e=>setName(e.target.value)}/></label><label>Subcategory<select value={group} onChange={e=>setGroup(e.target.value)}>{groups.map(g=><option key={g}>{g}</option>)}</select></label></div><IconPicker value={chosenIcon||undefined} fallback={amenityDefaults(name).icon} onChange={setChosenIcon}/><div style={{display:'flex',gap:8,justifyContent:'flex-end'}}><button type="button" className="outline" onClick={()=>setAdding('')}>Cancel</button><button type="button" className="primary" disabled={!name.trim()} onClick={()=>add(category)}>Add amenity</button></div></div>}
+ {groups.map(g=>{const items=records.filter(r=>r.group===g&&(r.name+' '+g+' '+title).toLowerCase().includes(search.trim().toLowerCase()));return items.length?<div key={g} style={{marginTop:16}}><strong style={{display:'block',marginBottom:8,fontSize:13}}>{g}</strong><div className="form-grid" style={{gap:'8px 20px'}}>{items.map(r=>{const key=amenityKey(r.name),row=active.get(key);return <div key={key} style={{padding:'7px 0',borderBottom:'1px solid #efebe8',minWidth:0}}><div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}><span style={{fontSize:14,overflowWrap:'anywhere'}}>{r.name}</span><div style={{display:'flex',alignItems:'center',gap:6}}>{!row&&!preset(r)&&<button type="button" className="outline tiny" aria-label={'Forget '+r.name} onClick={()=>{setError('');onChange(selected,remembered.filter(x=>amenityKey(x.name)!==key))}}><Trash2 size={14}/></button>}<button type="button" role="switch" aria-label={'Include '+r.name} aria-checked={!!row} className={'ae-gallery-toggle'+(row?' on':'')} onClick={()=>toggle(r)}><span/></button></div></div>{row&&<label style={{fontSize:12,marginTop:6}}>Placement<select aria-label={'Placement for '+r.name} value={row.popup_only?'drawer':'listing'} onChange={e=>{const next={...row,popup_only:e.target.value==='drawer'};save(selected.map(x=>amenityKey(x.name)===key?next:x),[next])}}><option value="listing">Main listing</option><option value="drawer">View more only</option></select></label>}</div>})}</div></div>:null})}
+ </section>})}</div>
+}
+type PropertyPill={name:string;detail:string;icon:string}
+function readPillIcons(raw?:string):Record<string,string>{try{const items=JSON.parse(raw||'[]');return Array.isArray(items)?Object.fromEntries(items.filter(x=>x&&typeof x.name==='string'&&typeof x.icon==='string').map(x=>[x.name,x.icon])):{}}catch{return {}}}
+function PropertyPills({items,onChange}:{items:PropertyPill[];onChange:(rows:PropertyPill[])=>void}){
+ const [adding,setAdding]=useState(false),[label,setLabel]=useState(''),[icon,setIcon]=useState('')
+ const move=(i:number,to:number)=>{if(to<0||to>=items.length)return;const next=[...items];[next[i],next[to]]=[next[to],next[i]];onChange(next)}
+ return <section aria-label="Property highlight pills" style={{display:'grid',gap:10,marginTop:18}}><div className="repeater-heading"><span><strong>Property highlight pills</strong> <small>({items.length}/10)</small></span><button type="button" className="outline ae-add-plus" aria-label="Add highlight pill" disabled={items.length>=10} onClick={()=>{setAdding(!adding);setLabel('');setIcon('')}}><Plus size={18}/></button></div>
+ {items.map((item,i)=><div key={i} style={{display:'grid',gap:7,padding:'8px 0',borderBottom:'1px solid #efebe8'}}><div style={{display:'flex',gap:8,alignItems:'center'}}><div style={{flex:1,minWidth:0}}><input aria-label={'Highlight pill '+(i+1)} maxLength={150} value={item.name} onChange={e=>onChange(items.map((r,j)=>j===i?{...r,name:e.target.value}:r))}/></div><button type="button" className="outline tiny" aria-label={'Move highlight '+(i+1)+' up'} disabled={!i} onClick={()=>move(i,i-1)}><ArrowUp size={15}/></button><button type="button" className="outline tiny" aria-label={'Move highlight '+(i+1)+' down'} disabled={i===items.length-1} onClick={()=>move(i,i+1)}><ArrowDown size={15}/></button><button type="button" className="outline tiny" aria-label={'Remove highlight '+(i+1)} onClick={()=>onChange(items.filter((_,j)=>j!==i))}><Trash2 size={15}/></button></div><IconPicker value={item.icon} onChange={v=>onChange(items.map((r,j)=>j===i?{...r,icon:v}:r))}/></div>)}
+ {adding&&items.length<10&&<div style={{display:'grid',gap:8}}><label>Pill text<input maxLength={150} value={label} onChange={e=>setLabel(e.target.value)} placeholder="e.g. All bills included"/></label><IconPicker value={icon||undefined} fallback={highlightIcon(label)} onChange={setIcon}/><div style={{display:'flex',gap:8,justifyContent:'flex-end'}}><button type="button" className="outline" onClick={()=>setAdding(false)}>Cancel</button><button type="button" className="primary" disabled={!label.trim()||items.some(r=>amenityKey(r.name)===amenityKey(label))} onClick={()=>{onChange([...items,{name:label.trim(),detail:'',icon:icon||highlightIcon(label)}]);setAdding(false)}}>Add pill</button></div></div>}
+ </section>
+}
+
 function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;close:(next?:'Solution'|'Property'|'Category')=>void;saved:()=>void;editRoom:(room:Room|null,property:Property)=>void}){
  const originalTemplateName=source?.is_demo&&!source.published&&/^page\s+\d+$/i.test(source.name)&&source.gallery.some(p=>p.url.startsWith('/api/template-assets/listing2/'))?'iQ Kingston':source?.name||''
  const [form,setForm]=useState({...defaults,...(source||{}),name:originalTemplateName,gallery:singleHighlight(source?.gallery||[])})
@@ -508,10 +537,13 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  function set<K extends keyof typeof defaults>(key:K,value:(typeof defaults)[K]){commitForm({...formRef.current,[key]:value});setSaveNotice('')}
  const extraCopy=(key:string,value:string)=>set('content_overrides',{...formRef.current.content_overrides,[key]:value})
  const amenityItems=amenityRows(form.amenities,form.content_overrides['amenities.meta'])
- const changeAmenities=(rows:AmenityRecord[])=>commitForm({...formRef.current,amenities:rows.map(r=>r.name),content_overrides:{...formRef.current.content_overrides,'amenities.meta':JSON.stringify(rows)}})
+ const changeAmenities=(rows:AmenityRecord[],meta:AmenityRecord[])=>{commitForm({...formRef.current,amenities:rows.map(r=>r.name),content_overrides:{...formRef.current.content_overrides,'amenities.meta':JSON.stringify(meta)}});setSaveNotice('')}
+ const pillIcons=readPillIcons(form.content_overrides['overview.highlight_icons'])
+ const pillItems=form.highlights.map((name,i)=>({name,detail:form.highlight_descriptions[i]||'',icon:pillIcons[name.trim()]||highlightIcon(name)}))
+ const changePills=(rows:PropertyPill[])=>{commitForm({...formRef.current,highlights:rows.map(r=>r.name),highlight_descriptions:rows.map(r=>r.detail),content_overrides:{...formRef.current.content_overrides,'overview.highlight_icons':JSON.stringify(rows.map(r=>({name:r.name.trim(),icon:r.icon})))}});setSaveNotice('')}
  const switchMore=(label:string,checked:boolean,onChange:()=>void)=><div className="ae-inline-visibility"><span>{label}</span><button type="button" role="switch" aria-label={label} aria-checked={checked} className={'ae-gallery-toggle'+(checked?' on':'')} onClick={onChange}><span/></button></div>
  const changeOfferRows=(rows:Offer[])=>set('offers',rows.map((v,i)=>({...v,more:i<4?false:v.more??true})))
- const changeAmenityGroup=(category:string,rows:AmenityRecord[])=>changeAmenities([...amenityItems.filter(r=>r.category!==category),...rows.map((v,i)=>({...v,popup_only:i<4?false:v.popup_only}))])
+
 
  const uploadGallery=async(files:File[],replaceIndex?:number)=>{
   if(!files.length||galleryUploading)return;
@@ -792,27 +824,10 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
            {form.static_sections.includes(item.id)&&<p className="accom-section-static-note">This section is locked by the template. Ask an administrator if it needs changing.</p>}
            <fieldset className="accom-section-lock-fieldset" disabled={form.static_sections.includes(item.id)}><div className="accom-editor-fields-body">
        
-       {activeSection==='top'&&<div className="accom-edit-card-stack">
-        <section className="accom-edit-card" aria-label="Property identity">
-         <header className="accom-edit-card-heading"><div><strong>Property name</strong></div></header>
-         <div className="accom-edit-card-body">
-          <label>Property name<input required minLength={3} value={form.name} onChange={e=>set('name',e.target.value)}/></label>
-         </div>
-        </section>
-        <section className="accom-edit-card" aria-label="Address and location">
-         <header className="accom-edit-card-heading"><div><strong>Address & location</strong></div></header>
-         <div className="accom-edit-card-body">
-          <label>Address<input value={form.address} onChange={e=>set('address',e.target.value)}/></label>
-          <div className="form-grid">
-           <label>City<input value={form.city} onChange={e=>set('city',e.target.value)}/></label>
-           <label>Postcode<input value={form.postcode} onChange={e=>set('postcode',e.target.value)}/></label>
-           <label>Country<input value={form.country} onChange={e=>set('country',e.target.value)}/></label>
-          </div>
-          <NearbyUniversities value={form.university} landmarks={form.landmarks} onChange={v=>set('university',v)}/>
-         </div>
-        </section>
-       </div>}
-       {activeSection==='gallery'&&<div className="ae-simple-gallery">
+       {activeSection==='top'&&<div className="accom-fields-group">
+ <div className="form-grid"><label>Property name<input required minLength={3} value={form.name} onChange={e=>set('name',e.target.value)}/></label><label>Address<input value={form.address} onChange={e=>set('address',e.target.value)}/></label><label>City<input value={form.city} onChange={e=>set('city',e.target.value)}/></label><label>Postcode<input value={form.postcode} onChange={e=>set('postcode',e.target.value)}/></label><label>Country<input value={form.country} onChange={e=>set('country',e.target.value)}/></label></div>
+ <NearbyUniversities value={form.university} landmarks={form.landmarks} onChange={v=>set('university',v)}/></div>}
+ {activeSection==='gallery'&&<div className="ae-simple-gallery">
  <div className="ae-gallery-toolbar"><div><strong>Property photos</strong></div><label className={'ae-gallery-upload outline'+(galleryUploading?' uploading':'')}><Upload size={17}/>{galleryUploading?'Uploading…':'Upload photos'}<input aria-label="Upload photos" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={galleryUploading||busy} onChange={e=>{const files=Array.from(e.currentTarget.files||[]);e.currentTarget.value='';void uploadGallery(files)}}/></label><button type="button" className="outline" disabled={galleryUploading||busy} onClick={()=>set('gallery',[...formRef.current.gallery,{url:'',alt:'',category:'En suites',layout:'regular'}])}><Plus size={16}/> Add image link</button></div>
  {form.gallery.length?<div className="ae-gallery-editor-grid">{form.gallery.map((photo,i)=><article key={i} className={'ae-gallery-photo'+(photo.layout==='large'?' is-highlight':'')}>
  <div className="ae-gallery-thumbnail">{absolute(photo.url)?<img src={photo.url} alt={photo.alt||form.name+' '+(photo.category||'photo')} loading="lazy"/>:<span>Photo unavailable</span>}<span className="ae-gallery-photo-number">{String(i+1).padStart(2,'0')}</span><button type="button" className="ae-gallery-remove" title="Remove photo" aria-label={'Remove photo '+(i+1)} disabled={galleryUploading} onClick={()=>set('gallery',formRef.current.gallery.filter((_,j)=>j!==i))}><Trash2 size={16}/></button></div>
@@ -822,15 +837,14 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  </div>}
        {activeSection==='overview'&&<div className="accom-fields-group ae-about-single">
  <label>Property description<textarea rows={10} value={form.description} placeholder="Write a description of the property…" onChange={e=>{const current=formRef.current;const overrides={...current.content_overrides};delete overrides['overview.popup_body'];delete overrides['overview.popup_sections'];commitForm({...current,description:e.target.value,content_overrides:overrides});setSaveNotice('')}}/></label>
- </div>}
+ <PropertyPills items={pillItems} onChange={changePills}/>
+</div>}
        {activeSection==='tours'&&<div className="accom-fields-group">
         <label>Virtual tour link<input type="url" value={form.tour_url||''} onChange={e=>set('tour_url',e.target.value)}/></label>
         <p className="accom-fields-help">Main photos are managed in Photo gallery. This section includes the original photo-category and tour copy below.</p>
        </div>}
-       {activeSection==='amenities'&&<div className="accom-fields-group ae-compact-entries">
- {(['special','bills','common'] as const).map(category=>{const rows=amenityItems.filter(r=>r.category===category);const catalog=Object.fromEntries(Object.entries(AMENITY_CATALOG[category]).map(([group,names])=>[group,[...names]]));for(const entry of referenceAmenities.filter(r=>r.category===category)){const group=entry.group||Object.keys(catalog)[0];catalog[group]=[...new Set([...(catalog[group]||[]),entry.name])]}return <div key={category} className="ae-amenity-editor"><RepeatableField<AmenityRecord> autoFirst title={category==='special'?'Special Amenities':category==='bills'?'Bills Included':'Common Amenities'} items={rows} create={()=>({...amenityDefaults(''),category,group:Object.keys(catalog)[0],icon:'check',popup_only:rows.length>=4})} onChange={v=>changeAmenityGroup(category,v)} describe={v=>v.name||'New amenity'} render={(v,change,i)=>{const groups=[...new Set([...Object.keys(catalog),...rows.map(r=>r.group).filter(Boolean)])];const group=v.group||groups[0];const options=[...new Set([...(catalog[group]||[]),...rows.filter(r=>r.group===group).map(r=>r.name).filter(Boolean)])];const preset=Object.values(catalog).flat().includes(v.name);return <><div className="form-grid"><label>Category<select value={group} onChange={e=>change({...v,group:e.target.value})}>{groups.map(g=><option key={g}>{g}</option>)}</select></label><label>Amenity<select value={!v.name?'':preset?v.name:'__custom'} onChange={e=>{const name=e.target.value==='__custom'?'Other amenity':e.target.value;change({...v,name,icon:amenityDefaults(name).icon})}}><option value="" disabled hidden>Select amenity</option><option value="__custom">Write own</option>{[...new Set([...options,...(preset?[v.name]:[])])].filter(n=>n!==v.name||preset).map(n=><option key={n}>{n}</option>)}</select></label></div>{v.name&&!preset&&<label>Amenity name<input value={v.name==='Other amenity'?'':v.name} onChange={e=>change({...v,name:e.target.value||'Other amenity',icon:amenityDefaults(e.target.value).icon})}/></label>}{i>=4&&switchMore('Show under View more amenities',v.popup_only,()=>change({...v,popup_only:!v.popup_only}))}</>}}/></div>})}
- </div>}
-       {activeSection==='rooms'&&<div className="accom-fields-group">
+       {activeSection==='amenities'&&<AmenityCatalogue selected={amenityItems} reference={referenceAmenities} remembered={savedAmenityRows(form.content_overrides['amenities.meta'])} onChange={changeAmenities}/>}
+ {activeSection==='rooms'&&<div className="accom-fields-group">
         {cheapest&&<div className="ae-derived-value"><span>Starting price</span><strong>{linkedPrice}</strong></div>}<div className="accom-room-editor-heading ae-repeat-heading"><div><strong>Room types</strong></div><button type="button" className="outline ae-add-plus" title="Add room type" aria-label="Add room type" disabled={!source||busy} onClick={()=>void openRoomManager(null)}><Plus size={18}/></button></div>
         {editedRooms.length?editedRooms.map(room=><div className="accom-room-editor-row" key={room.id}>
           <div><strong>{room.name}{room.image_layout==='large'&&<span className="ae-room-highlight-tag">Highlight</span>}</strong><small>{room.room_type} · {room.availability}{room.price!==null?' · '+money(room.price,room.currency,room.price_period):''}</small></div>
