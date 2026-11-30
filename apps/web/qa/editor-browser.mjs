@@ -279,6 +279,18 @@ try {
   await closeTools();
   await wifi.click();
   assert.equal(await wifi.getAttribute('aria-checked'),before);
+  await amenityEditor.getByRole('button',{name:'Add common amenities amenity',exact:true}).click();
+  assert.equal(await amenityEditor.locator('.ae-icon-select').count(),0,'Custom amenities do not require icon selection');
+  await amenityEditor.getByRole('button',{name:'Cancel',exact:true}).click();
+  const rules=page.locator('#accom-section-rules');
+  if(await rules.locator('.accom-stack-toggle').getAttribute('aria-expanded')!=='true')await rules.locator('.accom-stack-toggle').click();
+  for(const [label,time] of [['Check-in time','14:00'],['Check-out time','10:30']]){
+    const input=rules.getByLabel(label,{exact:true});
+    assert.equal(await input.getAttribute('type'),'time');
+    await input.fill(time);
+    assert.equal(await input.inputValue(),time);
+  }
+
   assert.equal(await page.getByRole('button',{name:'SEO settings',exact:true}).count(),0,'No SEO shortcut in header');
   await page.locator('.accom-editor-seo-section').scrollIntoViewIfNeeded();
   assert(await page.locator('.accom-editor-seo-section').isVisible(),'SEO section is visible');
