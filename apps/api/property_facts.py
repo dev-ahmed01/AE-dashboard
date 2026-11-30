@@ -27,7 +27,7 @@ class PropertyFacts(BaseModel):
                 raise ValueError('Offer order must contain each standard offer exactly once')
         return value
     check_in: str = Field(default='',max_length=120)
-    check_out: str = Field(default='',max_length=5,pattern=r'^(?:[01]\d|2[0-3]):[0-5]\d$|^
+    check_out: str = Field(default='',max_length=5)
     key_charge: str = Field(default='',max_length=120)
     lockout_charge: str = Field(default='',max_length=120)
     laundry_charge: str = Field(default='',max_length=120)
