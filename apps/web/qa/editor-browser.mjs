@@ -69,6 +69,8 @@ try {
   assert.equal(await page.locator('.ae-linked-data').count(),0,'No duplicate linked data section');
   assert.equal(await page.locator('.accom-editor-right-panel').count(),0,'No permanent preview panel');
   assert.equal(await page.locator('.accom-editor-seo-section').count(),1,'Standalone SEO follows the editor');
+  assert.equal(await page.locator('.ae-seo-preview-note,.ae-seo-noindex').count(),0);
+  assert.equal(await page.getByText('Draft and demonstration pages always remain noindex, nofollow. No Archive is not supported by Google Search.',{exact:true}).count(),0);
   await openTools();
   const preview=await page.locator('.accom-editor-preview').boundingBox();
   assert(preview&&preview.width>=800&&preview.height>=440,'Large modal preview');
@@ -98,6 +100,11 @@ try {
   await closeTools();
   assert.equal(await page.getByRole('textbox',{name:'Address',exact:true}).inputValue(),'15 Wood Street');
   assert.equal(await page.getByRole('textbox',{name:'City',exact:true}).inputValue(),'Kingston upon Thames');
+  await page.getByLabel('Nearby university 1',{exact:true}).fill('Kingston University');
+  await page.getByRole('button',{name:'Add nearby university',exact:true}).click();
+  await page.getByLabel('Nearby university 2',{exact:true}).fill('University of London');
+  assert.equal(await page.getByLabel('Nearby university 1',{exact:true}).inputValue(),'Kingston University');
+  assert.equal(await page.getByLabel('Nearby university 2',{exact:true}).inputValue(),'University of London');
   await page.screenshot({path:'qa/evidence/exact-master-draft-preview-loaded.png'});
   await page.locator('.accom-editor-head-actions').getByRole('button',{name:'Preview',exact:true}).click();
   const fullFrame=page.locator('iframe[title="Database-connected Property Page"]');

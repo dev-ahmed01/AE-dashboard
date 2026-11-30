@@ -752,3 +752,10 @@
 .ae-room-highlight-control{display:flex;align-items:center;justify-content:space-between;font-weight:600;font-size:14px;padding:12px 0}
 .ae-room-highlight-tag{display:inline-block;margin-left:8px;color:#df2024;font-weight:600;font-size:11px}
 @media(max-width:650px){.ae-room-editor-overlay .drawer-header{padding:16px}.ae-room-editor-overlay .drawer-form{padding:16px 16px 0}.ae-room-editor-overlay .drawer-form .editor-sticky-footer{margin:0 -16px;padding:12px 16px}}
+
+/* Multiple nearby universities, without extra section borders. */
+.ae-nearby-universities{display:grid;gap:9px;margin-top:6px;min-width:0}
+.ae-university-heading,.ae-university-row{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.ae-university-heading strong{font-size:13px;font-weight:600;color:#342d29}
+.ae-university-row input{flex:1;min-width:0;width:100%}
+.ae-university-row>button{flex:none;padding:9px;display:grid;place-items:center}

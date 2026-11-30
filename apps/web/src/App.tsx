@@ -451,6 +451,20 @@ const MASTER_PREVIEW_SELECTOR:Record<string,string> = {
  location:'#location', reviews:'#reviews', enquiry:'.booking-card', offers:'#offers', 'similar-properties':'#similar-properties',
 }
 
+function NearbyUniversities({value,landmarks,onChange}:{value:string;landmarks:Landmark[];onChange:(value:string)=>void}){
+ const split=(s:string)=>s.split(';').map(n=>n.trim()).filter(Boolean)
+ const join=(rows:string[])=>rows.map(n=>n.trim()).filter(Boolean).join('; ')
+ const [rows,setRows]=useState<string[]>(()=>{const names=split(value);return names.length?names:['']})
+ useEffect(()=>{if(join(rows)!==value){const names=split(value);setRows(names.length?names:[''])}},[value])
+ const update=(next:string[])=>{const cleaned=join(next);if(cleaned.length>180)return;setRows(next.length?next:['']);onChange(cleaned)}
+ const options=[...new Set(landmarks.filter(l=>/universit|education|college/i.test(l.category||'')).map(l=>l.name.trim()).filter(Boolean))]
+ return <div className="ae-nearby-universities" role="group" aria-label="Nearby universities">
+  <div className="ae-university-heading"><strong>Nearby universities</strong><button type="button" className="outline ae-add-plus" aria-label="Add nearby university" title="Add nearby university" disabled={rows.some(n=>!n.trim())||join(rows).length>=177} onClick={()=>setRows([...rows,''])}><Plus size={18}/></button></div>
+  <datalist id="ae-nearby-university-options">{options.map(name=><option key={name} value={name}/>)}</datalist>
+  {rows.map((name,i)=><div className="ae-university-row" key={i}><input aria-label={'Nearby university '+(i+1)} list="ae-nearby-university-options" placeholder="University name" value={name} maxLength={Math.max(name.length,180-join(rows.filter((_,j)=>j!==i)).length-(rows.some((n,j)=>j!==i&&n.trim())?2:0))} onChange={e=>update(rows.map((n,j)=>j===i?e.target.value.replaceAll(';',''):n))}/>{rows.length>1&&<button type="button" className="outline" aria-label={'Remove nearby university '+(i+1)} onClick={()=>update(rows.filter((_,j)=>j!==i))}><Trash2 size={16}/></button>}</div>)}
+ </div>
+}
+
 function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;close:(next?:'Solution'|'Property'|'Category')=>void;saved:()=>void;editRoom:(room:Room|null,property:Property)=>void}){
  const originalTemplateName=source?.is_demo&&!source.published&&/^page\s+\d+$/i.test(source.name)&&source.gallery.some(p=>p.url.startsWith('/api/template-assets/listing2/'))?'iQ Kingston':source?.name||''
  const [form,setForm]=useState({...defaults,...(source||{}),name:originalTemplateName,gallery:singleHighlight(source?.gallery||[])})
@@ -792,8 +806,8 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
            <label>City<input value={form.city} onChange={e=>set('city',e.target.value)}/></label>
            <label>Postcode<input value={form.postcode} onChange={e=>set('postcode',e.target.value)}/></label>
            <label>Country<input value={form.country} onChange={e=>set('country',e.target.value)}/></label>
-           <label>Nearby university<input value={form.university} onChange={e=>set('university',e.target.value)}/></label>
           </div>
+          <NearbyUniversities value={form.university} landmarks={form.landmarks} onChange={v=>set('university',v)}/>
          </div>
         </section>
        </div>}
@@ -899,19 +913,19 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
           <label><input type="checkbox" checked={form.noimageindex} onChange={e=>set('noimageindex',e.target.checked)}/> No Image Index</label>
           <label><input type="checkbox" checked={form.nosnippet} onChange={e=>set('nosnippet',e.target.checked)}/> No Snippet</label>
          </div>
-         <small>Draft and demonstration pages always remain noindex, nofollow. No Archive is not supported by Google Search.</small>
+
         </div>
         </div><div className="ae-seo-card"><label className="accom-right-label">Canonical URL (optional)
          <input type="url" value={form.canonical_override} onChange={e=>set('canonical_override',e.target.value)} placeholder="https://example.com/page"/>
          <small>Leave blank for the automatic canonical URL.</small>
         </label>
-        </div></div><div className="ae-seo-card ae-seo-preview"><small className="ae-seo-kicker">03 / LIVE PREVIEW</small><h3>How your page appears</h3>{form.noindex&&<p className="ae-seo-noindex">No Index is selected. This result is a draft illustration only.</p>}<div className="accom-right-search-preview" aria-label="Search result preview">
+        </div></div><div className="ae-seo-card ae-seo-preview"><small className="ae-seo-kicker">03 / LIVE PREVIEW</small><h3>How your page appears</h3><div className="accom-right-search-preview" aria-label="Search result preview">
          <span>Accom by Emlen</span>
          <small>{seoPreviewUrl}</small>
          <strong>{seoPreviewTitle}</strong>
          <p>{form.nosnippet?'Text snippet disabled by the No Snippet rule.':seoPreviewDescription}</p>
         </div>
-       <p className="ae-seo-preview-note">Uses the current unsaved page content. Search engines may display a different result.</p></div></div>
+       </div></div>
       </section>
 
     </div>
