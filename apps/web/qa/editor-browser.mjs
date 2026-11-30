@@ -99,7 +99,7 @@ try {
   assert.equal(await page.locator('.accom-template-sample-note').count(),0);
   await closeTools();
   assert.equal(await page.getByRole('textbox',{name:'Address',exact:true}).inputValue(),'15 Wood Street');
-  assert.equal(await page.getByRole('textbox',{name:'City',exact:true}).inputValue(),'Kingston upon Thames');
+  assert.equal(await page.getByRole('combobox',{name:'City',exact:true}).inputValue(),'Kingston upon Thames');
   await page.getByLabel('Nearby university 1',{exact:true}).fill('Kingston University');
   await page.getByRole('button',{name:'Add nearby university',exact:true}).click();
   await page.getByLabel('Nearby university 2',{exact:true}).fill('University of London');
@@ -214,7 +214,7 @@ try {
   await page.locator('.accom-editor-preview-controls').getByRole('button',{name:'Draft',exact:true}).click();
   await closeTools();
   await page.getByRole('textbox',{name:'Property name'}).fill('Visual QA Updated Residence');
-  await page.getByRole('textbox',{name:'City',exact:true}).fill('Birmingham');
+  await page.getByRole('combobox',{name:'City',exact:true}).fill('Birmingham');
   await page.getByRole('textbox',{name:'Address',exact:true}).fill('10 Example Road');
   await page.getByRole('button',{name:/About property/}).click();
   await page.getByRole('textbox',{name:'Property description'}).fill(
@@ -314,7 +314,7 @@ try {
   await page.getByRole('button',{name:'Add Property'}).click();
   await editor.waitFor({state:'visible',timeout:20000});
   assert.equal(await page.locator('.accom-template-sample-note').count(),0);
-  assert.equal(await page.getByRole('textbox',{name:'City',exact:true}).inputValue(),
+  assert.equal(await page.getByRole('combobox',{name:'City',exact:true}).inputValue(),
     'Kingston upon Thames','The inspected original city must fill the demo field');
   assert.equal(await page.getByRole('textbox',{name:'Address',exact:true}).inputValue(),
     '15 Wood Street','The inspected original address must fill the demo field');
@@ -360,7 +360,7 @@ try {
   await page.getByRole('button',{name:'Add Property'}).click();
   await editor.waitFor({state:'visible',timeout:20000});
   assert.equal(await page.getByRole('textbox',{name:'Property name',exact:true}).inputValue(),'Clean QA Residence');
-  assert.equal(await page.getByRole('textbox',{name:'City',exact:true}).inputValue(),'');
+  assert.equal(await page.getByRole('combobox',{name:'City',exact:true}).inputValue(),'');
   await openTools();
   await page.waitForFunction(()=>document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelector('h1')?.textContent==='Clean QA Residence',null,{timeout:20000});
   assert.equal(await page.frameLocator('iframe[title="Live property page visual preview"]').locator('#weGalGrid img').count(),0);
