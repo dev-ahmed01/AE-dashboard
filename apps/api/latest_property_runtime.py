@@ -90,7 +90,14 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
     put(s,'.property-heading h1',name);put(s,'.property-address',address);put(s,'.rail-property-name',name)
     put(s,'#property-story-heading','About '+name);put(s,'.about-editorial-lede',p.description)
     photos=[v for v in (p.gallery or []) if IMAGE_URL.fullmatch(str(v.get('url','')))]
-    grid=clear(s,'#weGalGrid');grid['data-count']=str(min(5,len(photos)))
+    # The existing large first tile is the selected Highlight, not an arbitrary upload.
+    highlighted=next((i for i,photo in enumerate(photos) if photo.get('layout')=='large'),None)
+    if highlighted is not None:photos=[photos[highlighted],*photos[:highlighted],*photos[highlighted+1:]]
+    grid=clear(s,'#weGalGrid');grid['data-count']=str(min(5,len(photos)));grid['data-highlight']='true' if highlighted is not None else 'false'
+    if highlighted is None and len(photos)>2:
+        style=s.new_tag('style')
+        style.string='@media(min-width:901px){.accom-we-gallery #weGalGrid[data-highlight="false"]{grid-template-columns:repeat('+str(min(5,len(photos)))+',minmax(0,1fr));grid-template-rows:minmax(0,1fr)}.accom-we-gallery #weGalGrid[data-highlight="false"] .we-tile{grid-row:auto;grid-column:auto;aspect-ratio:auto}}'
+        s.head.append(style)
     for i,photo in enumerate(photos[:5]):
         tile=node(s,grid,'button',type='button',**{'class':'we-tile','style':'--i:'+str(i),'data-photo':str(i),'aria-label':'Open photo '+str(i+1)})
         image(s,tile,photo)

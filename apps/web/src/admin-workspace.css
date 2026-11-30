@@ -681,3 +681,26 @@
 .accom-page-editor .ae-room-rate-input input{width:140px}
 .accom-page-editor .ae-inline-preview{padding:0 16px 16px}
 @media(max-width:650px){.accom-page-editor .accom-stack-toggle{min-height:62px;padding:12px}.accom-page-editor .accom-stack-expanded{padding:12px}.accom-page-editor .ae-room-row-actions{justify-content:flex-start}.accom-page-editor .ae-room-rate-input input{width:100%}}
+
+/* Simple upload-first property gallery */
+.ae-simple-gallery{display:grid;gap:16px}
+.ae-gallery-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ae-gallery-toolbar>div{display:grid;gap:4px}
+.ae-gallery-toolbar strong{font-size:16px}.ae-gallery-toolbar small{font-size:12px;color:#827975}
+.accom-page-editor .ae-gallery-upload{display:inline-flex;align-items:center;justify-content:center;gap:8px;position:relative;min-height:42px;padding:10px 15px;background:#ed2024;color:#fff!important;border:1px solid #ed2024;border-radius:10px;cursor:pointer;font-weight:700}
+.ae-gallery-upload input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.ae-gallery-upload:focus-within{outline:2px solid #161616;outline-offset:2px}.ae-gallery-upload.uploading{opacity:.65}
+.ae-gallery-editor-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:14px}
+.ae-gallery-photo{min-width:0;border:1px solid #e6e1dd;border-radius:12px;overflow:hidden;background:white}
+.ae-gallery-photo.is-highlight{border-color:#ed2024}
+.ae-gallery-thumbnail{position:relative;aspect-ratio:16/10;background:#f2efec;display:grid;place-items:center;overflow:hidden}
+.ae-gallery-thumbnail img{width:100%;height:100%;object-fit:cover;display:block}
+.ae-gallery-photo-number,.ae-gallery-remove{position:absolute;top:9px;background:#fff;border-radius:7px;padding:5px 8px;color:#161616;font-size:11px;font-weight:700}
+.ae-gallery-photo-number{left:9px}.ae-gallery-remove{right:9px;display:grid;place-items:center;border:0;cursor:pointer}
+.ae-gallery-photo-controls{display:grid;gap:10px;padding:12px}
+.ae-gallery-highlight-row{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600}
+.ae-gallery-toggle{position:relative;width:42px;height:24px;border:0;border-radius:20px;background:#d7d3cf;padding:3px;cursor:pointer;flex:none}
+.ae-gallery-toggle span{display:block;width:18px;height:18px;border-radius:50%;background:white;transition:transform .15s}
+.ae-gallery-toggle.on{background:#ed2024}.ae-gallery-toggle.on span{transform:translateX(18px)}
+.ae-gallery-empty{display:grid;justify-items:center;gap:8px;padding:36px 12px;border:1px dashed #d8d2ce;border-radius:12px;background:#faf9f8;color:#80756f}
+.ae-gallery-empty strong{color:#161616}

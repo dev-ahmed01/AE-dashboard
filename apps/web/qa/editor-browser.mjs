@@ -216,15 +216,17 @@ try {
   await closeTools();
 
   await page.getByRole('button',{name:/Photo gallery/}).click();
-  await page.locator('.accom-stack-expanded').getByRole('button',{name:'Add another'}).click();
-  await page.getByPlaceholder('https://example.com/photo.webp or upload below').last().fill('/accom-template/assets/ensuite.webp');
-  await page.getByPlaceholder('Describe the actual image').last().fill('Illustrative accommodation interior');
-  await page.locator('.accom-stack-expanded .image-layout-switch').getByRole('button',{name:'Large'}).last().click();
+  await page.getByLabel('Upload photos',{exact:true}).setInputFiles(resolve('public/accom-template/assets/ensuite.webp'));
+  await page.locator('.ae-gallery-photo').nth(5).waitFor({timeout:20000});
+  await page.getByRole('combobox',{name:'Photo 6 category'}).selectOption('Studios');
+  await page.getByRole('switch',{name:'Highlight photo 6'}).click();
+  assert.equal(await page.locator('.ae-gallery-toggle[aria-checked="true"]').count(),1);
+  const highlightedUrl=await page.locator('.ae-gallery-photo.is-highlight img').getAttribute('src');
   await openTools();
-  await page.waitForFunction(()=>{
+  await page.waitForFunction(expected=>{
     const frame=document.querySelector('iframe[title="Live property page visual preview"]');
-    return frame?.contentDocument?.querySelector('#weGalGrid img')?.getAttribute('src')==='/api/template-assets/listing2/1';
-  },null,{timeout:20000});
+    return frame?.contentDocument?.querySelector('#weGalGrid img')?.getAttribute('src')===expected;
+  },highlightedUrl,{timeout:20000});
   await page.screenshot({path:'qa/evidence/editor-desktop.png'});
   await closeTools();
   assert.equal(await page.getByRole('button',{name:'Visual editor',exact:true}).count(),0,'Visual editor shortcut removed');
@@ -310,7 +312,7 @@ try {
   await page.screenshot({path:'qa/evidence/demo-identity-prefilled.png'});
   await closeTools();
   await page.getByRole('button',{name:/Photo gallery/}).click();
-  assert.equal(await page.locator('.accom-stack-expanded .repeater-group .repeater-item').count(),5,
+  assert.equal(await page.locator('.ae-gallery-photo').count(),5,
     'Five exact template photos must be ready to edit');
   await page.screenshot({path:'qa/evidence/demo-gallery-prefilled.png'});
   await page.getByRole('button',{name:/About property/}).click();

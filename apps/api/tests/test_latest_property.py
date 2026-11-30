@@ -186,3 +186,23 @@ def test_inline_linked_room_prices_saved_atomically(client):
     assert stale.status_code==409,stale.text
     after=client.get(path+'/latest-preview',headers=auth)
     assert '10 Example Road' in after.text and 'Must not save' not in after.text
+
+
+def test_gallery_highlight_and_category_navigation(client):
+    auth=sign_in(client)
+    p=draft(client,auth,name='Gallery highlight residence')
+    gallery=[
+        {'url':'/accom-template/assets/ensuite.webp','category':'En suites','layout':'regular'},
+        {'url':'/accom-template/assets/studio.webp','category':'Studios','layout':'large'},
+        {'url':'/accom-template/assets/lounge.webp','category':'Shared spaces','layout':'large'},
+    ]
+    response=client.patch('/api/admin/properties/'+str(p['id']),headers=auth,json={**p,'gallery':gallery})
+    assert response.status_code==200,response.text
+    assert [photo['layout'] for photo in response.json()['gallery']]==['regular','large','regular']
+    preview=client.get('/api/admin/properties/'+str(p['id'])+'/latest-preview',headers=auth)
+    assert preview.status_code==200,preview.text[:200]
+    soup=BeautifulSoup(preview.text,'html.parser')
+    assert soup.select_one('#weGalGrid img')['src']==gallery[1]['url']
+    assert soup.select_one('#weGalGrid')['data-highlight']=='true'
+    assert {button.get_text(strip=True) for button in soup.select('#gDock button')}=={'All photos','En suites','Studios','Shared spaces'}
+    assert {button.get_text(strip=True) for button in soup.select('[data-gallery-category]')}=={'All photos','En suites','Studios','Shared spaces'}

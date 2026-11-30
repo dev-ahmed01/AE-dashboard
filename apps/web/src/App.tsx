@@ -13,6 +13,8 @@ type Room={id:number;property_id:number;name:string;room_type:string;details:str
 type Pair={question:string;answer:string;popup?:string}
 type Landmark={name:string;detail:string;category?:string;icon?:string}
 type Media={url:string;alt:string;category?:string;layout?:'regular'|'large'}
+const GALLERY_CATEGORIES=['En suites','Studios','Shared spaces','Exterior','Rooms','Private rooms','Bathrooms','Kitchen','Other']
+function singleHighlight(photos:Media[]):Media[]{let found=false;return photos.map(photo=>{const large=photo.layout==='large'&&!found;if(large)found=true;return {...photo,layout:large?'large':'regular'}})}
 type MasterField={key:string;section:string;kind:'text'|'textarea'|'cta_label'|'cta_link'|'image'|'image_alt';label:string;group:string;value:string}
 type MasterSection={id:string;title:string;fields:MasterField[]}
 type Property={id:number;name:string;slug:string;city:string;country:string;address:string;postcode:string;university:string;description:string;gallery:Media[];content_overrides?:Record<string,string>;visual_styles?:VisualStyles;custom_layers?:CustomLayer[];published_version?:number|null;has_unpublished_changes?:boolean;published:boolean;archived:boolean;is_demo?:boolean;edit_version:number;price_note?:string;verified_at:string|null;from_price:number|null;currency:string;price_period:string;highlights?:string[];highlight_descriptions?:string[];amenities?:string[];policies?:Pair[];payment_policies?:Pair[];ambassadors?:Ambassador[];section_order?:string[];faq?:Pair[];landmarks?:Landmark[];floorplans?:Media[];tour_url?:string;offers?:Offer[];reviews?:{name:string;quote:string;source_url:string}[];review_source_url?:string;review_score?:number|null;review_count?:number|null;seo_title?:string;meta_description?:string;noindex?:boolean;nofollow?:boolean;noarchive?:boolean;noimageindex?:boolean;nosnippet?:boolean;static_sections?:string[];canonical_override?:string;rooms?:Room[]}
@@ -443,9 +445,10 @@ const MASTER_PREVIEW_SELECTOR:Record<string,string> = {
 
 function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;close:(next?:'Solution'|'Property'|'Category')=>void;saved:()=>void;editRoom:(room:Room|null,property:Property)=>void}){
  const originalTemplateName=source?.is_demo&&!source.published&&/^page\s+\d+$/i.test(source.name)&&source.gallery.some(p=>p.url.startsWith('/api/template-assets/listing2/'))?'iQ Kingston':source?.name||''
- const [form,setForm]=useState({...defaults,...(source||{}),name:originalTemplateName,gallery:(source?.gallery||[]).map((photo,i):Media=>({...photo,layout:photo.layout||(i===0?'large':'regular')}))})
+ const [form,setForm]=useState({...defaults,...(source||{}),name:originalTemplateName,gallery:singleHighlight(source?.gallery||[])})
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
  const [activeSection,setActiveSection]=useState('top')
+ const [galleryUploading,setGalleryUploading]=useState(false)
  const [toolsOpen,setToolsOpen]=useState(false)
  const [editorNavOpen,setEditorNavOpen]=useState(false)
  const [frameLoaded,setFrameLoaded]=useState('')
@@ -481,6 +484,23 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
  const popupSections=(()=>{try{const rows=JSON.parse(form.content_overrides['overview.popup_sections']||'null');if(Array.isArray(rows))return rows as {heading:string;body:string}[]}catch{}const body=form.content_overrides['overview.popup_body'];return body?[{heading:'',body}]:[]})()
  const amenityItems=amenityRows(form.amenities,form.content_overrides['amenities.meta'])
  const changeAmenities=(rows:AmenityRecord[])=>commitForm({...formRef.current,amenities:rows.map(r=>r.name),content_overrides:{...formRef.current.content_overrides,'amenities.meta':JSON.stringify(rows)}})
+ const uploadGallery=async(files:File[])=>{
+  if(!files.length||galleryUploading)return;
+  setGalleryUploading(true);setError('');
+  try{
+   for(const file of files){
+    try{
+     const url=await uploadPhoto(file);
+     const current=formRef.current;
+     commitForm({...current,gallery:[...current.gallery,{url,alt:'',category:'En suites',layout:'regular'}]});
+    }catch(err){setError('Could not upload '+file.name+': '+(err as Error).message)}
+   }
+  }finally{setGalleryUploading(false)}
+ }
+ const updateGalleryPhoto=(index:number,patch:Partial<Media>)=>{
+  const current=formRef.current;
+  set('gallery',current.gallery.map((p,i)=>i===index?{...p,...patch}:patch.layout==='large'?{...p,layout:'regular'}:p))
+ }
  const media=(item:Media,change:(v:Media)=>void,group:string)=> <div className="repeater-photo-fields">
    <label>Image URL<input placeholder="https://example.com/photo.webp or upload below" value={item.url} onChange={e=>change({...item,url:e.target.value})}/></label><label>Or upload a photo (JPG, PNG, WebP)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={async e=>{const f=e.target.files?.[0];if(!f)return;try{const url=await uploadPhoto(f);change({...item,url})}catch(err){setError((err as Error).message)}}}/></label>
    <label>Alt text<input placeholder="Describe the actual image" value={item.alt||''} onChange={e=>change({...item,alt:e.target.value})}/></label>
@@ -502,7 +522,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
   const highlights=form.highlights.map((title,i)=>({title:trimmed(title),detail:trimmed(form.highlight_descriptions[i]||'')})).filter(v=>v.title)
   const data={...form,
    highlights:highlights.map(v=>v.title),highlight_descriptions:highlights.map(v=>v.detail),amenities:form.amenities.map(trimmed).filter(Boolean),
-   gallery:form.gallery.filter(p=>p.url.trim()).map(p=>({...p,url:p.url.trim(),alt:p.alt?.trim()||form.name+' accommodation photo',layout:p.layout||'regular'})),
+   gallery:singleHighlight(form.gallery.filter(p=>p.url.trim()).map(p=>({...p,url:p.url.trim(),alt:p.alt?.trim()||form.name+' – '+(p.category||'property photo')}))),
    floorplans:form.floorplans.filter(p=>p.url.trim()).map(p=>({...p,url:p.url.trim(),alt:p.alt?.trim()||'Floor plan',layout:p.layout||'regular'})),
    faq:form.faq.filter(p=>p.question.trim()||p.answer.trim()),policies:form.policies.filter(p=>p.question.trim()||p.answer.trim()),payment_policies:form.payment_policies.filter(p=>p.question.trim()||p.answer.trim()),ambassadors:form.ambassadors.filter(p=>p.title.trim()||p.description.trim()),
    landmarks:form.landmarks.filter(p=>p.name.trim()||p.detail.trim()),offers:form.offers.filter(p=>p.title.trim()||p.description.trim()).map(({valid_until,...p})=>p),
@@ -569,7 +589,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
      ;(updated as Record<string,unknown>)[key]=next
     }
    }
-   return {...updated,content_overrides:{...(sample.content_overrides as Record<string,string>||{}),...updated.content_overrides},is_demo:true,noindex:true}
+   return {...updated,gallery:singleHighlight(updated.gallery),content_overrides:{...(sample.content_overrides as Record<string,string>||{}),...updated.content_overrides},is_demo:true,noindex:true}
   })
   setSaveNotice('')
  }
@@ -709,7 +729,7 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
       <span className={'accom-editor-saving-state '+(dirty?'unsaved':'')}>{busy?'Saving…':dirty?'Unsaved changes':'Saved'}</span>
 
       <button type="button" className="outline" onClick={source?.id?openLatestPreview:openFullPreview} disabled={!source?.id&&!previewHtml}> <ImageIcon size={15}/> Preview</button><button type="button" className="outline" disabled={!source?.id||exportingDraft} onClick={downloadDraft}><Download size={15}/> {exportingDraft?"Exporting…":"HTML"}</button>
-      <button type="submit" form="accom-property-edit-form" className="primary" disabled={busy}><Check size={15}/>{busy?'Saving…':'Save draft'}</button>
+      <button type="submit" form="accom-property-edit-form" className="primary" disabled={busy||galleryUploading}><Check size={15}/>{busy?'Saving…':'Save draft'}</button>
     </div>
    </header>
    {error&&<p className="error accom-editor-inline-error" role="alert">{error}</p>}
@@ -751,14 +771,14 @@ function PropertyEditor({source,close,saved,editRoom}:{source:Property|null;clos
          </div>
         </section>
        </div>}
-       {activeSection==='gallery'&&<div className="accom-edit-card-stack">
-        <section className="accom-edit-card" aria-label="Gallery images">
-         <header className="accom-edit-card-heading"><span className="accom-edit-card-number">01</span><div><strong>Property photo gallery</strong><p>Each picture has its own image, alt text, category and tile size.</p></div></header>
-         <div className="accom-edit-card-body">
-          <RepeatableField title="Gallery photos" items={form.gallery} create={()=>({url:'',alt:'',category:'Rooms',layout:'regular' as const})} onChange={v=>set('gallery',v)} describe={(v,i)=>v.alt||v.category||('Picture '+(i+1))} help="Use approved photos. Regular or Large controls the five-tile gallery layout." render={(item,change)=>media(item,change,'Property')}/>
-         </div>
-        <div className="ae-inline-preview"><button type="button" className="outline tiny" onClick={()=>inspectPopup('gallery')}>Preview gallery popup</button></div></section>
-       </div>}
+       {activeSection==='gallery'&&<div className="ae-simple-gallery">
+ <div className="ae-gallery-toolbar"><div><strong>Property photos</strong><small>Upload photos, choose a category and mark one as Highlight.</small></div><label className={'ae-gallery-upload outline'+(galleryUploading?' uploading':'')}><Upload size={17}/>{galleryUploading?'Uploading…':'Upload photos'}<input aria-label="Upload photos" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={galleryUploading||busy} onChange={e=>{const files=Array.from(e.currentTarget.files||[]);e.currentTarget.value='';void uploadGallery(files)}}/></label></div>
+ {form.gallery.length?<div className="ae-gallery-editor-grid">{form.gallery.map((photo,i)=><article key={i} className={'ae-gallery-photo'+(photo.layout==='large'?' is-highlight':'')}>
+ <div className="ae-gallery-thumbnail">{absolute(photo.url)?<img src={photo.url} alt={photo.alt||form.name+' '+(photo.category||'photo')} loading="lazy"/>:<span>Photo unavailable</span>}<span className="ae-gallery-photo-number">{String(i+1).padStart(2,'0')}</span><button type="button" className="ae-gallery-remove" title="Remove photo" aria-label={'Remove photo '+(i+1)} disabled={galleryUploading} onClick={()=>set('gallery',formRef.current.gallery.filter((_,j)=>j!==i))}><Trash2 size={16}/></button></div>
+ <div className="ae-gallery-photo-controls"><label>Category<select aria-label={'Photo '+(i+1)+' category'} value={photo.category||'Other'} onChange={e=>updateGalleryPhoto(i,{category:e.target.value})}>{[...new Set([...GALLERY_CATEGORIES,photo.category||'Other'])].map(category=><option key={category}>{category}</option>)}</select></label>
+ <div className="ae-gallery-highlight-row"><span>{photo.layout==='large'?'Highlight':'Regular'}</span><button type="button" role="switch" aria-label={'Highlight photo '+(i+1)} aria-checked={photo.layout==='large'} className={'ae-gallery-toggle'+(photo.layout==='large'?' on':'')} onClick={()=>updateGalleryPhoto(i,{layout:photo.layout==='large'?'regular':'large'})}><span/></button></div></div>
+ </article>)}</div>:<div className="ae-gallery-empty"><ImageIcon size={32}/><strong>No photos uploaded</strong><small>Use Upload photos to add JPG, PNG or WebP files.</small></div>}
+ </div>}
        {activeSection==='overview'&&<div className="accom-fields-group">
         <label>Overview / property description<textarea rows={4} value={form.description} onChange={e=>set('description',e.target.value)}/></label>
         <div className="ae-popup-fields"><strong>About · View more</strong><small>Add extra information only if needed. The property name is used automatically.</small><RepeatableField<{heading:string;body:string}> title="About details (optional)" items={popupSections} create={()=>({heading:'',body:''})} onChange={v=>set('content_overrides',{...formRef.current.content_overrides,'overview.popup_body':'','overview.popup_sections':JSON.stringify(v)})} describe={v=>v.heading||'Content section'} render={(v,change)=><><label>Heading (optional)<input value={v.heading} onChange={e=>change({...v,heading:e.target.value})}/></label><label>Details<textarea rows={4} value={v.body} onChange={e=>change({...v,body:e.target.value})}/></label></>}/><button type="button" className="outline" onClick={()=>inspectPopup('about')}>Preview popup</button></div>

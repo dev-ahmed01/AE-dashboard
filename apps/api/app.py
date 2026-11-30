@@ -579,6 +579,16 @@ class PropertyInput(BaseModel):
     faq: list[PairInput] = Field(default_factory=list)
     landmarks: list[LandmarkInput] = Field(default_factory=list)
     gallery: list[MediaInput] = Field(default_factory=list)
+
+    @field_validator('gallery')
+    @classmethod
+    def one_gallery_highlight(cls, value):
+        selected=False
+        for photo in value:
+            if photo.layout=='large':
+                if selected:photo.layout='regular'
+                selected=True
+        return value
     floorplans: list[MediaInput] = Field(default_factory=list)
     tour_url: str = ''
     offers: list[OfferInput] = Field(default_factory=list)
