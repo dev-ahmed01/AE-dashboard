@@ -262,6 +262,7 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
         node(s,wrap,'button','Ask about ambassadors',type='button',**{'class':'primary-button','data-enquire':'','data-offer':'Ambassador programme'})
     else:remove(s,'#ambassadors,a[href="#ambassadors"]')
     roomlist=clear(s,'#roomList');rooms=[r for r in data.get('rooms',[]) if r.get('active') and r.get('availability')!='unavailable']
+    rooms.sort(key=lambda room: room.get('image_layout')!='large')
     filters=clear(s,'.room-filter')
     for value in ['all']+sorted({r['room_type'] for r in rooms}):node(s,filters,'button','All rooms' if value=='all' else value,type='button',**{'data-room-filter':value,'class':'selected' if value=='all' else '','aria-pressed':'true' if value=='all' else 'false'})
     room_details=[]

@@ -1300,6 +1300,8 @@ def add_room(id:int,data:RoomInput,user:User=Depends(require_admin),db:Session=D
     changed=db.execute(update(Property).where(Property.id==id,Property.edit_version==data.parent_edit_version).values(edit_version=data.parent_edit_version+1))
     if not changed.rowcount:db.rollback();raise HTTPException(409,'Listing was changed. Reload the page before adding a room.')
     d=_as_db(data)
+    if data.image_layout=='large':
+        db.execute(update(Room).where(Room.property_id==id,Room.image_layout=='large').values(image_layout='regular',edit_version=Room.edit_version+1))
     r=Room(property_id=id,**d);db.add(r);db.flush();log(db,user,'room.create',str(r.id));db.commit();return room_json(r)
 
 @app.patch('/api/admin/rooms/{id}')
@@ -1316,6 +1318,8 @@ def update_room(id:int,data:RoomInput,user:User=Depends(require_admin),db:Sessio
     d=_as_db(data);d['edit_version']=data.edit_version+1
     changed=db.execute(update(Room).where(Room.id==id,Room.edit_version==data.edit_version).values(**d))
     if not changed.rowcount:db.rollback();raise HTTPException(409,'Another editor modified this room. Reload before saving.')
+    if data.image_layout=='large':
+        db.execute(update(Room).where(Room.property_id==p.id,Room.id!=id,Room.image_layout=='large').values(image_layout='regular',edit_version=Room.edit_version+1))
     log(db,user,'room.update',str(id));db.commit();db.expire_all();return room_json(db.get(Room,id))
 
 @app.post('/api/admin/properties/{id}/publish')

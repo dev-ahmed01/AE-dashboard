@@ -363,9 +363,10 @@ try {
   assert.equal(await roomEditor.getByLabel('Bathroom').inputValue(),'Private');
   assert.equal(await roomEditor.getByLabel('Kitchen').inputValue(),'Private');
   await roomEditor.getByLabel('Room category').selectOption('En suite');
-  await roomEditor.getByRole('button',{name:'Add tenancy',exact:true}).click();
-  assert.equal(await roomEditor.locator('.tenancy-edit-card').count(),1);
-  await roomEditor.getByRole('button',{name:'Remove tenancy 1'}).click();
+  assert.equal(await roomEditor.getByRole('button',{name:'Add tenancy',exact:true}).count(),0);
+  assert.equal(await roomEditor.getByLabel('Rate source URL').count(),0);
+  await roomEditor.getByRole('switch',{name:'Highlight room'}).click();
+  assert.equal(await roomEditor.getByRole('switch',{name:'Highlight room'}).getAttribute('aria-checked'),'true');
   await roomEditor.getByRole('button',{name:'Save room',exact:true}).click();
   await roomEditor.waitFor({state:'hidden',timeout:20000});
   await editor.waitFor({state:'visible',timeout:20000});

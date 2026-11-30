@@ -725,3 +725,30 @@
 .accom-page-editor .ae-walk-input{display:flex;align-items:center;gap:10px}
 .accom-page-editor .ae-walk-input input{min-width:0;flex:1}
 .accom-page-editor .ae-walk-input span{white-space:nowrap;font-size:13px;font-weight:600}
+
+/* Flatten property input groups: one section outline, simple row separators. */
+.accom-page-editor .accom-editor-fields-body>.accom-fields-group,
+.accom-page-editor .accom-fields-group .ae-amenity-editor,
+.accom-page-editor .accom-editor-fields-body .repeater-group,
+.accom-page-editor .accom-editor-fields-body .accom-edit-card{
+ border:0;box-shadow:none;background:transparent;padding:0;border-radius:0;margin:0;
+}
+.accom-page-editor .accom-editor-fields-body .repeater-heading{background:#f6f3f0;padding:10px 14px;border-radius:8px;min-height:46px}
+.accom-page-editor .accom-editor-fields-body .repeater-items{margin-top:0;gap:0}
+.accom-page-editor .accom-editor-fields-body .repeater-item{border:0;border-bottom:1px solid #eee9e5;border-radius:0;background:transparent;box-shadow:none;padding:14px 0}
+.accom-page-editor .accom-editor-fields-body .repeater-item:last-child{border-bottom:0;padding-bottom:4px}
+.accom-page-editor .accom-editor-fields-body .repeater-item-head{padding:0 0 10px}
+.accom-page-editor .accom-editor-fields-body .repeater-fields{padding:0}
+.accom-page-editor .accom-editor-fields-body .ae-amenity-editor+.ae-amenity-editor{margin-top:14px}
+.accom-page-editor .accom-editor-fields-body .accom-edit-card-heading{border:0;border-radius:8px;background:#f6f3f0;padding:10px 14px}
+.accom-page-editor .accom-editor-fields-body .accom-edit-card-body{padding:12px 0 0}
+.accom-page-editor .accom-editor-fields-body .ae-derived-value{border:0}
+.ae-room-editor-overlay .drawer{display:flex;flex-direction:column;width:min(680px,100%);height:100%;padding:0;overflow:hidden}
+.ae-room-editor-overlay .drawer-header{position:static;flex:none;padding:20px 28px;align-items:center}
+.ae-room-editor-overlay .drawer-header h2{margin:0;font-size:23px}
+.ae-room-editor-overlay .drawer-form{display:flex;flex-direction:column;flex:1;min-height:0;overflow-y:auto;padding:20px 28px 0;gap:16px;margin:0}
+.ae-room-editor-overlay .drawer-form>.form-grid{gap:14px}
+.ae-room-editor-overlay .drawer-form .editor-sticky-footer{position:sticky;bottom:0;right:auto;width:auto;margin:0 -28px;padding:14px 28px;flex-shrink:0;background:white;border-top:1px solid #eee;box-shadow:0 -4px 14px #00000008}
+.ae-room-highlight-control{display:flex;align-items:center;justify-content:space-between;font-weight:600;font-size:14px;padding:12px 0}
+.ae-room-highlight-tag{display:inline-block;margin-left:8px;color:#df2024;font-weight:600;font-size:11px}
+@media(max-width:650px){.ae-room-editor-overlay .drawer-header{padding:16px}.ae-room-editor-overlay .drawer-form{padding:16px 16px 0}.ae-room-editor-overlay .drawer-form .editor-sticky-footer{margin:0 -16px;padding:12px 16px}}

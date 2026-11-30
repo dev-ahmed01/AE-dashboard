@@ -221,3 +221,23 @@ def test_offer_highlight_and_custom_directions(client):
     assert soup.select_one('#offers .ae-ticket-copy strong').get_text()=='£100 cashback'
     assert soup.select_one('.ae-location-landmark-list a')['href']==landmarks[0]['directions_url']
     assert soup.select_one('#aeV2Landmarks a')['href']==landmarks[0]['directions_url']
+
+
+def test_room_highlight_is_unique_and_first_in_preview(client):
+    auth=sign_in(client)
+    p=draft(client,auth,name='Room highlight residence')
+    base={'name':'First room','room_type':'Studio','image_layout':'large','availability':'available','price':150}
+    first=client.post(f"/api/admin/properties/{p['id']}/rooms",headers=auth,json={**base,'parent_edit_version':p['edit_version']})
+    assert first.status_code==201,first.text
+    second=client.post(f"/api/admin/properties/{p['id']}/rooms",headers=auth,json={**base,'name':'Second room','parent_edit_version':p['edit_version']+1})
+    assert second.status_code==201,second.text
+    stored=next(x for x in client.get('/api/admin/properties',headers=auth).json() if x['id']==p['id'])
+    assert [x['id'] for x in stored['rooms'] if x['image_layout']=='large']==[second.json()['id']]
+    preview=client.get(f"/api/admin/properties/{p['id']}/latest-preview",headers=auth)
+    assert preview.status_code==200
+    assert BeautifulSoup(preview.text,'html.parser').select_one('#roomList [data-room-id]')['data-room-id']==str(second.json()['id'])
+    former=next(x for x in stored['rooms'] if x['id']==first.json()['id'])
+    changed=client.patch(f"/api/admin/rooms/{former['id']}",headers=auth,json={**former,'image_layout':'large','parent_edit_version':stored['edit_version']})
+    assert changed.status_code==200,changed.text
+    stored=next(x for x in client.get('/api/admin/properties',headers=auth).json() if x['id']==p['id'])
+    assert [x['id'] for x in stored['rooms'] if x['image_layout']=='large']==[former['id']]
