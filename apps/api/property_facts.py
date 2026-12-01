@@ -6,6 +6,20 @@ from typing import Literal
 
 class PropertyFacts(BaseModel):
     model_config=ConfigDict(extra='forbid')
+    currency: Literal['','GBP','EUR','USD','INR','AUD','CAD','NZD','AED','SGD'] = ''
+    distance_unit: Literal['','mile','km'] = ''
+    car_parking: Literal['','Not Available','Paid','Included'] = ''
+    outdoor_games: str = Field(default='',max_length=2000)
+    indoor_games: str = Field(default='',max_length=2000)
+    other_special: str = Field(default='',max_length=350)
+    other_common: str = Field(default='',max_length=350)
+    laundry_details: str = Field(default='',max_length=240)
+    bill_wifi: float | None = Field(default=None,ge=0,le=100000000)
+    bill_electricity: float | None = Field(default=None,ge=0,le=100000000)
+    bill_heating: float | None = Field(default=None,ge=0,le=100000000)
+    bill_water: float | None = Field(default=None,ge=0,le=100000000)
+    bill_insurance: float | None = Field(default=None,ge=0,le=100000000)
+    additional_fees: str = Field(default='',max_length=240)
     year: int | None = Field(default=None,ge=1600,le=2100)
     highest_floor: int | None = Field(default=None,ge=0,le=300)
     total_rooms: int | None = Field(default=None,ge=0,le=100000)
@@ -33,7 +47,7 @@ class PropertyFacts(BaseModel):
     laundry_charge: str = Field(default='',max_length=120)
     insurance: Literal['','Included','Not included','Optional'] = ''
     bills: Literal['','All included','Some included','Not included'] = ''
-    cctv: Literal['','Yes','No'] = ''
+    cctv: str = Field(default='',max_length=240)
     staff: str = Field(default='',max_length=240)
     deposit: str = Field(default='',max_length=240)
     instalments: str = Field(default='',max_length=240)
@@ -75,8 +89,9 @@ def validate_facts(key,value):
 def cashback(f):
     values=[f.get('accom_cashback'),f.get('property_cashback')]
     return None if all(v is None for v in values) else round(sum(v or 0 for v in values),2)
-def gbp(value):
-    return '£'+format(value,'.2f').rstrip('0').rstrip('.')
+CURRENCY_SYMBOLS={'GBP':'£','EUR':'€','USD':'$','INR':'₹','AUD':'A$','CAD':'C$','NZD':'NZ$','AED':'AED ','SGD':'S$'}
+def gbp(value,currency='GBP'):
+    return CURRENCY_SYMBOLS.get(currency,currency+' ')+format(value,'.2f').rstrip('0').rstrip('.')
 def property_stats(f):
     return [label for label in [
         'Established '+str(f['year']) if f.get('year') else '',
@@ -100,9 +115,9 @@ def structured_offers(f):
         if amount is None or (amount==0 and not f.get('offer_order')):
             continue
         label,icon=definitions[key]
-        highlighted=gbp(amount)+('/month' if key=='internship_amount' else '')
+        highlighted=gbp(amount,f.get('currency') or 'GBP')+('/month' if key=='internship_amount' else '')
         result.append({'title':label,'description':label+' '+highlighted,'highlight':highlighted,'icon':icon})
     return result
 def structured_policies(f,kind):
-    entries= [('check_in','Check-in time'),('check_out','Check-out time'),('cctv','CCTV'),('staff','Guard / staff')] if kind=='rules' else [('key_charge','Replacement access key'),('lockout_charge','Lockout charge'),('laundry_charge','Laundry charge'),('insurance','Insurance'),('bills','Bills'),('deposit','Security deposit'),('instalments','Instalments'),('payment_methods','Payment methods')]
+    entries= [('check_in','Check-in time'),('check_out','Check-out time'),('cctv','CCTV'),('staff','Guard / staff')] if kind=='rules' else [('key_charge','Replacement access key'),('lockout_charge','Lockout charge'),('laundry_charge','Laundry charge'),('insurance','Insurance'),('bills','Bills'),('deposit','Security deposit'),('instalments','Instalments'),('payment_methods','Mode of payment'),('additional_fees','Additional fees')]
     return [{'question':label,'answer':f[key],'popup':''} for key,label in entries if f.get(key)]

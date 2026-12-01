@@ -100,6 +100,8 @@ try {
   await closeTools();
   assert.equal(await page.getByRole('textbox',{name:'Address',exact:true}).inputValue(),'15 Wood Street');
   assert.equal(await page.getByRole('combobox',{name:'City',exact:true}).inputValue(),'Kingston upon Thames');
+  assert.equal(await page.locator('#accom-section-top').getByRole('combobox',{name:'Currency',exact:true}).count(),1);
+  await page.locator('#accom-section-top').getByRole('combobox',{name:'Distance unit',exact:true}).selectOption('km');
   await page.getByLabel('Nearby university 1',{exact:true}).fill('Kingston University');
   await page.getByRole('button',{name:'Add nearby university',exact:true}).click();
   await page.getByLabel('Nearby university 2',{exact:true}).fill('University of London');
@@ -279,6 +281,17 @@ try {
   await closeTools();
   await wifi.click();
   assert.equal(await wifi.getAttribute('aria-checked'),before);
+  if(before!=='true')await wifi.click();
+  const billValue=amenityEditor.getByRole('spinbutton',{name:'Wi-Fi value',exact:true});
+  await billValue.fill('100');
+  assert.equal(await billValue.inputValue(),'100');
+  await amenityEditor.getByRole('combobox',{name:'Car parking',exact:true}).selectOption('Included');
+  const games=amenityEditor.getByRole('region',{name:'Outdoor games',exact:true});
+  await games.getByRole('button',{name:'Add another'}).click();
+  await games.getByRole('textbox',{name:'Game name'}).last().fill('QA badminton');
+  await games.getByRole('button',{name:'Add another'}).click();
+  await games.getByRole('textbox',{name:'Game name'}).last().fill('QA outdoor chess');
+  assert.equal(await games.getByRole('textbox',{name:'Game name'}).count(),2);
   await amenityEditor.getByRole('button',{name:'Add common amenities amenity',exact:true}).click();
   assert.equal(await amenityEditor.locator('.ae-icon-select').count(),0,'Custom amenities do not require icon selection');
   await amenityEditor.getByRole('button',{name:'Cancel',exact:true}).click();
@@ -291,6 +304,8 @@ try {
     assert.equal(await input.inputValue(),time);
   }
 
+  await rules.getByRole('textbox',{name:'No Visa No Pay',exact:true}).fill('Contact the property for cancellation terms.');
+  await rules.getByRole('textbox',{name:'Guest policy',exact:true}).fill('Guests must sign in.');
   assert.equal(await page.getByRole('button',{name:'SEO settings',exact:true}).count(),0,'No SEO shortcut in header');
   await page.locator('.accom-editor-seo-section').scrollIntoViewIfNeeded();
   assert(await page.locator('.accom-editor-seo-section').isVisible(),'SEO section is visible');
@@ -402,7 +417,11 @@ try {
   assert.equal(await roomEditor.getByLabel('Bathroom',{exact:true}).inputValue(),'Private');
   assert.equal(await roomEditor.getByLabel('Kitchen',{exact:true}).inputValue(),'Private');
   await roomEditor.getByLabel('Room category',{exact:true}).selectOption('En suite');
-  assert.equal(await roomEditor.getByRole('button',{name:'Add tenancy',exact:true}).count(),0);
+  const addTenancy=roomEditor.getByRole('button',{name:'Add tenancy',exact:true});
+  assert.equal(await addTenancy.count(),1);
+  await addTenancy.click();
+  await addTenancy.click();
+  assert.equal(await roomEditor.locator('.tenancy-edit-card').count(),2);
   assert.equal(await roomEditor.getByLabel('Rate source URL').count(),0);
   await roomEditor.getByRole('switch',{name:'Highlight room'}).click();
   assert.equal(await roomEditor.getByRole('switch',{name:'Highlight room'}).getAttribute('aria-checked'),'true');

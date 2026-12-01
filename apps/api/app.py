@@ -523,6 +523,7 @@ class AmbassadorInput(BaseModel):
 
 class LandmarkInput(BaseModel):
     name: str = Field(min_length=2,max_length=200)
+    distance: float | None = Field(default=None,ge=0,le=100000)
     detail: str = Field(default='',max_length=240)
     category: str = Field(default='Other',max_length=100)
     icon: str | None = Field(default=None,max_length=40)

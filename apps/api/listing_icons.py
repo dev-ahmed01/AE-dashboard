@@ -20,3 +20,41 @@ def amenity_records(names,overrides):
         cat,sub,ic=amenity_defaults(name);m=by_name.get(name,{})
         records.append({'name':name,'category':m.get('category') if m.get('category') in ('special','bills','common') else cat,'group':str(m.get('group') or sub)[:100],'icon':m.get('icon') if isinstance(m.get('icon'),str) and m.get('icon') in ICONS else ic,'popup_only':m.get('popup_only') is True})
     return records
+
+def workbook_amenity_records(names,overrides,facts):
+    """Keep saved selections and enrich only the workbook fields explicitly entered."""
+    records=amenity_records(names,overrides)
+    by_name={r['name'].strip().casefold():r for r in records}
+    def add(label,category,group,icon,display=None):
+        key=label.casefold()
+        if key in by_name:
+            if display:by_name[key]['name']=display
+            return
+        row={'name':display or label,'category':category,'group':group,'icon':icon,'popup_only':False}
+        records.append(row);by_name[key]=row
+    for label,key in [('Wi-Fi','bill_wifi'),('Electricity','bill_electricity'),('Heating','bill_heating'),('Water','bill_water'),('Contents insurance','bill_insurance')]:
+        if label.casefold() in by_name and facts.get(key) is not None:
+            by_name[label.casefold()]['name']=label+' · '+format(facts[key],'g')
+    parking=facts.get('car_parking')
+    if parking=='Not Available':
+        records=[r for r in records if r['name'].casefold()!='car parking']
+    elif parking:
+        add('Car parking','special','Outdoor spaces','check','Car parking · '+parking)
+    for key,label,category,group,ic in [
+        ('laundry_details','Laundry','common','Everyday facilities','laundry'),
+        ('other_special','Other special','special','Other amenities','check'),
+        ('other_common','Other common','common','Other amenities','check'),
+    ]:
+        value=facts.get(key,'').strip()
+        if value:
+            if key.startswith('other_'):add(value,category,group,ic)
+            else:add(label,category,group,ic,label+' · '+value)
+    for key,category,group in [('outdoor_games','special','Outdoor spaces'),('indoor_games','common','Fitness & recreation')]:
+        raw=facts.get(key,'')
+        if not raw:continue
+        try: games=json.loads(raw)
+        except (ValueError,TypeError):games=raw.splitlines()
+        if isinstance(games,list):
+            for game in games:
+                if isinstance(game,str) and game.strip():add(game.strip(),category,group,'gamepad')
+    return records

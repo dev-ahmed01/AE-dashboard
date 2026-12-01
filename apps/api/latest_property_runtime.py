@@ -6,7 +6,7 @@ from decimal import Decimal
 from urllib.parse import quote, urljoin
 import json,re
 from copy import deepcopy
-from listing_icons import icon,amenity_records
+from listing_icons import icon,workbook_amenity_records
 from bs4 import BeautifulSoup
 from page_content import IMAGE_URL,LINK_URL,apply_overrides,apply_visual_styles
 from custom_canvas import render_blocks
@@ -177,7 +177,7 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
     if extra and more_offers:more_offers['data-offers-more']='';more_offers.attrs.pop('aria-controls',None)
     else:remove(s,'#offers .ae-ticket-footer')
     amenities=clear(s,'.amx-groups')
-    records=amenity_records(p.amenities,overrides)
+    records=workbook_amenity_records(p.amenities,overrides,f)
     for cat,title in [('special','Special Amenities'),('bills','Bills Included'),('common','Common Amenities')]:
         entries=[r for r in records if r['category']==cat]
         if not entries:continue
@@ -212,6 +212,11 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
         node(s,frame,'iframe',title='Map of '+name,src='https://maps.google.com/maps?q='+quote(address)+'&z=15&output=embed',loading='lazy',referrerpolicy='no-referrer')
     else:
         empty(s,frame,'Map for '+address if address else 'Enter the property address to display its map.')
+    def landmark_detail(item):
+        distance=item.get('distance')
+        parts=[format(distance,'g')+' '+(f.get('distance_unit') or 'mile')] if isinstance(distance,(int,float)) and distance>=0 else []
+        if item.get('detail'):parts.append(item['detail'])
+        return ' · '.join(parts)
     landmarks=clear(s,'.ae-location-landmark-list')
     for item in p.landmarks or []:
         destination=', '.join(x for x in [item.get('name',''),p.city,p.country] if x)
@@ -223,7 +228,7 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
         icon(s,badge,item.get('icon') or ('graduation' if any(x in kind for x in ('university','college','education')) else 'train' if any(x in kind for x in ('station','rail','transport')) else 'pin'),'pin')
         label=node(s,row,'div',**{'class':'ae-location-landmark-text'})
         node(s,label,'strong',item.get('name',''))
-        node(s,row,'span',item.get('detail',''),**{'class':'ae-location-time'})
+        node(s,row,'span',landmark_detail(item),**{'class':'ae-location-time'})
     if not p.landmarks:empty(s,landmarks,'Ask our team about nearby transport and universities.')
     view_all=s.select_one('#aeLocationViewAll')
     if view_all and p.landmarks:
@@ -244,13 +249,13 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
             url=item.get('directions_url') or ''
             direction=url if url.startswith('https://') and LINK_URL.fullmatch(url) else map_directions(address,destination) if address else ''
             node(s,row,'a',item.get('name',''),href=direction,target='_blank',rel='noopener noreferrer') if direction else node(s,row,'strong',item.get('name',''))
-            node(s,row,'span',item.get('detail',''))
+            node(s,row,'span',landmark_detail(item))
     elif view_all:view_all.decompose()
     rail=clear(s,'.rail-nearby-list');put(s,'.rail-nearby-header strong','Nearby landmarks');put(s,'.rail-nearby-header span','')
     for button in s.select('.save-toggle'):button['aria-label']='Save '+name
     remove(s,'.heading-actions .save-toggle')
     for item in (p.landmarks or [])[:3]:
-        row=node(s,rail,'div',**{'class':'rail-walk-row'});node(s,row,'span','•',**{'class':'rail-walk-marker','aria-hidden':'true'});node(s,row,'span',item.get('name',''));node(s,row,'strong',item.get('detail',''))
+        row=node(s,rail,'div',**{'class':'rail-walk-row'});node(s,row,'span','•',**{'class':'rail-walk-marker','aria-hidden':'true'});node(s,row,'span',item.get('name',''));node(s,row,'strong',landmark_detail(item))
     if not p.landmarks:remove(s,'.rail-nearby')
     ambassadors=getattr(p,'ambassadors',[]) or []
     if ambassadors:
@@ -280,7 +285,7 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
         node(s,body,'p',r.get('details') or r['room_type'],**{'class':'room-description'})
         features=' · '.join(str(v) for v in [r.get('room_type'),r.get('kitchen'),r.get('bathroom'),f"{r['size_sqm']} m²" if r.get('size_sqm') is not None else ''] if v)
         profile=room_facts(overrides,r['id'])
-        extra=[('Floor',profile['floor']),('Bed',profile['bed']),('Desk',profile['desk']),('Kitchen facilities',profile['kitchen_features']),('Dual occupancy',profile['dual_occupancy']),('Deposit',gbp(profile['deposit']) if profile['deposit'] is not None else ''),('Room cashback',gbp(profile['cashback']) if profile['cashback'] is not None else '')]
+        extra=[('Floor',profile['floor']),('Bed',profile['bed']),('Desk',profile['desk']),('Kitchen facilities',profile['kitchen_features']),('Dual occupancy',profile['dual_occupancy']),('Deposit',gbp(profile['deposit'],r['currency']) if profile['deposit'] is not None else ''),('Room cashback',gbp(profile['cashback'],r['currency']) if profile['cashback'] is not None else '')]
         features=' · '.join([features,*[label+': '+value for label,value in extra if value]])
         facts=node(s,body,'div',**{'class':'room-facts'})
         for feature in features.split(' · '):node(s,facts,'span',feature)

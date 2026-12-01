@@ -57,6 +57,10 @@ def _draft_list(key, value):
         for field in expected:
             record[field] = str(item.get(field) or '')[:3500]
         if key=='offers' and isinstance(item.get('more'),bool):record['more']=item['more']
+        if key=='landmarks':
+            distance=item.get('distance')
+            if type(distance) in (int,float) and 0<=distance<=100000:record['distance']=distance
+            record['directions_url']=str(item.get('directions_url') or '')[:2048]
         if any(record.values()):
             result.append(record)
     return result
