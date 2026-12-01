@@ -761,3 +761,31 @@
 .ae-university-row>button{flex:none;padding:9px;display:grid;place-items:center}
 
 .ae-facts-wide{grid-column:1/-1}.ae-fact-fields{gap:14px;margin:8px 0 12px}.ae-contract-summary{display:grid;gap:12px}.ae-contract-summary h3,.accom-page-editor .accom-fields-group>h3{font-size:16px;margin:0 0 6px}.ae-room-editor-overlay .ae-fact-fields{margin:0}
+
+/* Property creation: one approved template and the exact workbook section outline. */
+.ae-property-create{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,320px);gap:20px;align-items:start}
+.ae-property-create-form,.ae-create-sections{min-width:0;padding:24px;display:grid;gap:22px}
+.ae-property-create-form h2,.ae-create-sections h3{margin:0;font-size:23px}
+.ae-property-create-form header p{margin:7px 0 0;color:#736b66;font-size:14px}
+.ae-property-create-form .we-add-field input{width:100%;max-width:none}
+.ae-property-create-form .ae-start-mode{margin:0}
+.ae-create-sections ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.ae-create-sections li{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #eeeae7;font-size:14px;font-weight:600}
+.ae-create-sections li:last-child{border:0}
+.ae-create-sections li span{color:#8a817a;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.ae-create-template-preview{border:1px solid #e8e2de;border-radius:10px;overflow:hidden}
+.ae-create-template-preview summary{padding:14px;cursor:pointer;font-weight:600}
+.ae-create-template-preview iframe{display:block;width:100%;height:470px;border:0;border-top:1px solid #e8e2de}
+.ae-create-template-preview p{padding:12px}
+.ae-side-panel-title{display:none}
+@media(min-width:1101px){
+ .accom-page-editor .ae-side-section-grid{display:grid;grid-template-columns:minmax(200px,245px) minmax(0,1fr);grid-template-rows:repeat(9,max-content) minmax(52px,1fr);align-items:start;align-content:start;gap:6px 18px}
+ .ae-side-section-grid>.ae-section-group-item,.ae-side-section-grid>.ae-section-group-item>.accom-stack-section{display:contents}
+ .accom-page-editor .ae-side-section-grid .accom-stack-toggle{grid-column:1;grid-row:var(--section-row);min-height:52px;align-self:start;padding:12px 10px;border:1px solid #e8e2de;border-radius:10px;background:#fff;text-align:left;gap:8px}
+ .accom-page-editor .ae-side-section-grid .accom-stack-toggle[aria-expanded=true]{background:#fff0ef;color:#d91f24;border-color:#f2c8c5}
+ .ae-side-section-grid .accom-stack-heading strong{font-size:13px}
+ .ae-side-section-grid .accom-stack-chevron{transform:rotate(-90deg)}
+ .accom-page-editor .ae-side-section-panel{grid-column:2;grid-row:1/span 10;background:white;border:1px solid #e8e2de;border-radius:14px;min-width:0;padding:22px}
+ .ae-side-panel-title{display:block;margin:0 0 16px;font-size:22px;line-height:1.3}
+}
+@media(max-width:900px){.ae-property-create{grid-template-columns:minmax(0,1fr)}.ae-property-create-form,.ae-create-sections{padding:18px}.ae-create-sections ol{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));column-gap:18px}}
