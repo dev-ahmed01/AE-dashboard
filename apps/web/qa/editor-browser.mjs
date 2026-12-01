@@ -497,15 +497,23 @@ try {
     await types.getByRole('button',{name,exact:true}).click();
     assert.equal(await types.getByRole('button',{name,exact:true}).getAttribute('aria-pressed'),'true');
   }
-  assert.equal(await roomEditor.getByLabel('Bathroom access',{exact:true}).inputValue(),'Private');
-  assert.equal(await roomEditor.getByLabel('Kitchen access',{exact:true}).inputValue(),'Shared');
+  assert.equal(await roomEditor.getByRole('combobox',{name:'Bathroom access',exact:true}).inputValue(),'Private');
+  await roomEditor.getByRole('combobox',{name:'Room layout',exact:true}).selectOption('Cluster ensuite');
+  await roomEditor.getByRole('combobox',{name:'Bathroom arrangement',exact:true}).selectOption('Private ensuite');
+  await roomEditor.getByRole('combobox',{name:'Living area access',exact:true}).selectOption('Shared');
+  assert.equal(await roomEditor.getByRole('combobox',{name:'Kitchen access',exact:true}).inputValue(),'Shared');
   await types.getByRole('button',{name:'Studio',exact:true}).click();
-  assert.equal(await roomEditor.getByLabel('Kitchen access',{exact:true}).inputValue(),'Private');
+  assert.equal(await roomEditor.getByRole('combobox',{name:'Kitchen access',exact:true}).inputValue(),'Private');
   await types.getByRole('button',{name:'Non Ensuite',exact:true}).click();
-  assert.equal(await roomEditor.getByLabel('Bathroom access',{exact:true}).inputValue(),'Shared');
+  assert.equal(await roomEditor.getByRole('combobox',{name:'Bathroom access',exact:true}).inputValue(),'Shared');
+  await roomEditor.getByRole('combobox',{name:'Room layout',exact:true}).selectOption('Twin / shared bedroom');
+  await roomEditor.getByRole('combobox',{name:'Occupancy',exact:true}).selectOption('Shared room');
   await types.getByRole('button',{name:'Flats',exact:true}).click();
   assert.equal(await roomEditor.getByLabel('Bedrooms',{exact:true}).count(),1);
   await types.getByRole('button',{name:'Ensuite',exact:true}).click();
+  await roomEditor.getByRole('combobox',{name:'Room layout',exact:true}).selectOption('Private ensuite');
+  await roomEditor.getByRole('textbox',{name:'Room grade',exact:true}).fill('Premium');
+  await roomEditor.getByRole('textbox',{name:'Residents sharing flat',exact:true}).fill('5');
   await roomEditor.getByRole('switch',{name:'Include Bedroom Wardrobe',exact:true}).click();
   await roomEditor.getByRole('switch',{name:'Include Kitchen facilities Microwave',exact:true}).click();
   await roomEditor.getByRole('switch',{name:'Include Bathroom facilities Shower',exact:true}).click();
