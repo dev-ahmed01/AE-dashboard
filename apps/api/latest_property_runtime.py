@@ -293,27 +293,54 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
         features=' · '.join(str(v) for v in [r.get('room_type'),r.get('kitchen'),r.get('bathroom'),f"{r['size_sqm']} m²" if r.get('size_sqm') is not None else ''] if v)
         profile=room_facts(overrides,r['id'])
         extra=[('Layout',profile['room_layout']),('Grade',profile['room_grade']),('Occupancy',profile['occupancy']),('Bathroom arrangement',profile['bathroom_arrangement']),('Living area',profile['living_access']),('Residents sharing flat',profile['cluster_size'] if r['room_type']!='Studio' else ''),('Bedrooms',profile['bedroom_count'] if r['room_type']=='Apartment' else ''),('Floor',profile['floor']),('Bed',profile['bed']),('Desk',profile['desk']),('Kitchen facilities',profile['kitchen_features']),('Dual occupancy',profile['dual_occupancy']),('Deposit',gbp(profile['deposit'],r['currency']) if profile['deposit'] is not None else ''),('Room cashback',gbp(profile['cashback'],r['currency']) if profile['cashback'] is not None else '')]
-        features=' · '.join([features,*[label+': '+value for label,value in extra if value]])
+        summary=features
+        conditional=[
+            ('Maximum room size',profile['max_size']+' m²' if profile['max_size'] else ''),('Maximum occupancy',profile['max_occupancy']),('Number of beds',profile['bed_count']),('Accessible room',profile['accessible']),
+            ('Booking type',profile['booking_type'] if r['room_type']=='Apartment' else ''),('Apartment size',profile['apartment_size']+' m²' if r['room_type']=='Apartment' and profile['apartment_size'] else ''),
+            ('In-room washbasin',profile['in_room_washbasin'] if r['room_type']=='Shared' else ''),
+            ('Residents sharing bathroom',profile['bathroom_residents'] if r['bathroom']=='Shared' else ''),
+            ('Number of bathrooms',profile['bathroom_count'] if r['room_type']=='Apartment' or r['bathroom']=='Shared' else ''),
+            ('Number of toilets',profile['toilet_count'] if r['bathroom']=='Shared' else ''),('Number of showers',profile['shower_count'] if r['bathroom']=='Shared' else ''),
+            ('Ensuite bathrooms',profile['ensuite_count'] if r['room_type']=='Apartment' else ''),('Shared bathrooms',profile['shared_bath_count'] if r['room_type']=='Apartment' else ''),
+            ('Bathroom cleaning',profile['bathroom_cleaning'] if r['bathroom']=='Shared' else ''),('Bathroom cleaning frequency',profile['bathroom_cleaning_frequency'] if r['bathroom']=='Shared' else ''),
+            ('Residents sharing kitchen',profile['kitchen_residents'] if r['kitchen']=='Shared' else ''),('Cooking stations',profile['cooking_stations'] if r['kitchen']=='Shared' else ''),('Kitchen cleaning',profile['kitchen_cleaning'] if r['kitchen']=='Shared' else ''),
+            ('Kitchen type',profile['kitchen_type']),('Kitchen layout',profile['kitchen_layout']),('Hob type',profile['hob_type']),('Hob zones',profile['hob_zones']),
+            ('Living area layout',profile['living_layout'] if profile['living_access']!='Not available' else ''),('Wi-Fi speed',profile['wifi_speed']+' Mbps' if profile['wifi_speed'] else ''),
+            ('Price basis',profile['price_basis']),('Dual occupancy surcharge',gbp(float(profile['dual_surcharge']),r['currency']) if profile['dual_surcharge'] else '')]
+        features=' · '.join([features,*[label+': '+value for label,value in extra+conditional if value]])
         facts=node(s,body,'div',**{'class':'room-facts'})
-        for feature in features.split(' · '):node(s,facts,'span',feature)
+        for feature in [*summary.split(' · '),profile['bed'],('Residents sharing kitchen: '+profile['kitchen_residents']) if r['kitchen']=='Shared' and profile['kitchen_residents'] else '',('Residents sharing bathroom: '+profile['bathroom_residents']) if r['bathroom']=='Shared' and profile['bathroom_residents'] else '']:
+            if feature:node(s,facts,'span',feature)
         illustrative=preview and bool(p.is_demo) and any(t.get('illustrative') for t in r.get('tenancies',[]))
         amount=effective_room_rate(r,preview and bool(p.is_demo))
         detail={'id':r['id'],'name':r['name'],'type':r['room_type'],'details':r.get('details') or '', 'features':features,'price':rate(amount,r['currency'],r['price_period']),'image':r.get('image_url') if IMAGE_URL.fullmatch(str(r.get('image_url') or '')) else '', 'tenancies':[]}
-        detail['facility_groups']=[{'title':title,'items':items} for key,title in [('bedroom_features','Bedroom'),('bathroom_features','Bathroom facilities'),('kitchen_facilities','Kitchen facilities'),('living_features','Living & other facilities')] if (items:=json.loads(profile[key] or '[]'))]
+        detail['facility_groups']=[{'title':title,'items':items} for key,title in [('bedroom_features','Bedroom'),('study_features','Study & productivity'),('bathroom_features','Bathroom facilities'),('kitchen_facilities','Kitchen facilities'),('living_features','Living & other facilities'),('comfort_features','Comfort & connectivity'),('accessibility_features','Accessibility')] if (key!='living_features' or profile['living_access']!='Not available') and (items:=json.loads(profile[key] or '[]'))]
+        if r['room_type']=='Apartment' and profile['booking_type']!='Individual bedroom':
+            for index,bedroom in enumerate(json.loads(profile['bedrooms'] or '[]')):
+                items=[*([bedroom['size']+' m²'] if bedroom['size'] else []),*([bedroom['bed']] if bedroom['bed'] else []),*([bedroom['bathroom']] if bedroom['bathroom'] else []),*bedroom['facilities']]
+                if items:detail['facility_groups'].append({'title':bedroom['name'] or 'Bedroom '+str(index+1),'items':items})
+        detail['photos']=json.loads(profile['room_photos'] or '[]')
+        detail['floor_plan']=profile['floor_plan']
+        detail['virtual_tour']=profile['virtual_tour']
+        detail['room_video']=profile['room_video']
+        if profile['price_basis'] and amount is not None:detail['price']+=' · '+profile['price_basis']
         room_details.append(detail)
         tenancy=node(s,body,'div',**{'class':'room-tenancy-row'})
         dates=node(s,tenancy,'div',**{'class':'room-tenancy-dates'})
         pricing=node(s,tenancy,'div',**{'class':'room-term-price'})
         node(s,pricing,'span','Weekly rate' if r['price_period']=='week' else 'Rate')
         node(s,pricing,'strong',rate(amount,r['currency'],r['price_period']),**{'class':'ae-v2-rate'})
+        if profile['price_basis'] and amount is not None:node(s,pricing,'span',profile['price_basis'])
         for t in r.get('tenancies',[]):
             if t.get('illustrative') and not illustrative:continue
-            line=' · '.join(str(v) for v in [str(t['weeks'])+' weeks' if t.get('weeks') else '',t.get('start'),t.get('end')] if v)
+            line=' · '.join(str(v) for v in [t.get('academic_year'),str(t['weeks'])+' weeks' if t.get('weeks') else '',t.get('start'),t.get('end')] if v)
             weekly=t.get('weekly') if t.get('weekly') is not None else amount if r['price_period']=='week' else None
             if weekly is not None and (amount is not None or illustrative):
                 line+=' · '+rate(weekly,r['currency'],'week')
                 total=contract_total({**t,'weekly':weekly},r['currency'],r['price_period'])
                 if total is not None:line+=' · '+rate(total,r['currency'],'contract').replace(' / contract',' total')
+            if r['price_period']=='month' and t.get('monthly') is not None and (amount is not None or illustrative):
+                line+=' · '+rate(t['monthly'],r['currency'],'month')
             if line:
                 detail['tenancies'].append(line)
                 if not dates.contents:
@@ -434,6 +461,7 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
     style.string='[hidden]{display:none!important}.ae-v2-room{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:1rem;border:1px solid #e6e6e6;border-radius:1rem;padding:1rem;margin:0 0 1rem;background:white}.ae-v2-room-photo{min-height:10rem;border-radius:.75rem;overflow:hidden;background:#f5f5f5}.ae-v2-room-photo img{width:100%;height:100%;object-fit:cover}.ae-v2-room-body{display:grid;gap:.6rem;align-content:start}.ae-v2-room-body .primary-button{justify-self:start}.ae-v2-room-actions{display:flex;flex-wrap:wrap;gap:.5rem}.ae-v2-room-actions button{font:inherit}.ae-v2-dialog .ae-v2-close{position:sticky;top:0;z-index:4;background:#fff;border:1px solid #ddd;border-radius:8px;min-width:40px;min-height:40px}.ae-v2-dialog:not([open]){display:none!important}.ae-v2-room-detail-photo{width:100%;max-height:240px;object-fit:cover;border-radius:12px}.ae-v2-compare-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ae-v2-rate{font-size:1.5rem}.ae-v2-landmark{display:flex;justify-content:space-between;gap:.5rem;padding:.6rem 0;border-bottom:1px solid #eee}.ae-data-empty,.ae-v2-answer{padding:.8rem;color:#666}.ae-v2-dialog{width:min(92vw,36rem);max-height:88vh;overflow:auto;border:0;border-radius:1rem;padding:1.5rem}.ae-v2-map{width:100%;height:15rem;border:0;border-radius:.75rem;margin:.75rem 0}.ae-v2-dialog::backdrop{background:#16161699}.ae-v2-dialog form{display:grid;gap:.65rem;margin-top:1rem}.ae-v2-dialog label{display:grid;gap:.25rem;font-size:.85rem}.ae-v2-dialog input:not([type=checkbox]){border:1px solid #ddd;border-radius:.5rem;padding:.6rem;width:100%}.ae-v2-close{float:right;font-size:1.5rem}.ae-v2-gallery{width:min(92vw,70rem)}.ae-v2-gallery img{width:100%;max-height:70vh;object-fit:contain}.ae-v2-gallery-controls{display:flex;justify-content:space-between;padding:.75rem}.ae-v2-preview{padding:.75rem;background:#fff3c4;color:#161616}.ae-sim-media img{width:100%;height:100%;object-fit:cover}.offer-ribbon-row,.amx-item,.ae-review-card,.rule-card,.ae-sim-card{opacity:1!important;transform:none!important}@media(max-width:600px){.ae-v2-room{grid-template-columns:1fr}}'
     style.string += '.rail-walk-row{border-bottom:0!important}.ae-ticket-arrow{font-size:22px}.ae-ticket-copy>span{display:block}.we-dock button{position:relative}.ae-v2-dialog .policy-more{cursor:pointer}.ae-v2-preview{position:relative}.room-media .ae-data-empty{position:absolute;inset:0;display:grid;place-content:center}.ae-v2-dialog h2{margin-bottom:16px}'
     style.string += '.ae-amenity-copy{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}.amx-item .ae-amenity-name{line-height:1.4}.ae-included-price{display:flex;flex-direction:column;align-items:flex-start;gap:2px;font-size:13px;line-height:1.4}.ae-included-price del{color:#606b65;text-decoration-thickness:1.5px}.ae-included-price small{font-size:11px;color:#176647;font-weight:500}.amx-group-bills .amx-item{align-items:center}.ae-amx-category-details .ae-amenity-copy{flex:1}'
+    style.string += '.ae-room-popup-gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:16px}.ae-room-popup-gallery img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px}.ae-room-popup-floorplan{width:100%;max-height:420px;object-fit:contain}.ae-room-popup-link{display:inline-block;margin:8px 12px 8px 0;color:#df2024}@media(max-width:550px){.ae-room-popup-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}'
     style.string += '.ae-v2-room-facility-group{margin:16px 0}.ae-v2-room-facility-group h4{font-size:16px;margin:0 0 10px}.ae-v2-room-facility-group ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}.ae-v2-room-facility-group li::before{content:"✓";color:#df2024;margin-right:8px}@media(max-width:550px){.ae-v2-room-facility-group ul{grid-template-columns:1fr}}'
     s.head.append(style)
     for sheet in s.select('style'):
