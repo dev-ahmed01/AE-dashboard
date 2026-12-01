@@ -36,4 +36,10 @@ def source_policy(slug):
             sections.append({'heading':'','body':_text(node)})
         elif node.name=='p' and 'date' in node.get('class',[]):
             sections.append({'heading':'','body':node.get_text(' ',strip=True)})
-    return {'slug':slug,'title':soup.h1.get_text(' ',strip=True),'sections':sections,'source_url':SOURCE_REPO+slug+'.html','reference_only':True,'source_incomplete':slug=='equal-opportunity-statement'}
+    faqs=[]
+    for item in soup.select('section[data-legal-faq] details'):
+        question=item.find('summary')
+        answer=item.find('div',class_='content')
+        if question and answer and question.get_text(strip=True) and _text(answer):
+            faqs.append({'question':question.get_text(' ',strip=True),'answer':_text(answer)})
+    return {'slug':slug,'title':soup.h1.get_text(' ',strip=True),'sections':sections,'faqs':faqs,'source_url':SOURCE_REPO+slug+'.html','reference_only':True,'source_incomplete':slug=='equal-opportunity-statement'}
