@@ -84,6 +84,11 @@ class RoomFacts(BaseModel):
     kitchen_features: str = Field(default='',max_length=240)
     occupancy: Literal['','Entire place','Private room','Shared room'] = ''
     bedroom_count: str = Field(default='',pattern=r'^[0-9]{0,2}$')
+    room_layout: str = Field(default='',max_length=120)
+    room_grade: str = Field(default='',max_length=80)
+    bathroom_arrangement: Literal['','Private ensuite','Shared ensuite','Private separate bathroom','Shared separate bathroom'] = ''
+    living_access: Literal['','Private','Shared','Not available'] = ''
+    cluster_size: str = Field(default='',pattern=r'^[0-9]{0,2}$')
     bedroom_features: str = Field(default='',max_length=12000)
     bathroom_features: str = Field(default='',max_length=12000)
     kitchen_facilities: str = Field(default='',max_length=12000)
