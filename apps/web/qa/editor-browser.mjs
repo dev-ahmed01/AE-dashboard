@@ -30,7 +30,9 @@ try {
   assert.equal(await page.getByText('iQ Kingston',{exact:true}).count(),0,'Old seeded demo should not appear in page directory');
   await page.getByRole('tab',{name:'Add Property'}).click();
   assert(await page.getByText('Select a template',{exact:true}).isVisible(),'No template selected initially');
-  await page.getByRole('combobox',{name:'Template',exact:true}).selectOption('-1');
+  assert.equal(await page.getByRole('combobox',{name:'Template',exact:true}).count(),0,'Single approved property template is automatic');
+  assert.equal(await page.getByRole('complementary',{name:'Property sections'}).locator('li').count(),10);
+  await page.getByText('Preview listing template',{exact:true}).click();
   const addPreview=page.frameLocator('iframe[title="Approved Property Page preview"]');
   for(const id of ['overview','amenities','rooms','rules','payments','faqs','location']) await addPreview.locator('#'+id).waitFor({state:'attached',timeout:20000});
   await page.screenshot({path:'qa/evidence/listing-add-page.png'});
@@ -48,7 +50,7 @@ try {
   const width = await name.evaluate(el=>el.getBoundingClientRect().width);
   assert(width>=350,'Add Page name input is too narrow: '+width);
   await name.fill('Visual QA Residence');
-  await page.getByRole('combobox',{name:'Template',exact:true}).selectOption('-1');
+  assert.equal(await page.getByRole('combobox',{name:'Template',exact:true}).count(),0,'Single approved property template is automatic');
   await page.getByRole('radio',{name:/Example listing/}).check();
   await page.getByRole('button',{name:'Add Property'}).click();
   const editor = page.locator('.accom-page-editor');
@@ -60,8 +62,11 @@ try {
   assert(appSidebar&&stacked,'Global brand sidebar and stacked forms must render');
   assert.deepEqual((await page.getByRole('navigation',{name:'Editor navigation'}).getByRole('button').allTextContents()).map(t=>t.trim()),['Property','Archive Listing']);
   assert(appSidebar.width>=195&&stacked.x>=appSidebar.x+appSidebar.width,'Keep the original global brand sidebar');
-  assert.equal(await page.locator('.accom-editor-sidebar').count(),0,'Remove the extra Edit sections sidebar entirely');
+  assert.equal(await page.locator('.accom-editor-sidebar').count(),0,'No duplicate section navigation');
   assert(stacked.width>=850,'Editor uses available full width');
+  const sideTab=await page.locator('#accom-section-gallery > .accom-stack-toggle').boundingBox();
+  const activePanel=await page.locator('.ae-side-section-panel').boundingBox();
+  assert(sideTab&&activePanel&&activePanel.x>=sideTab.x+sideTab.width,'Section navigation sits beside the editor on desktop');
   assert.equal(await page.locator('.accom-stack-section').count(),10,'Only ten workbook editor sections must be visible');
   assert.equal(await page.locator('.ae-editor-category').count(),0,'Render sections directly in page order');
   assert.equal(await page.locator('.ae-repeater-index').count(),0,'No separate repeater overview');
@@ -339,7 +344,7 @@ try {
   // the approved master — not empty city, address, highlights or photos.
   await page.getByRole('tab',{name:'Add Property'}).click();
   await page.getByRole('textbox',{name:'Property name'}).fill('Demo_11');
-  await page.getByRole('combobox',{name:'Template',exact:true}).selectOption('-1');
+  assert.equal(await page.getByRole('combobox',{name:'Template',exact:true}).count(),0,'Single approved property template is automatic');
   await page.getByRole('radio',{name:/Example listing/}).check();
   await page.getByRole('button',{name:'Add Property'}).click();
   await editor.waitFor({state:'visible',timeout:20000});
@@ -385,7 +390,7 @@ try {
 
   await page.getByRole('tab',{name:'Add Property'}).click();
   await page.getByRole('textbox',{name:'Property name'}).fill('Clean QA Residence');
-  await page.getByRole('combobox',{name:'Template',exact:true}).selectOption('-1');
+  assert.equal(await page.getByRole('combobox',{name:'Template',exact:true}).count(),0,'Single approved property template is automatic');
   assert(await page.getByRole('radio',{name:/New property/}).isChecked());
   await page.getByRole('button',{name:'Add Property'}).click();
   await editor.waitFor({state:'visible',timeout:20000});
