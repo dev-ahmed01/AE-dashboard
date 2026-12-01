@@ -29,6 +29,16 @@ export default function AddPageWorkspace({
   propertyMode=false,name,selectedId,templates,selected,previewHtml,previewUrl,busy,isAdmin,
   onNameChange,onSelect,onSubmit,onCancel,onUpload,includeExample=false,onExampleChange
 }:Props){
+  if(propertyMode)return <div className="ae-property-create" role="tabpanel" aria-label="Create a new property">
+    <section className="category-form-card ae-property-create-form">
+      <header><h2>Add Property</h2><p>Create a property using Listing Page 2.</p></header>
+      <div className="we-add-field"><label htmlFor="category-new-page-name">Property name</label><input id="category-new-page-name" value={name} maxLength={200} onChange={e=>onNameChange(e.target.value)} placeholder="Enter property name"/></div>
+      <div className="ae-start-mode"><strong>Starting content</strong><label><input type="radio" name="listing-start" checked={!includeExample} onChange={()=>onExampleChange?.(false)}/> <span>New property<small>Start with empty property fields.</small></span></label><label><input type="radio" name="listing-start" checked={includeExample} onChange={()=>onExampleChange?.(true)}/> <span>Example listing<small>Use sample data for testing only.</small></span></label></div>
+      <details className="ae-create-template-preview"><summary>Preview listing template</summary>{previewHtml?<iframe title="Approved Property Page preview" sandbox="" srcDoc={previewHtml}/>:<p>Loading template preview…</p>}</details>
+      <div className="category-form-actions we-add-actions"><button type="button" className="outline" onClick={onCancel}>Cancel</button><button type="button" className="primary" disabled={busy||name.trim().length<3||!selected} onClick={onSubmit}><Plus size={16}/> Add Property <ArrowUpRight size={15}/></button></div>
+    </section>
+    <aside className="ae-create-sections category-form-card" aria-label="Property sections"><h3>Property sections</h3><ol>{selected?.sections.map((section,index)=><li key={section.id}><span>{String(index+1).padStart(2,'0')}</span>{section.name}</li>)}</ol></aside>
+  </div>
   return <div className="category-create-screen we-add-workspace" role="tabpanel" aria-label="Create a new page">
     <section className="category-form-card we-add-form">
       <header className="we-add-heading">

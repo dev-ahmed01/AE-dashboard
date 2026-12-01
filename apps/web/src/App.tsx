@@ -143,6 +143,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
  const [includeExample,setIncludeExample]=useState(false)
  const [bulkMode,setBulkMode]=useState(false)
  const [cityFilter,setCityFilter]=useState('')
+ useEffect(()=>{if(module==='Property'&&tab==='Add Page')setPageTemplate('native-property')},[module,tab])
  useEffect(()=>{
   setAddTemplatePreview('');if(!pageTemplate)return
   if(pageTemplate==='native-property'){let active=true;apiText('/api/admin/cms/reference-layouts/property').then(html=>{if(active)setAddTemplatePreview(html)}).catch(()=>{if(active)setAddTemplatePreview('')});return()=>{active=false}}
@@ -197,8 +198,8 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
  const finishRoomManager=async(saved:boolean)=>{const id=roomParent?.id;if(saved)setNotice('Room changes saved');if(returnToEditor&&id&&saved){try{const fresh=await api<Property[]>('/api/admin/properties');setProperties(fresh);const property=fresh.find(p=>p.id===id);if(property)setEditing(property)}catch(e){report(e)}}else if(saved)await refresh();setRoomParent(null);setReturnToEditor(false)}
  const create=async()=>{
   if(pageTitle.trim().length<3){setError('Enter a page name of at least 3 characters.');return}
-  if(!pageTemplate||((module==='Category'||module==='Solution')&&pageTemplate==='native-property')){setError('Choose an approved template.');return}
-  if(pageTemplate==='native-property'){
+  if(module!=='Property'&&(!pageTemplate||pageTemplate==='native-property')){setError('Choose an approved template.');return}
+  if(module==='Property'){
    await action(async()=>{
     const created=await api<Property>('/api/admin/properties/draft',{method:'POST',body:JSON.stringify({name:pageTitle.trim(),use_listing2_template:includeExample,clean_start:!includeExample})})
     setEditing(created);setCreating(false);setTab('All Pages');setPageTitle('');setIncludeExample(false)
@@ -291,7 +292,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
   </>}
   {tab==='Add Page'&&module==='Property'&&<div className="ae-create-mode" role="group" aria-label="Listing creation mode"><button type="button" aria-pressed={!bulkMode} onClick={()=>setBulkMode(false)}>Single property</button><button type="button" aria-pressed={bulkMode} onClick={()=>setBulkMode(true)}>Bulk create</button></div>}
   {tab==='Add Page'&&module==='Property'&&bulkMode&&<BulkListingWorkspace sources={properties.filter(p=>!p.archived).map(p=>({id:p.id,name:p.name,city:p.city}))} request={(payload)=>api('/api/admin/properties/bulk-draft',{method:'POST',body:JSON.stringify(payload)})} onComplete={async count=>{await refresh();setBulkMode(false);setTab('All Pages');setFilter('Draft');setSearch('');setCityFilter('');setNotice(count+' independent listing drafts created.')}}/>}
-  {tab==='Add Page'&&!(module==='Property'&&bulkMode)&&(()=>{const choices=module==='Property'?[{id:-1,name:'Property Page',category:'Property Page',sections:[{id:'gallery',name:'Gallery'},{id:'top',name:'Property identity'},...NATIVE_ORDER.map(id=>({id,name:NATIVE_LABELS[id]})),{id:'enquiry',name:'Enquiry rail'}]}]:templates.filter(t=>t.approved&&!t.retired).map(t=>({...t,category:moduleTitle}));const selectedId=pageTemplate==='native-property'?-1:pageTemplate?Number(pageTemplate):null;return <AddPageWorkspace propertyMode={module==='Property'} name={pageTitle} selectedId={selectedId} templates={choices} selected={choices.find(t=>t.id===selectedId)||null} previewHtml={addTemplatePreview} busy={busy} isAdmin={user.role==='admin'} onNameChange={setPageTitle} includeExample={includeExample} onExampleChange={setIncludeExample} onSelect={id=>setPageTemplate(id===-1?'native-property':id===null?'':String(id))} onSubmit={()=>void create()} onCancel={()=>{setPageTitle('');setPageTemplate('');setTab('All Pages')}} onUpload={()=>setTab('Edit Template')}/>})()}
+  {tab==='Add Page'&&!(module==='Property'&&bulkMode)&&(()=>{const choices=module==='Property'?[{id:-1,name:'Property Page',category:'Property Page',sections:[{id:'gallery',name:'Photo gallery'},{id:'top',name:'Property details'},{id:'overview',name:'About property'},{id:'offers',name:'Offers'},{id:'amenities',name:'Amenities & bills'},{id:'location',name:'Location & landmarks'},{id:'rooms',name:'Rooms & tenancy plans'},{id:'rules',name:'House rules'},{id:'payments',name:'Payments & fees'},{id:'faqs',name:'FAQs'}]}]:templates.filter(t=>t.approved&&!t.retired).map(t=>({...t,category:moduleTitle}));const selectedId=module==='Property'?-1:pageTemplate==='native-property'?-1:pageTemplate?Number(pageTemplate):null;return <AddPageWorkspace propertyMode={module==='Property'} name={pageTitle} selectedId={selectedId} templates={choices} selected={choices.find(t=>t.id===selectedId)||null} previewHtml={addTemplatePreview} busy={busy} isAdmin={user.role==='admin'} onNameChange={setPageTitle} includeExample={includeExample} onExampleChange={setIncludeExample} onSelect={id=>setPageTemplate(id===-1?'native-property':id===null?'':String(id))} onSubmit={()=>void create()} onCancel={()=>{setPageTitle('');setPageTemplate('');setTab('All Pages')}} onUpload={()=>setTab('Edit Template')}/>})()}
   {tab==='Edit Template'&&<section className="category-template-workspace">
     {module!=='Property'&&<><div className="category-split-workspace category-import-workspace">
       <div className="category-form-card category-import-form">
@@ -461,21 +462,6 @@ const securityFields:FactField[]=[{key:'check_in',label:'Check-in time',time:tru
 const paymentFields:FactField[]=[{key:'deposit',label:'Booking deposit'},{key:'instalments',label:'Pay in instalments'},{key:'payment_methods',label:'Mode of payment'},{key:'additional_fees',label:'Additional fees'}]
 function FactFields({fields,value,onChange}:{fields:FactField[];value:FactMap;onChange:(key:string,value:FactValue)=>void}){return <div className="form-grid ae-fact-fields">{fields.map(f=><label key={f.key}>{f.label}{f.toggle?<div className="ae-inline-visibility"><span>{value[f.key]==='Yes'?'Allowed':'Not allowed'}</span><button type="button" role="switch" aria-label={f.label} aria-checked={value[f.key]==='Yes'} className={'ae-gallery-toggle'+(value[f.key]==='Yes'?' on':'')} onClick={()=>onChange(f.key,value[f.key]==='Yes'?'No':'Yes')}><span/></button></div>:f.options?<select value={String(value[f.key]??'')} onChange={e=>onChange(f.key,e.target.value)}><option value="">Select</option>{f.options.map(o=><option key={o}>{o}</option>)}</select>:f.time?<><input type="time" aria-label={f.label} step={60} value={typeof value[f.key]==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(value[f.key]))?String(value[f.key]):''} onChange={e=>onChange(f.key,e.target.value)}/>{value[f.key]&&!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(value[f.key]))&&<small>Previously saved: {String(value[f.key])}. Choose a time or <button type="button" className="outline tiny" onClick={()=>onChange(f.key,'')}>Clear</button>.</small>}</>:<input type={f.number?'number':'text'} min={f.number?(f.min??0):undefined} max={f.max} step={f.step??1} maxLength={120} value={value[f.key]??''} onChange={e=>onChange(f.key,f.number?(e.target.value===''?null:Number(e.target.value)):e.target.value)}/>}</label>)}</div>}
 const roomProfile=(p:Property,id?:number):FactMap=>{try{return JSON.parse(p.content_overrides?.['rooms.facts']||'{}')[String(id)]||{}}catch{return {}}}
-const roomProfileFields:FactField[]=[{key:'floor',label:'Floor'},{key:'bed',label:'Bed type',options:['Single','Small double','Double','King','Twin','Bunk']},{key:'desk',label:'Study desk',options:['Yes','No']},{key:'dual_occupancy',label:'Dual occupancy',options:['Yes','No']},{key:'deposit',label:'Deposit (£)',number:true,step:.01,max:100000},{key:'cashback',label:'Room cashback (£)',number:true,step:.01,max:100000}]
-function NearbyUniversities({value,landmarks,onChange}:{value:string;landmarks:Landmark[];onChange:(value:string)=>void}){
- const split=(s:string)=>s.split(';').map(n=>n.trim()).filter(Boolean)
- const join=(rows:string[])=>rows.map(n=>n.trim()).filter(Boolean).join('; ')
- const [rows,setRows]=useState<string[]>(()=>{const names=split(value);return names.length?names:['']})
- useEffect(()=>{if(join(rows)!==value){const names=split(value);setRows(names.length?names:[''])}},[value])
- const update=(next:string[])=>{const cleaned=join(next);if(cleaned.length>180)return;setRows(next.length?next:['']);onChange(cleaned)}
- const options=[...new Set(landmarks.filter(l=>/universit|education|college/i.test(l.category||'')).map(l=>l.name.trim()).filter(Boolean))]
- return <div className="ae-nearby-universities" role="group" aria-label="Nearby universities">
-  <div className="ae-university-heading"><strong>Nearby universities</strong><button type="button" className="outline ae-add-plus" aria-label="Add nearby university" title="Add nearby university" disabled={rows.some(n=>!n.trim())||join(rows).length>=177} onClick={()=>setRows([...rows,''])}><Plus size={18}/></button></div>
-  <datalist id="ae-nearby-university-options">{options.map(name=><option key={name} value={name}/>)}</datalist>
-  {rows.map((name,i)=><div className="ae-university-row" key={i}><input aria-label={'Nearby university '+(i+1)} list="ae-nearby-university-options" placeholder="University name" value={name} maxLength={Math.max(name.length,180-join(rows.filter((_,j)=>j!==i)).length-(rows.some((n,j)=>j!==i&&n.trim())?2:0))} onChange={e=>update(rows.map((n,j)=>j===i?e.target.value.replaceAll(';',''):n))}/>{rows.length>1&&<button type="button" className="outline" aria-label={'Remove nearby university '+(i+1)} onClick={()=>update(rows.filter((_,j)=>j!==i))}><Trash2 size={16}/></button>}</div>)}
- </div>
-}
-
 function savedAmenityRows(raw?:string):AmenityRecord[]{try{const rows=JSON.parse(raw||'[]');return Array.isArray(rows)?rows.filter((r):r is AmenityRecord=>r&&typeof r.name==='string'&&typeof r.group==='string'&&['special','bills','common'].includes(r.category)&&typeof r.icon==='string'&&typeof r.popup_only==='boolean'):[]}catch{return []}}
 const amenityKey=(name:string)=>name.trim().toLowerCase()
 const PROPERTY_CURRENCIES:Record<string,string>={GBP:'£',EUR:'€',USD:'$',INR:'₹',AUD:'A$',CAD:'C$',NZD:'NZ$',AED:'AED',SGD:'S$'}
@@ -513,17 +499,6 @@ function AmenityCatalogue({selected,remembered,onChange,facts,onFactChange}:{sel
  <section className="ae-amenity-editor" aria-label="Bills Included"><div className="repeater-heading"><strong>Bills Included</strong></div><div className="form-grid">{WORKBOOK_BILLS.map(([name,key,group])=><label key={key}>{name}<input aria-label={name+' value'} type="number" min={0} max={100000000} step="any" value={facts[key]??''} onChange={e=>{const v=e.target.value;change(name,'bills',group,name==='Wi-Fi'?['WiFi','High-speed internet']:[],v!=='');onFactChange(key,v===''?null:Number(v))}}/></label>)}</div></section>
  </div>
 }
-type PropertyPill={name:string;detail:string;icon:string}
-function readPillIcons(raw?:string):Record<string,string>{try{const items=JSON.parse(raw||'[]');return Array.isArray(items)?Object.fromEntries(items.filter(x=>x&&typeof x.name==='string'&&typeof x.icon==='string').map(x=>[x.name,x.icon])):{}}catch{return {}}}
-function PropertyPills({items,onChange}:{items:PropertyPill[];onChange:(rows:PropertyPill[])=>void}){
- const [adding,setAdding]=useState(false),[label,setLabel]=useState(''),[icon,setIcon]=useState('')
- const move=(i:number,to:number)=>{if(to<0||to>=items.length)return;const next=[...items];[next[i],next[to]]=[next[to],next[i]];onChange(next)}
- return <section aria-label="Property highlight pills" style={{display:'grid',gap:10,marginTop:18}}><div className="repeater-heading"><span><strong>Property highlight pills</strong> <small>({items.length}/10)</small></span><button type="button" className="outline ae-add-plus" aria-label="Add highlight pill" disabled={items.length>=10} onClick={()=>{setAdding(!adding);setLabel('');setIcon('')}}><Plus size={18}/></button></div>
- {items.map((item,i)=><div key={i} style={{display:'grid',gap:7,padding:'8px 0',borderBottom:'1px solid #efebe8'}}><div style={{display:'flex',gap:8,alignItems:'center'}}><div style={{flex:1,minWidth:0}}><input aria-label={'Highlight pill '+(i+1)} maxLength={150} value={item.name} onChange={e=>onChange(items.map((r,j)=>j===i?{...r,name:e.target.value}:r))}/></div><button type="button" className="outline tiny" aria-label={'Move highlight '+(i+1)+' up'} disabled={!i} onClick={()=>move(i,i-1)}><ArrowUp size={15}/></button><button type="button" className="outline tiny" aria-label={'Move highlight '+(i+1)+' down'} disabled={i===items.length-1} onClick={()=>move(i,i+1)}><ArrowDown size={15}/></button><button type="button" className="outline tiny" aria-label={'Remove highlight '+(i+1)} onClick={()=>onChange(items.filter((_,j)=>j!==i))}><Trash2 size={15}/></button></div><IconPicker value={item.icon} onChange={v=>onChange(items.map((r,j)=>j===i?{...r,icon:v}:r))}/></div>)}
- {adding&&items.length<10&&<div style={{display:'grid',gap:8}}><label>Pill text<input maxLength={150} value={label} onChange={e=>setLabel(e.target.value)} placeholder="e.g. All bills included"/></label><IconPicker value={icon||undefined} fallback={highlightIcon(label)} onChange={setIcon}/><div style={{display:'flex',gap:8,justifyContent:'flex-end'}}><button type="button" className="outline" onClick={()=>setAdding(false)}>Cancel</button><button type="button" className="primary" disabled={!label.trim()||items.some(r=>amenityKey(r.name)===amenityKey(label))} onClick={()=>{onChange([...items,{name:label.trim(),detail:'',icon:icon||highlightIcon(label)}]);setAdding(false)}}>Add pill</button></div></div>}
- </section>
-}
-
 const STANDARD_OFFERS=[{key:'accom_cashback',label:'Accom by Emlen cashback',unit:'£'},{key:'property_cashback',label:'Property cashback',unit:'£'},{key:'group_discount',label:'Group discount',unit:'£'},{key:'internship_amount',label:'Student internship opportunities',unit:'£/month'}] as const
 const standardKeys=STANDARD_OFFERS.map(o=>o.key)
 type StandardOfferKey=typeof standardKeys[number]
@@ -535,18 +510,10 @@ function legacyStandardOffer(offer:Offer):{key:StandardOfferKey;amount:number}|n
  if(!key||!m)return null
  const amount=Number(m[1].replaceAll(',',''));return Number.isFinite(amount)&&amount>=0&&amount<=100000?{key,amount}:null
 }
-function offerFacts(facts:FactMap,offers:Offer[]):FactMap{const next={...facts};if(!facts.offer_order)for(const offer of offers){const legacy=legacyStandardOffer(offer);if(legacy&&next[legacy.key]==null)next[legacy.key]=legacy.amount}return next}
-function customOffers(facts:FactMap,offers:Offer[]):Offer[]{return facts.offer_order?offers:offers.filter(v=>!legacyStandardOffer(v))}
 function workbookOffers(facts:FactMap,offers:Offer[]):Offer[]{
  if(facts.offers_as_repeater==='Yes')return offers
  const standard=standardOrder(facts.offer_order).flatMap(key=>{const amount=facts[key];if(typeof amount!=='number')return [];const label=STANDARD_OFFERS.find(o=>o.key===key)!.label,highlight=currencySymbol(facts.currency)+amount+(key==='internship_amount'?'/month':'');return [{title:label,description:label+' '+highlight,highlight,icon:'tag'}]})
  return [...standard,...offers]
-}
-function StandardOfferRows({value,onChange}:{value:FactMap;onChange:(patch:FactMap)=>void}){
- const order=standardOrder(value.offer_order)
- return <section aria-label="Standard offers" style={{display:'grid',gap:12}}><div className="repeater-heading"><strong>Offers</strong></div>
- {order.map((key,i)=>{const option=STANDARD_OFFERS.find(o=>o.key===key)!;return <div key={i} style={{display:'grid',gridTemplateColumns:'auto minmax(0,2fr) minmax(0,1fr)',gap:12,alignItems:'end'}}><span style={{alignSelf:'center',fontWeight:600,color:'#777'}}>{String(i+1).padStart(2,'0')}</span><label>Offer type<select aria-label={'Offer type '+(i+1)} value={key} onChange={e=>{const next=[...order],chosen=e.target.value as StandardOfferKey,at=next.indexOf(chosen);if(at<0)return;[next[i],next[at]]=[next[at],next[i]];onChange({offer_order:next.join(',')})}}>{STANDARD_OFFERS.map(o=><option key={o.key} value={o.key}>{o.label}</option>)}</select></label><label>Amount ({currencySymbol(value.currency)}{key==='internship_amount'?'/month':''})<input aria-label={'Amount for '+option.label} type="number" min={0} max={100000} step=".01" value={value[key]??''} onChange={e=>onChange({[key]:e.target.value===''?null:Number(e.target.value),offer_order:order.join(',')})}/></label></div>})}
- </section>
 }
 function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];source:Property|null;close:(next?:'Solution'|'Property'|'Category')=>void;saved:()=>void;editRoom:(room:Room|null,property:Property)=>void}){
  const originalTemplateName=source?.is_demo&&!source.published&&/^page\s+\d+$/i.test(source.name)&&source.gallery.some(p=>p.url.startsWith('/api/template-assets/listing2/'))?'iQ Kingston':source?.name||''
@@ -564,9 +531,6 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
  const [popupChoice,setPopupChoice]=useState('')
  const popupTarget=useRef<{index:number;roomId?:number}>({index:0})
  const [previewRenderedSignature,setPreviewRenderedSignature]=useState('')
- const [contentSections,setContentSections]=useState<MasterSection[]>([])
- const [referenceAmenities,setReferenceAmenities]=useState<AmenityRecord[]>([])
- const [contentError,setContentError]=useState('')
  const [previewHtml,setPreviewHtml]=useState('')
  const [previewLoading,setPreviewLoading]=useState(false)
  const [previewError,setPreviewError]=useState('')
@@ -593,16 +557,6 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
  const setFact=(key:string,value:FactValue)=>extraCopy('property.facts',JSON.stringify({...readFacts(formRef.current.content_overrides['property.facts']),[key]:value}))
  const amenityItems=amenityRows(form.amenities,form.content_overrides['amenities.meta'])
  const changeAmenities=(rows:AmenityRecord[],meta:AmenityRecord[])=>{commitForm({...formRef.current,amenities:rows.map(r=>r.name),content_overrides:{...formRef.current.content_overrides,'amenities.meta':JSON.stringify(meta)}});setSaveNotice('')}
- const pillIcons=readPillIcons(form.content_overrides['overview.highlight_icons'])
- const pillItems=form.highlights.map((name,i)=>({name,detail:form.highlight_descriptions[i]||'',icon:pillIcons[name.trim()]||highlightIcon(name)}))
- const changePills=(rows:PropertyPill[])=>{commitForm({...formRef.current,highlights:rows.map(r=>r.name),highlight_descriptions:rows.map(r=>r.detail),content_overrides:{...formRef.current.content_overrides,'overview.highlight_icons':JSON.stringify(rows.map(r=>({name:r.name.trim(),icon:r.icon})))}});setSaveNotice('')}
- const switchMore=(label:string,checked:boolean,onChange:()=>void)=><div className="ae-inline-visibility"><span>{label}</span><button type="button" role="switch" aria-label={label} aria-checked={checked} className={'ae-gallery-toggle'+(checked?' on':'')} onClick={onChange}><span/></button></div>
- const standardOfferFacts=offerFacts(structured,form.offers)
- const otherOffers=customOffers(structured,form.offers)
- const changeStandardOffers=(patch:FactMap,other?:Offer[])=>{const current=formRef.current;const previous=readFacts(current.content_overrides['property.facts']);const next={...offerFacts(previous,current.offers),...patch};commitForm({...current,offers:other??customOffers(previous,current.offers),content_overrides:{...current.content_overrides,'property.facts':JSON.stringify(next)}});setSaveNotice('')}
- const changeOfferRows=(rows:Offer[])=>changeStandardOffers({offer_order:standardOrder(standardOfferFacts.offer_order).join(',')},rows)
-
-
  const uploadGallery=async(files:File[],replaceIndex?:number)=>{
   if(!files.length||galleryUploading)return;
   setGalleryUploading(true);setError('');
@@ -620,15 +574,6 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
   const current=formRef.current;
   set('gallery',current.gallery.map((p,i)=>i===index?{...p,...patch}:patch.layout==='large'?{...p,layout:'regular'}:p))
  }
- const media=(item:Media,change:(v:Media)=>void,group:string)=> <div className="repeater-photo-fields">
-   <label>Image URL<input placeholder="https://example.com/photo.webp or upload below" value={item.url} onChange={e=>change({...item,url:e.target.value})}/></label><label>Or upload a photo (JPG, PNG, WebP)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={async e=>{const f=e.target.files?.[0];if(!f)return;try{const url=await uploadPhoto(f);change({...item,url})}catch(err){setError((err as Error).message)}}}/></label>
-   <label>Alt text<input placeholder="Describe the actual image" value={item.alt||''} onChange={e=>change({...item,alt:e.target.value})}/></label>
-   <label>Category<input placeholder="Rooms / Exterior / Shared spaces" value={item.category||''} onChange={e=>change({...item,category:e.target.value})}/></label>
-   <fieldset className="image-layout-switch"><legend>Picture size on the listing</legend><div className="layout-switch" role="group" aria-label={`${group} picture layout`}>
-    {(['regular','large'] as const).map(v=><button key={v} type="button" aria-pressed={(item.layout||'regular')===v} className={(item.layout||'regular')===v?'selected':''} onClick={()=>change({...item,layout:v})}>{v==='regular'?'Regular':'Large'}</button>)}
-   </div><small>Regular: one grid cell. Large: a prominent two-by-two tile.</small></fieldset>
-   <div className={'image-live-preview '+(item.layout==='large'?'large':'regular')}>{absolute(item.url)?<img src={item.url} alt={item.alt||'Image layout preview'} loading="lazy"/>:<span>Enter a valid image URL to preview</span>}</div>
- </div>
  const omitEmptyRows=(value:typeof form)=>({...value,
   offers:value.offers.filter(v=>v.title.trim()||v.description.trim()),
   landmarks:value.landmarks.filter(v=>v.name.trim()||v.detail.trim()||v.directions_url?.trim()),
@@ -703,9 +648,6 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
  ]
  const ordered=['gallery','top',...(form.section_order.length?form.section_order:NATIVE_ORDER),...allSections.map(s=>s.id)]
  const sections=[...new Set(ordered)].flatMap(id=>{const section=allSections.find(x=>x.id===id);return section?[section]:[]}).map((section,i)=>({...section,index:String(i+1).padStart(2,'0')}))
- const propertyCopyKeys=new Set(['hero.eyebrow','rooms.description','location.description','reviews.subheading'])
- const copyFields=contentSections.filter(section=>section.id===activeSection).flatMap(section=>section.fields).filter(field=>propertyCopyKeys.has(field.key))
- const copyGroups=[...new Set(copyFields.map(field=>field.group))].map(name=>({name,fields:copyFields.filter(field=>field.group===name)}))
  const applyTemplateSample=(sample:Record<string,unknown>)=>{
   setForm(previous=>{
    const updated={...previous}
@@ -724,46 +666,13 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
  useEffect(()=>{
   if(!source?.id)return
   let alive=true
-  setContentError('')
   api<{sections:MasterSection[];template_sample:Record<string,unknown>|null;auto_prefill_template:boolean;listing2_sample:Record<string,unknown>|null;auto_prefill_listing2:boolean}>('/api/admin/properties/'+source.id+'/content-map?layout=listing2')
    .then(data=>{
     if(!alive)return
-    setContentSections(data.sections)
-     const sample=data.listing2_sample
-     if(sample&&Array.isArray(sample.amenities)){const overrides=sample.content_overrides as Record<string,string>|undefined;setReferenceAmenities(amenityRows(sample.amenities as string[],overrides?.['amenities.meta']))}
     if(data.auto_prefill_listing2 && data.listing2_sample)applyTemplateSample(data.listing2_sample)
-   }).catch(e=>{if(alive)setContentError((e as Error).message)})
+   }).catch(e=>{if(alive)setError((e as Error).message)})
   return()=>{alive=false}
  },[source?.id])
- const updateCopy=(key:string,value:string)=>{const field=contentSections.flatMap(s=>s.fields).find(f=>f.key===key);if(field&&formRef.current.static_sections.includes(field.section))return;commitForm({...formRef.current,content_overrides:{...formRef.current.content_overrides,[key]:value}})}
- const copyEditor=(<>
-       {copyFields.length>0&&<div className="accom-copy-panel">
-        {copyGroups.map(group=><section key={group.name} className="accom-field-frame" aria-label={group.name}>
-          <div className="accom-field-frame-title"><strong>Additional property details</strong></div>
-          <div className="accom-field-frame-content">
-            {group.fields.map(field=>{
-              const value=form.content_overrides?.[field.key]??field.value
-              return <label key={field.key} className={'accom-copy-field accom-copy-'+field.kind}>
-                <span>{field.label}</span>
-                {field.kind==='textarea'?
-                  <textarea rows={3} value={value} onChange={e=>updateCopy(field.key,e.target.value)}/>:
-                  <input type="text" value={value} onChange={e=>updateCopy(field.key,e.target.value)}
-                    placeholder={field.kind==='image'?'https://… or upload a photo':field.kind==='cta_link'?'#rooms, /page or https://…':''}/>}
-                {field.kind==='image'&&<>
-                  {value&&<img className="accom-copy-photo" src={value} alt="Section image preview" loading="lazy"/>}
-                  <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Upload section image" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;try{updateCopy(field.key,await uploadPhoto(file))}catch(err){setError((err as Error).message)}}}/>
-                </>}
-                {field.kind==='cta_link'&&<small>Only CTA destinations are editable. Leave navigation links managed by the template.</small>}
-                {field.kind==='cta_label'&&<small>Changes the button label; the original click behaviour is retained.</small>}
-              </label>
-            })}
-          </div>
-        </section>)}
-       </div>}
-       {contentError&&<p className="error" role="alert">{contentError}</p>}
-
- </>)
- const linkedAddress=[form.address,form.city,form.postcode,form.country].filter(Boolean).join(', ')
  const editedRooms=(source?.rooms||[]).map(r=>{const change=form.room_price_updates.find(p=>p.id===r.id);return change?{...r,price:change.price}:r})
  const currentRooms=editedRooms.filter(r=>r.active&&r.availability!=='unavailable')
  const changeRoomPrice=(room:Room,value:string)=>{const price=value===''?null:Number(value);if(price!==null&&(!Number.isFinite(price)||price<0||price>10000000))return;const originalRoom=source?.rooms?.find(r=>r.id===room.id);if(!originalRoom)return;const rest=formRef.current.room_price_updates.filter(r=>r.id!==room.id);set('room_price_updates',price===originalRoom.price?rest:[...rest,{id:room.id,edit_version:originalRoom.edit_version,price}])}
@@ -832,9 +741,6 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
  const openLatestPreview=async()=>{if(!source?.id)return;setLatestPreviewOpen(true);setLatestPreviewHtml('');try{const response=await fetch('/api/admin/properties/'+source.id+'/latest-preview',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(omitEmptyRows(formRef.current))});if(!response.ok)throw new Error('Could not render Property Page ('+response.status+')');setLatestPreviewHtml(await response.text())}catch(e){setLatestPreviewOpen(false);setPreviewError((e as Error).message)}}
  const [exportingDraft,setExportingDraft]=useState(false)
  const downloadDraft=async()=>{if(!source?.id||exportingDraft)return;setExportingDraft(true);setPreviewError('');try{const response=await fetch('/api/admin/properties/'+source.id+'/latest-preview?standalone=true',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(omitEmptyRows(formRef.current))});if(!response.ok)throw new Error('Could not export listing HTML ('+response.status+')');const html=await response.text();const url=URL.createObjectURL(new Blob([html],{type:"text/html;charset=utf-8"}));const link=document.createElement("a");link.href=url;link.download=(formRef.current.slug||"property-draft")+".html";document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setPreviewError((e as Error).message)}finally{setExportingDraft(false)}}
- const seoPreviewTitle=form.seo_title.trim()||form.name.trim()||'Accommodation listing'
- const seoPreviewDescription=form.meta_description.trim()||form.description.trim().slice(0,155)||'Add a meta description to preview this result.'
- const seoPreviewUrl=form.canonical_override.trim()||window.location.origin+'/property/'+encodeURIComponent(form.slug||'new-page')
  const previewWidth=previewMode==='desktop'?1280:previewMode==='tablet'?768:390
  
  return <div className="drawer-shade accom-editor-overlay" role="presentation">
@@ -866,16 +772,16 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
    <form id="accom-property-edit-form" onSubmit={submit} className="drawer-form accom-editor-form">
     <div className="accom-editor-workspace">
      <div className="accom-editor-content-grid">
-     <div className="accom-stacked-sections" aria-label="Page content sections">
+     <div className="accom-stacked-sections ae-side-section-grid" aria-label="Page content sections">
        {sections.map(item=>{
         const expanded=activeSection===item.id
-        return <div className="ae-section-group-item" key={item.id}><section className={'accom-stack-section '+(expanded?'expanded':'')} id={'accom-section-'+item.id} key={item.id} aria-label={item.title}>
-         <button type="button" className="accom-stack-toggle" aria-expanded={expanded} aria-controls={'accom-section-panel-'+item.id} onClick={()=>{setActiveSection(expanded?'':item.id);if(!expanded)requestAnimationFrame(()=>document.querySelector('#accom-section-'+item.id+' > .accom-stack-toggle')?.scrollIntoView({block:'nearest',inline:'nearest'}))}}>
+        return <div className="ae-section-group-item" key={item.id} style={{'--section-row':Number(item.index)} as React.CSSProperties}><section className={'accom-stack-section '+(expanded?'expanded':'')} id={'accom-section-'+item.id} key={item.id} aria-label={item.title}>
+         <button type="button" className="accom-stack-toggle" aria-expanded={expanded} aria-controls={'accom-section-panel-'+item.id} onClick={()=>{setActiveSection(item.id);if(!expanded&&window.matchMedia('(max-width:1100px)').matches)requestAnimationFrame(()=>document.querySelector('#accom-section-'+item.id+' > .accom-stack-toggle')?.scrollIntoView({block:'nearest',inline:'nearest'}))}}>
           <span className="accom-stack-index">{item.index}</span>
           <span className="accom-stack-heading"><strong>{item.title}</strong></span>
           <ChevronDown className="accom-stack-chevron" size={17}/>
          </button>
-         {expanded&&<div className="accom-stack-expanded" id={'accom-section-panel-'+item.id}>
+         {expanded&&<div className="accom-stack-expanded ae-side-section-panel" id={'accom-section-panel-'+item.id}><h2 className="ae-side-panel-title">{item.title}</h2>
  <div className="ae-section-preview-action"><button type="button" className="outline tiny" onClick={openSectionPreview}><Eye size={15}/> Preview section</button></div>
            {form.static_sections.includes(item.id)&&<p className="accom-section-static-note">This section is locked by the template. Ask an administrator if it needs changing.</p>}
            <fieldset className="accom-section-lock-fieldset" disabled={form.static_sections.includes(item.id)}><div className="accom-editor-fields-body">
