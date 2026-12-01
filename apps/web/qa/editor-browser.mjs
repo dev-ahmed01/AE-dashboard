@@ -62,13 +62,13 @@ try {
   assert(appSidebar.width>=195&&stacked.x>=appSidebar.x+appSidebar.width,'Keep the original global brand sidebar');
   assert.equal(await page.locator('.accom-editor-sidebar').count(),0,'Remove the extra Edit sections sidebar entirely');
   assert(stacked.width>=850,'Editor uses available full width');
-  assert.equal(await page.locator('.accom-stack-section').count(),13,'All thirteen property sections must be visible');
+  assert.equal(await page.locator('.accom-stack-section').count(),10,'Only ten workbook editor sections must be visible');
   assert.equal(await page.locator('.ae-editor-category').count(),0,'Render sections directly in page order');
   assert.equal(await page.locator('.ae-repeater-index').count(),0,'No separate repeater overview');
   assert.equal(await page.locator('.accom-editor-list-intro').count(),0,'Linked data is the first editor card');
   assert.equal(await page.locator('.ae-linked-data').count(),0,'No duplicate linked data section');
   assert.equal(await page.locator('.accom-editor-right-panel').count(),0,'No permanent preview panel');
-  assert.equal(await page.locator('.accom-editor-seo-section').count(),1,'Standalone SEO follows the editor');
+  assert.equal(await page.locator('.accom-editor-seo-section').count(),0,'Non-workbook SEO controls are absent');
   assert.equal(await page.locator('.ae-seo-preview-note,.ae-seo-noindex').count(),0);
   assert.equal(await page.getByText('Draft and demonstration pages always remain noindex, nofollow. No Archive is not supported by Google Search.',{exact:true}).count(),0);
   await openTools();
@@ -102,11 +102,12 @@ try {
   assert.equal(await page.getByRole('combobox',{name:'City',exact:true}).inputValue(),'Kingston upon Thames');
   assert.equal(await page.locator('#accom-section-top').getByRole('combobox',{name:'Currency',exact:true}).count(),1);
   await page.locator('#accom-section-top').getByRole('combobox',{name:'Distance unit',exact:true}).selectOption('km');
-  await page.getByLabel('Nearby university 1',{exact:true}).fill('Kingston University');
-  await page.getByRole('button',{name:'Add nearby university',exact:true}).click();
-  await page.getByLabel('Nearby university 2',{exact:true}).fill('University of London');
-  assert.equal(await page.getByLabel('Nearby university 1',{exact:true}).inputValue(),'Kingston University');
-  assert.equal(await page.getByLabel('Nearby university 2',{exact:true}).inputValue(),'University of London');
+  assert.equal(await page.getByLabel('Nearby university 1',{exact:true}).count(),0);
+  assert.equal(await page.getByRole('spinbutton',{name:'Built in',exact:true}).count(),1);
+  assert.equal(await page.getByRole('spinbutton',{name:'Highest floor',exact:true}).count(),1);
+  assert.equal(await page.getByRole('spinbutton',{name:'Total rooms',exact:true}).count(),1);
+  assert.equal(await page.getByRole('switch',{name:'Pets',exact:true}).count(),1);
+  assert.equal(await page.getByLabel('Entrances',{exact:true}).count(),0);
   await page.screenshot({path:'qa/evidence/exact-master-draft-preview-loaded.png'});
   await page.locator('.accom-editor-head-actions').getByRole('button',{name:'Preview',exact:true}).click();
   const fullFrame=page.locator('iframe[title="Database-connected Property Page"]');
@@ -191,24 +192,27 @@ try {
 
 
   await page.locator('#accom-section-location > .accom-stack-toggle').click();
-  const landmarkGroup=page.locator('#accom-section-location').getByRole('region',{name:'Nearby landmarks'});
+  const landmarkGroup=page.locator('#accom-section-location').getByRole('region',{name:'Universities & colleges',exact:true});
+  if(!await landmarkGroup.getByRole('textbox',{name:'Name',exact:true}).count())await landmarkGroup.getByRole('button',{name:'Add another'}).click();
+  if(await landmarkGroup.locator('.repeater-toggle').getAttribute('aria-expanded')!=='true')await landmarkGroup.locator('.repeater-toggle').click();
   assert(await landmarkGroup.getByRole('textbox',{name:'Name',exact:true}).first().isVisible(),'Landmarks open with editable rows');
+  assert.equal(await landmarkGroup.getByRole('spinbutton',{name:/Distance/}).count(),await landmarkGroup.getByRole('textbox',{name:'Name',exact:true}).count());
+  assert.equal(await landmarkGroup.getByLabel('Directions link').count(),0);
   assert.equal(await page.getByRole('button',{name:'Preview landmarks popup',exact:true}).count(),0);
   const offerEditor=page.locator('#accom-section-offers');
   const offerToggle=offerEditor.locator('.accom-stack-toggle');
   if(await offerToggle.getAttribute('aria-expanded')!=='true')await offerToggle.click();
-  assert.equal(await offerEditor.getByRole('combobox',{name:/Offer type [1-4]/}).count(),4);
-  await offerEditor.getByRole('spinbutton',{name:'Amount for Student internship opportunities',exact:true}).fill('500');
-  const offerRepeater=offerEditor.getByRole('region',{name:'Other offers'});
+  assert.equal(await offerEditor.getByRole('combobox',{name:/Offer type [1-4]/}).count(),0);
+  const offerRepeater=offerEditor.getByRole('region',{name:'Offers',exact:true});
   const offerGroupToggle=offerRepeater.locator('.repeater-toggle');
   if(await offerGroupToggle.getAttribute('aria-expanded')!=='true')await offerGroupToggle.click();
   await offerRepeater.getByRole('button',{name:'Add another'}).click();
-  await offerRepeater.getByRole('textbox',{name:'Offer text'}).last().fill('Get £100 cashback when you book');
+  await offerRepeater.getByRole('textbox',{name:'Statement'}).last().fill('Get £100 cashback when you book');
   await offerRepeater.getByRole('textbox',{name:'Highlight'}).last().fill('£100 cashback');
   assert.equal(await offerEditor.locator('.ae-icon-select').count(),0);
   await openTools();
   await page.waitForFunction(()=>Array.from(document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelectorAll('#offers .ae-ticket-copy strong')||[]).some(el=>el.textContent==='£100 cashback'),null,{timeout:20000});
-  await page.waitForFunction(()=>Array.from(document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelectorAll('#offers .ae-ticket-copy strong')||[]).some(el=>el.textContent==='£500/month'),null,{timeout:20000});
+
   await closeTools();
   if(await page.locator('#accom-section-top > .accom-stack-toggle').getAttribute('aria-expanded')!=='true')await page.locator('#accom-section-top > .accom-stack-toggle').click();
   await openTools();
@@ -251,40 +255,39 @@ try {
 
   await page.getByRole('button',{name:/About property/}).click();
   assert.equal(await page.locator('#accom-section-overview textarea').count(),1,'Only one description input');
-  const pills=page.getByRole('region',{name:'Property highlight pills'});
-  assert(await pills.isVisible(),'About property includes editable highlight pills');
-  const firstPill=pills.getByRole('textbox',{name:'Highlight pill 1',exact:true});
-  if(await firstPill.count())await firstPill.fill('QA study highlight');
-  else{await pills.getByRole('button',{name:'Add highlight pill'}).click();await pills.getByLabel('Pill text',{exact:true}).fill('QA study highlight');await pills.getByRole('button',{name:'Add pill',exact:true}).click();}
+  assert.equal(await page.getByRole('region',{name:'Property highlight pills'}).count(),0);
   const longDescription='Premium student support is available at this property. '+ 'Residents have access to comfortable shared spaces and useful local transport connections. '.repeat(4);
   await page.getByRole('textbox',{name:'Property description'}).fill(longDescription);
   await openTools();
-  await page.waitForFunction(()=>Array.from(document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelectorAll('.about-feature-pill')||[]).some(el=>el.textContent.includes('QA study highlight')),null,{timeout:20000});
+
   await page.getByLabel('Preview popup').selectOption('about');
   await draftFrame.locator('#aeV2About[open]').waitFor({timeout:15000});
   assert((await draftFrame.locator('#aeV2About').innerText()).includes('useful local transport connections'));
   await closeTools();
 
-  assert.equal(await page.locator('.accom-stack-section').count(),13,
-    'Editor navigation must reflect all fourteen editable property areas');
+  assert.equal(await page.locator('.accom-stack-section').count(),10,
+    'Only workbook content sections remain');
   // Fixed design headings remain template-owned.
   await page.locator('#accom-section-amenities > .accom-stack-toggle').click();
   assert.equal(await page.locator('#accom-section-amenities .accom-copy-panel').count(),0);
   const amenityEditor=page.locator('#accom-section-amenities');
-  const wifi=amenityEditor.getByRole('switch',{name:'Include Wi-Fi',exact:true});
-  await wifi.waitFor({state:'visible'});
-  const before=await wifi.getAttribute('aria-checked');
-  await wifi.click();
-  assert.notEqual(await wifi.getAttribute('aria-checked'),before);
+  assert.equal(await amenityEditor.getByRole('switch').count(),13);
+  assert.equal(await amenityEditor.getByRole('region',{name:'Bills Included',exact:true}).getByRole('spinbutton').count(),5);
+  const cinema=amenityEditor.getByRole('switch',{name:'Include Cinema room',exact:true});
+  const before=await cinema.getAttribute('aria-checked');
+  await cinema.click();
+  assert.notEqual(await cinema.getAttribute('aria-checked'),before);
   await openTools();
-  await page.waitForFunction(expected=>Array.from(document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelectorAll('.amx-item span,.ae-amx-category-details li span')||[]).some(el=>el.textContent.trim()==='Wi-Fi')===expected,before!=='true',{timeout:20000});
+  await page.waitForFunction(expected=>Array.from(document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelectorAll('.amx-item span,.ae-amx-category-details li span')||[]).some(el=>el.textContent.trim().toLowerCase()==='cinema room')===expected,before!=='true',{timeout:20000});
   await closeTools();
-  await wifi.click();
-  assert.equal(await wifi.getAttribute('aria-checked'),before);
-  if(before!=='true')await wifi.click();
+  await cinema.click();
+  assert.equal(await cinema.getAttribute('aria-checked'),before);
   const billValue=amenityEditor.getByRole('spinbutton',{name:'Wi-Fi value',exact:true});
   await billValue.fill('100');
   assert.equal(await billValue.inputValue(),'100');
+  await openTools();
+  await page.waitForFunction(()=>Array.from(document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelectorAll('.amx-item span,.ae-amx-category-details li span')||[]).some(el=>el.textContent.trim()==='Wi-Fi · 100'),null,{timeout:20000});
+  await closeTools();
   await amenityEditor.getByRole('combobox',{name:'Car parking',exact:true}).selectOption('Included');
   const games=amenityEditor.getByRole('region',{name:'Outdoor games',exact:true});
   await games.getByRole('button',{name:'Add another'}).click();
@@ -292,41 +295,30 @@ try {
   await games.getByRole('button',{name:'Add another'}).click();
   await games.getByRole('textbox',{name:'Game name'}).last().fill('QA outdoor chess');
   assert.equal(await games.getByRole('textbox',{name:'Game name'}).count(),2);
-  await amenityEditor.getByRole('button',{name:'Add common amenities amenity',exact:true}).click();
-  assert.equal(await amenityEditor.locator('.ae-icon-select').count(),0,'Custom amenities do not require icon selection');
-  await amenityEditor.getByRole('button',{name:'Cancel',exact:true}).click();
+  assert.equal(await amenityEditor.getByRole('button',{name:'Add common amenities amenity',exact:true}).count(),0);
+  assert.equal(await amenityEditor.getByRole('combobox').count(),1,'Only parking has a dropdown');
   const rules=page.locator('#accom-section-rules');
   if(await rules.locator('.accom-stack-toggle').getAttribute('aria-expanded')!=='true')await rules.locator('.accom-stack-toggle').click();
-  for(const [label,time] of [['Check-in time','14:00'],['Check-out time','10:30']]){
+  for(const [label,time] of [['Check-in time','14:00']]){
     const input=rules.getByLabel(label,{exact:true});
     assert.equal(await input.getAttribute('type'),'time');
     await input.fill(time);
     assert.equal(await input.inputValue(),time);
   }
 
+  assert.equal(await rules.getByLabel('Check-out time',{exact:true}).count(),0);
+  assert.equal(await rules.getByRole('textbox',{name:'Guard / staff',exact:true}).count(),1);
+  assert.equal(await rules.getByRole('textbox',{name:'CCTV',exact:true}).count(),1);
   await rules.getByRole('textbox',{name:'No Visa No Pay',exact:true}).fill('Contact the property for cancellation terms.');
   await rules.getByRole('textbox',{name:'Guest policy',exact:true}).fill('Guests must sign in.');
   assert.equal(await page.getByRole('button',{name:'SEO settings',exact:true}).count(),0,'No SEO shortcut in header');
-  await page.locator('.accom-editor-seo-section').scrollIntoViewIfNeeded();
-  assert(await page.locator('.accom-editor-seo-section').isVisible(),'SEO section is visible');
-  const seoPanel=page.locator('.accom-right-seo');
-  await seoPanel.getByRole('textbox',{name:/SEO title/}).fill('Campus ready student accommodation');
-  await seoPanel.getByRole('textbox',{name:/Meta description/}).fill('Find genuine accommodation details and clear pricing.');
-  await seoPanel.getByRole('textbox',{name:/Canonical URL/}).fill('https://example.org/student-living/test');
-  await seoPanel.getByRole('checkbox',{name:'No Index'}).check();
-  assert(await seoPanel.getByRole('checkbox',{name:'Index',exact:true}).isChecked()===false,'Index and No Index are exclusive');
-  await seoPanel.getByRole('checkbox',{name:'Index',exact:true}).check();
-  await seoPanel.getByRole('checkbox',{name:'Nofollow'}).check();
-  await seoPanel.getByRole('checkbox',{name:'No Archive'}).check();
-  await seoPanel.getByRole('checkbox',{name:'No Image Index'}).check();
-  await seoPanel.getByRole('checkbox',{name:'No Snippet'}).check();
-  assert.equal(await page.locator('.accom-editor-right-panel .accom-right-seo').count(),0,'SEO is not inside preview');
+  assert.equal(await page.locator('.accom-editor-seo-section').count(),0);
   assert.equal(await page.locator('.accom-editor-workspace input[placeholder*="slug"]').count(),0,'URL slug removed from the editor');
-  await page.screenshot({path:'qa/evidence/seo-right-panel.png'});
+
 
   assert.equal(await page.getByRole('button',{name:'Section settings',exact:true}).count(),0);
   await page.locator('#accom-section-top > .accom-stack-toggle').click();
-  assert.equal(await page.locator('.accom-stack-section').count(),13);
+  assert.equal(await page.locator('.accom-stack-section').count(),10);
 
   await page.setViewportSize({width:390,height:844});
   await openTools();
@@ -357,7 +349,7 @@ try {
   assert.equal(await page.getByRole('textbox',{name:'Address',exact:true}).inputValue(),
     '15 Wood Street','The inspected original address must fill the demo field');
   assert.equal(await page.getByRole('textbox',{name:'Postcode',exact:true}).inputValue(),'KT1 1TY');
-  assert.equal(await page.locator('.accom-stack-section').count(),13);
+  assert.equal(await page.locator('.accom-stack-section').count(),10);
   await openTools();
   await page.waitForFunction(()=>{
     const frame=document.querySelector('iframe[title="Live property page visual preview"]');
@@ -409,22 +401,22 @@ try {
   const roomEditor=page.getByRole('dialog',{name:'Room editor'});
   await roomEditor.waitFor({state:'visible',timeout:20000});
   await roomEditor.getByRole('textbox',{name:'Room name',exact:true}).fill('QA En Suite');
-  await roomEditor.getByLabel('Room category',{exact:true}).selectOption('Shared');
-  assert.equal(await roomEditor.getByLabel('Bathroom',{exact:true}).inputValue(),'Shared');
-  assert.equal(await roomEditor.getByLabel('Kitchen',{exact:true}).inputValue(),'Shared');
-  assert.equal(await roomEditor.getByLabel('Bathroom',{exact:true}).getAttribute('readonly'),'');
-  await roomEditor.getByLabel('Room category',{exact:true}).selectOption('Studio');
-  assert.equal(await roomEditor.getByLabel('Bathroom',{exact:true}).inputValue(),'Private');
-  assert.equal(await roomEditor.getByLabel('Kitchen',{exact:true}).inputValue(),'Private');
-  await roomEditor.getByLabel('Room category',{exact:true}).selectOption('En suite');
+  const types=roomEditor.getByRole('group',{name:'Room type',exact:true});
+  assert.equal(await types.getByRole('button').count(),4);
+  for(const name of ['Non Ensuite','Studio','Ensuite']){
+    await types.getByRole('button',{name,exact:true}).click();
+    assert.equal(await types.getByRole('button',{name,exact:true}).getAttribute('aria-pressed'),'true');
+  }
+  assert.equal(await roomEditor.getByLabel('Bathroom',{exact:true}).count(),0);
+  assert.equal(await roomEditor.getByLabel('Kitchen details',{exact:true}).count(),1);
   const addTenancy=roomEditor.getByRole('button',{name:'Add tenancy',exact:true});
   assert.equal(await addTenancy.count(),1);
   await addTenancy.click();
   await addTenancy.click();
   assert.equal(await roomEditor.locator('.tenancy-edit-card').count(),2);
   assert.equal(await roomEditor.getByLabel('Rate source URL').count(),0);
-  await roomEditor.getByRole('switch',{name:'Highlight room'}).click();
-  assert.equal(await roomEditor.getByRole('switch',{name:'Highlight room'}).getAttribute('aria-checked'),'true');
+  assert.equal(await roomEditor.getByRole('switch',{name:'Highlight room'}).count(),0);
+  await roomEditor.getByLabel('Kitchen details',{exact:true}).fill('Shared kitchen facilities');
   await roomEditor.getByRole('button',{name:'Save room',exact:true}).click();
   await roomEditor.waitFor({state:'hidden',timeout:20000});
   await editor.waitFor({state:'visible',timeout:20000});
@@ -432,7 +424,7 @@ try {
   const savedRoomRow=page.locator('#accom-section-rooms .accom-room-editor-row').filter({hasText:'QA En Suite'});
   await savedRoomRow.waitFor({state:'visible',timeout:15000});
   assert.equal(await savedRoomRow.count(),1,'Saved room must appear exactly once');
-  assert(await savedRoomRow.locator('.ae-room-highlight-tag').isVisible(),'Saved room keeps highlight state');
+  assert((await savedRoomRow.innerText()).includes('En suite'),'Saved room keeps selected category');
   await page.getByRole('button',{name:'Archive Listing',exact:true}).count().catch(()=>0);
   await page.getByRole('button',{name:'Back to properties',exact:true}).click();
   await editor.waitFor({state:'hidden',timeout:20000});
@@ -476,7 +468,7 @@ try {
   assert.equal(await catalogue.locator('#query').inputValue(),'');
   await catalogue.close();
   assert.deepEqual(errors,[],'Unexpected uncaught page exceptions');
-  console.log('PASS: simplified property sections with modal Preview and standalone SEO, robots options, lock fields, saved draft, mobile and project inspection');
+  console.log('PASS: exact workbook controls, modal previews, saved draft, mobile and project inspection');
 } finally {
   await browser.close();
 }
