@@ -550,7 +550,13 @@ try {
   assert.equal(await secondPlan.getByRole('spinbutton',{name:/Weekly rate/}).inputValue(),'250','Explicit rate must remain unchanged');
   assert.equal(await roomEditor.getByLabel('Rate source URL').count(),0);
   assert.equal(await roomEditor.getByRole('switch',{name:'Highlight room'}).count(),0);
-  await firstPlan.getByLabel('Move-in date',{exact:true}).fill('2027-09-01');
+  const roomCategory=roomEditor.getByRole('region',{name:'Room category',exact:true});
+  await roomCategory.getByLabel('Move-in date',{exact:true}).fill('2027-09-01');
+  await roomCategory.getByLabel('Move-out date',{exact:true}).fill('2028-08-23');
+  await roomCategory.getByLabel('Tenancy weeks',{exact:true}).fill('51');
+  assert.equal(await firstPlan.getByLabel('Length (weeks)',{exact:true}).inputValue(),'51');
+  assert.equal(await firstPlan.getByLabel('Move-in date',{exact:true}).inputValue(),'2027-09-01');
+  await roomEditor.getByRole('switch',{name:'Include Study & productivity Wi-Fi access',exact:true}).click();
   await firstPlan.getByLabel('Move-out date',{exact:true}).fill('2028-08-23');
   assert.equal(await firstPlan.getByLabel('Move-in date',{exact:true}).inputValue(),'2027-09-01');
   assert.equal(await firstPlan.getByLabel('Move-out date',{exact:true}).inputValue(),'2028-08-23');
