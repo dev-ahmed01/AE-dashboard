@@ -532,7 +532,7 @@ try {
   assert.equal(await bedroomEntries.count(),0);
   await types.selectOption('En suite');
   await roomEditor.getByRole('combobox',{name:'Room layout',exact:true}).selectOption('Private ensuite');
-  await roomEditor.getByRole('textbox',{name:'Room grade',exact:true}).fill('Premium');
+  await roomEditor.getByRole('combobox',{name:'Room grade',exact:true}).fill('Premium');
   await roomEditor.getByRole('textbox',{name:'Residents sharing flat',exact:true}).fill('5');
   await openRoomSection('Bedroom & storage');
   await openRoomSection('Study & productivity');
@@ -559,6 +559,17 @@ try {
   await addTenancy.click();
   await addTenancy.click();
   assert.equal(await roomEditor.locator('.tenancy-edit-card').count(),2);
+  // Explicit and inherited tenancy rates must not rewrite the independently entered room rate.
+  const roomRent=roomEditor.getByRole('textbox',{name:'Room rent (GBP)',exact:true});
+  const firstPlan=roomEditor.locator('.tenancy-edit-card').nth(0);
+  const secondPlan=roomEditor.locator('.tenancy-edit-card').nth(1);
+  await roomRent.fill('200');
+  await secondPlan.getByRole('checkbox',{name:'Use room price'}).uncheck();
+  await secondPlan.getByRole('spinbutton',{name:/Weekly rate/}).fill('250');
+  await secondPlan.getByRole('combobox',{name:'Academic year',exact:true}).selectOption({index:1});
+  assert.equal(await roomRent.inputValue(),'200','Editing a tenancy must preserve the base room rate');
+  assert.equal(await firstPlan.getByRole('spinbutton',{name:/Weekly rate/}).inputValue(),'200','Inherited rate must remain unchanged');
+  assert.equal(await secondPlan.getByRole('spinbutton',{name:/Weekly rate/}).inputValue(),'250','Explicit rate must remain unchanged');
   assert.equal(await roomEditor.getByLabel('Rate source URL').count(),0);
   assert.equal(await roomEditor.getByRole('switch',{name:'Highlight room'}).count(),0);
   await roomEditor.getByLabel('Kitchen details',{exact:true}).fill('Shared kitchen facilities');
