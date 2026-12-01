@@ -43,19 +43,19 @@ def workbook_amenity_records(names,overrides,facts,currency='GBP'):
         add('Car parking','special','Outdoor spaces','check','Car parking · '+parking)
     for key,label,category,group,ic in [
         ('laundry_details','Laundry','common','Everyday facilities','laundry'),
-        ('other_common','Other common','common','Other amenities','check'),
     ]:
         value=facts.get(key,'').strip()
         if value:
             if key.startswith('other_'):add(value,category,group,ic)
             else:add(label,category,group,ic,label+' · '+value)
-    raw=facts.get('other_special','')
-    if raw:
-        try: special=json.loads(raw)
-        except (ValueError,TypeError):special=raw.splitlines()
-        if not isinstance(special,list):special=[raw]
-        for name in special:
-            if isinstance(name,str) and name.strip():add(name.strip(),'special','Other amenities','check')
+    for key,category in [('other_special','special'),('other_common','common')]:
+        raw=facts.get(key,'')
+        if not raw:continue
+        try: items=json.loads(raw)
+        except (ValueError,TypeError):items=raw.splitlines()
+        if not isinstance(items,list):items=[raw]
+        for name in items:
+            if isinstance(name,str) and name.strip():add(name.strip(),category,'Other amenities','check')
     for row in json.loads(facts.get('additional_bills') or '[]'):
         label=row['name'].strip()
         if label and row.get('amount') is not None:
