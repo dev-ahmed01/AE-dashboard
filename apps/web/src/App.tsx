@@ -5,6 +5,7 @@ import RepeatableField from './RepeatableField'
 import IconPicker,{amenityRows,amenityDefaults,highlightIcon,landmarkIcon,type AmenityRecord} from './listing-icons'
 import AddPageWorkspace from './AddPageWorkspace'
 import BulkListingWorkspace from './BulkListingWorkspace'
+import LegalWorkspace from './LegalWorkspace'
 import {type VisualStyles} from './VisualLayerPanel'
 import {type CustomLayer} from './CustomCanvasPanel'
 import TenancyEditor,{type Tenancy} from './TenancyEditor'
@@ -104,7 +105,7 @@ type AccomTemplate={id:number;name:string;approved:boolean;retired?:boolean;revi
 type Editorial={id:number;kind:'editorial';page_module:'category'|'solution';template_id:number;title:string;slug:string;values:Record<string,string>;seo_title:string;meta_description:string;noindex:boolean;published:boolean;archived:boolean;edit_version:number;published_version?:number|null;has_unpublished_changes?:boolean}
 function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
  const [tab,setTab]=useState<'All Pages'|'Add Page'|'Edit Template'>('All Pages')
- const [module,setModule]=useState<'Category'|'Solution'|'Property'|'Templates'|'Saved Drafts'|'Published'|'Archived'|'SEO'|'Media Library'|'Shared Content'>('Property')
+ const [module,setModule]=useState<'Category'|'Solution'|'Property'|'Templates'|'Saved Drafts'|'Published'|'Archived'|'SEO'|'Media Library'|'Shared Content'|'Legal'>('Property')
  const moduleTitle=module==='Property'?'Property':module==='Solution'?'Home':module==='Category'?'Archive Listing':module
  const [sidebarOpen,setSidebarOpen]=useState(false)
  const [passwordOpen,setPasswordOpen]=useState(false),[currentPassword,setCurrentPassword]=useState(''),[newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState(''),[passwordError,setPasswordError]=useState(''),[passwordBusy,setPasswordBusy]=useState(false)
@@ -247,13 +248,14 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
  }
  const moveSection=(from:string,to:string,after=false)=>{if(!selectedTemplate||from===to)return;const ids=selectedTemplate.sections.map(s=>s.id).filter(id=>id!==from);const at=ids.indexOf(to);if(at<0)return;ids.splice(at+(after?1:0),0,from);void structuralChange('reorder','',ids)}
  return <main className="category-shell">
-  <aside inert={!!(editing||creating)} className={"category-sidebar"+(sidebarOpen?" ae-sidebar-open":"")}><div className="category-sidebar-brand"><Logo/></div><nav aria-label="Admin navigation" className="ae-admin-nav">{([{name:"Property",icon:Building2},{name:"Category",icon:Layers}] as {name:typeof module;icon:typeof Layers}[]).map(item=><button type="button" key={item.name} className={"category-sidebar-item"+(module===item.name?" active":"")} aria-current={module===item.name?"page":undefined} onClick={()=>navigateModule(item.name)}><item.icon size={17}/>{item.name==="Property"?"Property":"Archive Listing"}<ChevronRight size={15} className="ae-nav-chevron"/></button>)}</nav><div className="category-sidebar-spacer"/><button className="category-exit" onClick={()=>{token='';sessionStorage.removeItem('accom_token');window.location.href='/login'}}><LogOut size={16}/> Sign out</button></aside>
+  <aside inert={!!(editing||creating)} className={"category-sidebar"+(sidebarOpen?" ae-sidebar-open":"")}><div className="category-sidebar-brand"><Logo/></div><nav aria-label="Admin navigation" className="ae-admin-nav">{([{name:"Property",icon:Building2},{name:"Category",icon:Layers},{name:"Legal",icon:FileText}] as {name:typeof module;icon:typeof Layers}[]).map(item=><button type="button" key={item.name} className={"category-sidebar-item"+(module===item.name?" active":"")} aria-current={module===item.name?"page":undefined} onClick={()=>navigateModule(item.name)}><item.icon size={17}/>{item.name==="Property"?"Property":item.name==="Legal"?"Legal":"Archive Listing"}<ChevronRight size={15} className="ae-nav-chevron"/></button>)}</nav><div className="category-sidebar-spacer"/><button className="category-exit" onClick={()=>{token='';sessionStorage.removeItem('accom_token');window.location.href='/login'}}><LogOut size={16}/> Sign out</button></aside>
   <div className="category-content" inert={!!(editing||creating)}><div className="category-heading"><div className="ae-heading-title"><button type="button" className="ae-menu-toggle" aria-label="Toggle navigation" aria-expanded={sidebarOpen} onClick={()=>setSidebarOpen(v=>!v)}><Menu size={22}/></button><h1 className="ae-module-title">{moduleTitle}</h1></div><div className="category-heading-actions"><button className="ae-password-link" onClick={()=>{setPasswordError('');setCurrentPassword('');setNewPassword('');setConfirmPassword('');setPasswordOpen(true)}}>Change password</button><span className="signed-user">{user.role}</span><span className="ae-user-avatar" aria-label={user.name}>{user.email[0].toUpperCase()}</span></div></div>
   {module==='Category'&&<div className="ae-catalogue-shortcut"><a className="outline" href="/listings" target="_blank" rel="noopener noreferrer">View published listings <ArrowUpRight size={15}/></a></div>}
   {(module==='Category'||module==='Solution'||module==='Property')&&<nav className="category-tabs" role="tablist" aria-label={moduleTitle+' tabs'}>{(['All Pages','Add Page',...(user.role==='admin'?['Edit Template' as const]:[])] as typeof tab[]).map(t=><button key={t} type="button" className={tab===t?'active':''} aria-selected={tab===t} role="tab" onClick={()=>{setTab(t);setError('');setNotice('')}}>{module==='Property'?(t==='All Pages'?'All Properties':t==='Add Page'?'Add Property':t):t}</button>)}</nav>}
     {error&&<div className="error admin-message" role="alert">{error}<button onClick={()=>setError('')} aria-label="Dismiss error">×</button></div>}
   {notice&&<div className="notice admin-message" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Dismiss message">×</button></div>}
-  {tab==='All Pages'&&module!=='Media Library'&&module!=='Shared Content'&&module!=='SEO'&&<>
+  {module==='Legal'&&<LegalWorkspace request={api} isAdmin={user.role==='admin'}/>}
+  {tab==='All Pages'&&module!=='Legal'&&module!=='Media Library'&&module!=='Shared Content'&&module!=='SEO'&&<>
     <div className="category-list-toolbar" role="search">
       <div className="category-filters" role="group" aria-label="Page publishing status">{((module==='Saved Drafts'?['Draft']:module==='Published'?['Published']:module==='Archived'?['Archived']:['All','Published','Draft']) as typeof filter[]).map(t=><button key={t} type="button" aria-pressed={filter===t} className={filter===t?'selected':''} onClick={()=>setFilter(t)}>{t}<small>{t==='All'?moduleRecords.filter(p=>!p.archived).length:t==='Published'?moduleRecords.filter(p=>p.published&&!p.archived).length:t==='Archived'?moduleRecords.filter(p=>p.archived).length:moduleRecords.filter(p=>(!p.published||p.has_unpublished_changes)&&!p.archived).length}</small></button>)}</div>
       <div className="category-search"><Search size={16}/><input aria-label={module==='Property'?'Search properties':'Search pages'} type="search" placeholder={module==='Property'?'Search properties or cities…':'Search pages or cities…'} value={search} onChange={e=>{setSearch(e.target.value);setSelectedRows([])}}/></div>{module==='Property'&&<select className="ae-city-filter" aria-label="Filter by city" value={cityFilter} onChange={e=>{setCityFilter(e.target.value);setSelectedRows([])}}><option value="">All cities</option>{Array.from(new Set(properties.filter(p=>!p.archived&&p.city).map(p=>p.city))).sort().map(city=><option key={city}>{city}</option>)}</select>}
@@ -530,7 +532,7 @@ function workbookOffers(facts:FactMap,offers:Offer[]):Offer[]{
  const standard=standardOrder(facts.offer_order).flatMap(key=>{const amount=facts[key];if(typeof amount!=='number')return [];const label=STANDARD_OFFERS.find(o=>o.key===key)!.label,highlight=currencySymbol(facts.currency)+amount+(key==='internship_amount'?'/month':'');return [{title:label,description:label+' '+highlight,highlight,icon:'tag'}]})
  return [...standard,...offers]
 }
-function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];source:Property|null;close:(next?:'Solution'|'Property'|'Category')=>void;saved:()=>void;editRoom:(room:Room|null,property:Property)=>void}){
+function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];source:Property|null;close:(next?:'Solution'|'Property'|'Category'|'Legal')=>void;saved:()=>void;editRoom:(room:Room|null,property:Property)=>void}){
  const originalTemplateName=source?.is_demo&&!source.published&&/^page\s+\d+$/i.test(source.name)&&source.gallery.some(p=>p.url.startsWith('/api/template-assets/listing2/'))?'iQ Kingston':source?.name||''
  const [form,setForm]=useState({...defaults,...(source||{}),name:originalTemplateName,gallery:singleHighlight(source?.gallery||[])})
  const roomRefreshVersion=useRef(source?.edit_version)
@@ -565,7 +567,7 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
  const [saveNotice,setSaveNotice]=useState('')
  const dirty=JSON.stringify({...defaults,...(source||{}),...form})!==original
  const safeClose=()=>{if(!dirty||window.confirm('Discard your unsaved changes?'))close()}
- const leaveEditor=(next:'Solution'|'Property'|'Category')=>{if(!dirty||window.confirm('Discard your unsaved changes?'))close(next)}
+ const leaveEditor=(next:'Solution'|'Property'|'Category'|'Legal')=>{if(!dirty||window.confirm('Discard your unsaved changes?'))close(next)}
  const signOutEditor=()=>{if(dirty&&!window.confirm('Discard your unsaved changes and sign out?'))return;token='';sessionStorage.removeItem('accom_token');window.location.href='/login'}
  function set<K extends keyof typeof defaults>(key:K,value:(typeof defaults)[K]){commitForm({...formRef.current,[key]:value});setSaveNotice('')}
  const extraCopy=(key:string,value:string)=>set('content_overrides',{...formRef.current.content_overrides,[key]:value})
@@ -770,7 +772,7 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
   <div className="accom-editor-shell" role="region" aria-label="Accom Listing page editor">
    <aside className={"category-sidebar accom-editor-site-sidebar"+(editorNavOpen?" ae-sidebar-open":"")} aria-label="Content manager navigation">
  <div className="category-sidebar-brand"><Logo/></div>
- <nav aria-label="Editor navigation" className="ae-admin-nav"><button className="category-sidebar-item active" type="button" aria-current="page" onClick={()=>leaveEditor('Property')}><Building2 size={17}/> Property <ChevronRight size={15} className="ae-nav-chevron"/></button><button className="category-sidebar-item" type="button" onClick={()=>leaveEditor('Category')}><Layers size={17}/> Archive Listing <ChevronRight size={15} className="ae-nav-chevron"/></button></nav>
+ <nav aria-label="Editor navigation" className="ae-admin-nav"><button className="category-sidebar-item active" type="button" aria-current="page" onClick={()=>leaveEditor('Property')}><Building2 size={17}/> Property <ChevronRight size={15} className="ae-nav-chevron"/></button><button className="category-sidebar-item" type="button" onClick={()=>leaveEditor('Category')}><Layers size={17}/> Archive Listing <ChevronRight size={15} className="ae-nav-chevron"/></button><button className="category-sidebar-item" type="button" onClick={()=>leaveEditor('Legal')}><FileText size={17}/> Legal <ChevronRight size={15} className="ae-nav-chevron"/></button></nav>
  <div className="category-sidebar-spacer"/><button type="button" className="category-exit" onClick={signOutEditor}><LogOut size={16}/> Sign out</button>
  </aside>
    <div className="accom-editor-main">
