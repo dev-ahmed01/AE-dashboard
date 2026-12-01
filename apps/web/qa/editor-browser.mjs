@@ -521,7 +521,7 @@ try {
   await roomEditor.getByRole('combobox',{name:'Occupancy',exact:true}).selectOption('Shared room');
   await types.selectOption('Apartment');
   assert.equal(await roomEditor.getByRole('switch',{name:'Include Living & other facilities Separate living room',exact:true}).count(),1);
-  assert.equal(await roomEditor.getByLabel('Bedrooms',{exact:true}).count(),1);
+  assert.equal(await roomEditor.getByRole('textbox',{name:'Bedrooms',exact:true}).count(),1);
   await roomEditor.getByRole('combobox',{name:'Booking type',exact:true}).selectOption('Entire flat');
   await openRoomSection('Bedrooms');
   const bedroomEntries=roomEditor.getByRole('region',{name:'Bedroom entries',exact:true});
