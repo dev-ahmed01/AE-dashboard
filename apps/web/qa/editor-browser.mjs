@@ -340,7 +340,7 @@ try {
   await otherBills.getByRole('spinbutton',{name:'Monthly amount',exact:true}).last().fill('12.5');
   assert(await otherBills.locator('.ae-monthly-bill-unit').last().isVisible());
   await openTools();
-  await page.waitForFunction(()=>{const doc=document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument;const t=doc?.body.textContent||'';return t.includes('QA music room')&&t.includes('QA craft room')&&/QA TV licence · [^0-9]*12.5 \/ month/.test(t)},null,{timeout:20000});
+  await page.waitForFunction(()=>{const doc=document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument;const t=doc?.body?.textContent||'';return t.includes('QA music room')&&t.includes('QA craft room')&&/QA TV licence · [^0-9]*12.5 \/ month/.test(t)},null,{timeout:20000});
   await closeTools();
   const games=amenityEditor.getByRole('region',{name:'Outdoor games',exact:true});
   await games.getByRole('button',{name:'Add another'}).click();
