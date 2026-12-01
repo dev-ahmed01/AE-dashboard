@@ -340,7 +340,7 @@ try {
   await page.mouse.wheel(0,100);
   assert.equal(await billValue.inputValue(),'100','Scrolling cannot change monthly amount');
   await openTools();
-  await page.waitForFunction(()=>Array.from(document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelectorAll('.amx-item span,.ae-amx-category-details li span')||[]).some(el=>/^Wi-Fi · [^0-9]*100 \/ month$/.test(el.textContent.trim())),null,{timeout:20000});
+  await page.waitForFunction(()=>Array.from(document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument?.querySelectorAll('.amx-item')||[]).some(el=>el.querySelector('.ae-amenity-name')?.textContent==='Wi-Fi'&&/^[^0-9]*100 \/ month$/.test(el.querySelector('del')?.textContent||'')),null,{timeout:20000});
   await closeTools();
   await amenityEditor.getByRole('combobox',{name:'Car parking',exact:true}).selectOption('Included');
   const other=amenityEditor.getByRole('region',{name:'Other special',exact:true});
@@ -360,7 +360,7 @@ try {
   await amenityEditor.getByRole('textbox',{name:'Laundry',exact:true}).fill('8');
   assert(await otherBills.locator('.ae-monthly-bill-unit').last().isVisible());
   await openTools();
-  await page.waitForFunction(()=>{const doc=document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument;const t=doc?.body?.textContent||'';return t.includes('QA music room')&&t.includes('QA craft room')&&t.includes('QA parcel lockers')&&t.includes('QA reading lounge')&&/QA TV licence · [^0-9]*12 \/ month/.test(t)&&/Laundry · [^0-9]*8 \/ month/.test(t)&&['special','bills','common'].every(cat=>doc?.querySelector('.amx-group-'+cat+' .amx-item'))},null,{timeout:20000});
+  await page.waitForFunction(()=>{const doc=document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument;const t=doc?.body?.textContent||'';return t.includes('QA music room')&&t.includes('QA craft room')&&t.includes('QA parcel lockers')&&t.includes('QA reading lounge')&&Array.from(doc?.querySelectorAll('.amx-group-bills .amx-item')||[]).some(el=>el.querySelector('.ae-amenity-name')?.textContent==='QA TV licence'&&/^[^0-9]*12 \/ month$/.test(el.querySelector('del')?.textContent||''))&&/Laundry · [^0-9]*8 \/ month/.test(t)&&['special','bills','common'].every(cat=>doc?.querySelector('.amx-group-'+cat+' .amx-item'))},null,{timeout:20000});
   await closeTools();
   const games=amenityEditor.getByRole('region',{name:'Outdoor games',exact:true});
   await games.getByRole('button',{name:'Add another'}).click();
@@ -372,22 +372,19 @@ try {
   assert.equal(await amenityEditor.getByRole('combobox').count(),1,'Only parking has a dropdown');
   const rules=page.locator('#accom-section-rules');
   if(await rules.locator('.accom-stack-toggle').getAttribute('aria-expanded')!=='true')await rules.locator('.accom-stack-toggle').click();
-  for(const [label,time] of [['Check-in time','14:00']]){
-    const input=rules.getByLabel(label,{exact:true});
-    assert.equal(await input.getAttribute('type'),'time');
-    await input.fill(time);
-    assert.equal(await input.inputValue(),time);
-  }
-
-  assert.equal(await rules.getByLabel('Check-out time',{exact:true}).count(),0);
-  assert.equal(await rules.getByRole('textbox',{name:'Guard / staff',exact:true}).count(),1);
-  assert.equal(await rules.getByRole('textbox',{name:'CCTV',exact:true}).count(),1);
-  const policies=rules.getByRole('region',{name:'Cancellation & house rules',exact:true});
-  for(const [name,answer] of [['QA cancellation','Contact the property for cancellation terms.'],['QA guest policy','Guests must sign in.']]){
+  assert.equal(await rules.getByLabel('Check-in time',{exact:true}).count(),0,'No mandatory fixed check-in field');
+  assert.equal(await rules.getByRole('textbox',{name:'CCTV',exact:true}).count(),0);
+  const policies=rules.getByRole('region',{name:'House rules & cancellation policies',exact:true});
+  for(const [name,answer] of [['Check-in time','14:00'],['QA cancellation','Contact the property for cancellation terms.'],['QA guest policy','Guests must sign in.']]){
     await policies.getByRole('button',{name:'Add another'}).click();
-    await policies.getByRole('textbox',{name:'Policy name',exact:true}).last().fill(name);
-    await policies.getByRole('textbox',{name:'Policy details',exact:true}).last().fill(answer);
+    await policies.getByRole('textbox',{name:'Statement',exact:true}).last().fill(name);
+    await policies.getByRole('textbox',{name:'Solution',exact:true}).last().fill(answer);
   }
+  await page.locator('#accom-section-payments > .accom-stack-toggle').click();
+  const paymentPolicies=page.getByRole('region',{name:'Payments & fees',exact:true}).filter({has:page.getByRole('button',{name:'Add another'})});
+  await paymentPolicies.getByRole('button',{name:'Add another'}).click();
+  await paymentPolicies.getByRole('textbox',{name:'Statement',exact:true}).last().fill('QA instalments');
+  await paymentPolicies.getByRole('textbox',{name:'Solution',exact:true}).last().fill('Pay in three instalments.');
   assert.equal(await page.getByRole('button',{name:'SEO settings',exact:true}).count(),0,'No SEO shortcut in header');
   assert.equal(await page.locator('.accom-editor-seo-section').count(),0);
   assert.equal(await page.locator('.accom-editor-workspace input[placeholder*="slug"]').count(),0,'URL slug removed from the editor');
@@ -503,12 +500,17 @@ try {
   await roomEditor.getByRole('combobox',{name:'Living area access',exact:true}).selectOption('Shared');
   assert.equal(await roomEditor.getByRole('combobox',{name:'Kitchen access',exact:true}).inputValue(),'Shared');
   await types.getByRole('button',{name:'Studio',exact:true}).click();
+  assert.equal(await roomEditor.getByRole('switch',{name:'Include Kitchen facilities Kitchenette',exact:true}).count(),1);
+  assert.equal(await roomEditor.getByRole('switch',{name:'Include Bathroom facilities Shared shower',exact:true}).count(),0);
   assert.equal(await roomEditor.getByRole('combobox',{name:'Kitchen access',exact:true}).inputValue(),'Private');
   await types.getByRole('button',{name:'Non Ensuite',exact:true}).click();
+  assert.equal(await roomEditor.getByRole('switch',{name:'Include Bathroom facilities Shared shower',exact:true}).count(),1);
+  assert.equal(await roomEditor.getByRole('switch',{name:'Include Kitchen facilities Kitchenette',exact:true}).count(),0);
   assert.equal(await roomEditor.getByRole('combobox',{name:'Bathroom access',exact:true}).inputValue(),'Shared');
   await roomEditor.getByRole('combobox',{name:'Room layout',exact:true}).selectOption('Twin / shared bedroom');
   await roomEditor.getByRole('combobox',{name:'Occupancy',exact:true}).selectOption('Shared room');
   await types.getByRole('button',{name:'Flats',exact:true}).click();
+  assert.equal(await roomEditor.getByRole('switch',{name:'Include Living & other facilities Separate living room',exact:true}).count(),1);
   assert.equal(await roomEditor.getByLabel('Bedrooms',{exact:true}).count(),1);
   await types.getByRole('button',{name:'Ensuite',exact:true}).click();
   await roomEditor.getByRole('combobox',{name:'Room layout',exact:true}).selectOption('Private ensuite');
