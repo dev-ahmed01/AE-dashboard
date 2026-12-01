@@ -8,3 +8,16 @@ The seven Emlen reference policies are stored as standalone HTML files, with ind
 - The Equal Opportunity Statement is a source link only until complete policy text is supplied.
 
 The dashboard stores edits in its database and serves only explicitly reviewed, published snapshots to the public legal index.
+
+## FAQs
+
+To add reference FAQs in HTML, put a section before the main closing tag:
+
+```html
+<section data-legal-faq>
+  <h2>FAQs</h2>
+  <details><summary>Question</summary><div class="content"><p>Answer</p></div></details>
+</section>
+```
+
+The dashboard also supports adding, editing and deleting question/answer pairs. FAQ drafts are saved with the individual policy and included in the public page only after publication.
