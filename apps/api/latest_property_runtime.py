@@ -177,7 +177,7 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
     if extra and more_offers:more_offers['data-offers-more']='';more_offers.attrs.pop('aria-controls',None)
     else:remove(s,'#offers .ae-ticket-footer')
     amenities=clear(s,'.amx-groups')
-    records=workbook_amenity_records(p.amenities,overrides,f)
+    records=workbook_amenity_records(p.amenities,overrides,f,data.get('currency') or 'GBP')
     for cat,title in [('special','Special Amenities'),('bills','Bills Included'),('common','Common Amenities')]:
         entries=[r for r in records if r['category']==cat]
         if not entries:continue
