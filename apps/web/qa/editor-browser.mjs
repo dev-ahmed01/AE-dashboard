@@ -574,6 +574,11 @@ try {
   assert.equal(await roomEditor.getByRole('switch',{name:'Include Study & productivity Study desk',exact:true}).getAttribute('aria-checked'),'true');
   await openRoomSection('Room gallery');
   assert.equal(await roomEditor.getByRole('textbox',{name:'Room rent (GBP)',exact:true}).inputValue(),'200');
+  assert.equal(await roomCategory.getByLabel('Move-in date',{exact:true}).inputValue(),'2027-09-01');
+  assert.equal(await roomCategory.getByLabel('Move-out date',{exact:true}).inputValue(),'2028-08-23');
+  assert.equal(await roomCategory.getByLabel('Tenancy weeks',{exact:true}).inputValue(),'51');
+  assert.equal(await roomEditor.getByRole('switch',{name:'Include Study & productivity Wi-Fi access',exact:true}).getAttribute('aria-checked'),'true');
+  for(const name of ['Bathroom','Kitchen & dining','Comfort & connectivity','Accessibility']) assert.equal(await roomEditor.getByRole('button',{name,exact:true}).count(),0);
   await openRoomSection('Tenancy options');
   assert.equal(await roomEditor.locator('.tenancy-edit-card').first().getByLabel('Move-in date',{exact:true}).inputValue(),'2027-09-01');
   assert.equal(await roomEditor.locator('.tenancy-edit-card').first().getByLabel('Move-out date',{exact:true}).inputValue(),'2028-08-23');
