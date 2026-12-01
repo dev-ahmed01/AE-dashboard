@@ -8,8 +8,7 @@ export default function TenancyEditor({value,onChange,roomPrice=null,currency='G
  const move=(i:number,by:number)=>{const j=i+by;if(j<0||j>=items.length)return;const next=[...items];[next[i],next[j]]=[next[j],next[i]];onChange(next)}
  const set=(index:number,change:Partial<Tenancy>)=>onChange(items.map((item,i)=>i===index?{...item,...change}:item))
  return <section className="tenancy-editor">
-  <div className="tenancy-editor-heading"><div><strong>Tenancy options</strong>
-   <small>Each room can have multiple contract lengths. Rates marked illustrative cannot be published.</small></div>
+  <div className="tenancy-editor-heading"><strong>Tenancy options</strong>
    <button type="button" className="outline ae-add-plus" aria-label="Add tenancy" title="Add tenancy" disabled={items.length>=12}
      onClick={()=>onChange([...items,{weeks:51,start:'',end:'',weekly:null,availability:'Confirm availability',illustrative:false}])}><Plus size={18}/></button></div>
   {items.map((t,i)=><fieldset key={i} className="tenancy-edit-card">
@@ -28,6 +27,5 @@ export default function TenancyEditor({value,onChange,roomPrice=null,currency='G
      onChange={e=>set(i,{illustrative:e.target.checked})}/> Illustrative price / dates — not verified</label>
 
   </fieldset>)}
-  {!items.length&&<p>No tenancy options yet. Students will see “Price on request”.</p>}
  </section>
 }
