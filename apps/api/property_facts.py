@@ -1,8 +1,13 @@
 """Validated structured property facts stored in existing versioned CMS JSON."""
 import json
 import re
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+from pydantic import BaseModel, Field, ConfigDict, field_validator, TypeAdapter
 from typing import Literal
+
+class AdditionalBill(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    name: str = Field(max_length=120)
+    amount: float | None = Field(default=None,ge=0,le=100000000,allow_inf_nan=False)
 
 class PropertyFacts(BaseModel):
     model_config=ConfigDict(extra='forbid')
@@ -11,7 +16,8 @@ class PropertyFacts(BaseModel):
     car_parking: Literal['','Not Available','Paid','Included'] = ''
     outdoor_games: str = Field(default='',max_length=2000)
     indoor_games: str = Field(default='',max_length=2000)
-    other_special: str = Field(default='',max_length=350)
+    other_special: str = Field(default='',max_length=12000)
+    additional_bills: str = Field(default='',max_length=20000)
     other_common: str = Field(default='',max_length=350)
     laundry_details: str = Field(default='',max_length=240)
     bill_wifi: float | None = Field(default=None,ge=0,le=100000000)
@@ -21,7 +27,7 @@ class PropertyFacts(BaseModel):
     bill_insurance: float | None = Field(default=None,ge=0,le=100000000)
     additional_fees: str = Field(default='',max_length=240)
     year: int | None = Field(default=None,ge=1600,le=2100)
-    highest_floor: int | None = Field(default=None,ge=0,le=300)
+    highest_floor: int | None = Field(default=None,ge=0,le=999)
     total_rooms: int | None = Field(default=None,ge=0,le=100000)
     entrances: str = Field(default='',max_length=240)
     non_students: Literal['','Yes','No'] = ''
@@ -32,6 +38,22 @@ class PropertyFacts(BaseModel):
     internship_amount: float | None = Field(default=None,ge=0,le=100000)
     offer_order: str = ''
     offers_as_repeater: Literal['','Yes'] = ''
+
+    @field_validator('additional_bills')
+    @classmethod
+    def valid_additional_bills(cls, value):
+        if value:
+            rows=TypeAdapter(list[AdditionalBill]).validate_json(value)
+            if len(rows)>100:raise ValueError('Maximum 100 additional bills')
+        return value
+
+    @field_validator('other_special')
+    @classmethod
+    def valid_other_special(cls, value):
+        if value.strip().startswith('['):
+            rows=TypeAdapter(list[str]).validate_json(value)
+            if len(rows)>100 or any(len(row)>120 for row in rows):raise ValueError('Maximum 100 amenities, each up to 120 characters')
+        return value
 
     @field_validator('offer_order')
     @classmethod
@@ -78,6 +100,7 @@ def validate_facts(key,value):
     if not isinstance(value,str) or len(value)>200000:raise ValueError('Invalid structured facts')
     if key=='property.facts':
         model=PropertyFacts.model_validate_json(value)
+        if model.total_rooms is not None and model.total_rooms>999:raise ValueError('Total rooms must contain at most three digits')
         for label, time in [('Check-in time',model.check_in),('Check-out time',model.check_out)]:
             if time and not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d',time):
                 raise ValueError(label+' must be a valid HH:MM time (24-hour format)')
