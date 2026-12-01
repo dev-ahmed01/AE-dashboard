@@ -7,6 +7,7 @@ COPY apps/api/*.py ./
 COPY apps/api/property_template.html ./property_template.html
 COPY apps/api/property_master.html ./property_master.html
 COPY apps/api/cms_references ./cms_references
+COPY apps/api/legal ./legal
 COPY apps/api/alembic.ini ./alembic.ini
 COPY apps/api/alembic ./alembic
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin accom
