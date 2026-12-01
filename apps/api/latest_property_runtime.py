@@ -300,7 +300,7 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
             ('In-room washbasin',profile['in_room_washbasin'] if r['room_type']=='Shared' else ''),
             ('Residents sharing bathroom',profile['bathroom_residents'] if r['bathroom']=='Shared' else ''),
             ('Number of bathrooms',profile['bathroom_count'] if r['room_type']=='Apartment' or r['bathroom']=='Shared' else ''),
-            ('Number of toilets',profile['toilet_count'] if r['bathroom']=='Shared' else ''),('Number of showers',profile['shower_count'] if r['bathroom']=='Shared' else ''),
+            ('Number of toilets',profile['toilet_count'] if r['bathroom']=='Shared' or r['room_type']=='Apartment' else ''),('Number of showers',profile['shower_count'] if r['bathroom']=='Shared' or r['room_type']=='Apartment' else ''),
             ('Ensuite bathrooms',profile['ensuite_count'] if r['room_type']=='Apartment' else ''),('Shared bathrooms',profile['shared_bath_count'] if r['room_type']=='Apartment' else ''),
             ('Bathroom cleaning',profile['bathroom_cleaning'] if r['bathroom']=='Shared' else ''),('Bathroom cleaning frequency',profile['bathroom_cleaning_frequency'] if r['bathroom']=='Shared' else ''),
             ('Residents sharing kitchen',profile['kitchen_residents'] if r['kitchen']=='Shared' else ''),('Cooking stations',profile['cooking_stations'] if r['kitchen']=='Shared' else ''),('Kitchen cleaning',profile['kitchen_cleaning'] if r['kitchen']=='Shared' else ''),
@@ -335,12 +335,13 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
             if t.get('illustrative') and not illustrative:continue
             line=' · '.join(str(v) for v in [t.get('academic_year'),str(t['weeks'])+' weeks' if t.get('weeks') else '',t.get('start'),t.get('end')] if v)
             weekly=t.get('weekly') if t.get('weekly') is not None else amount if r['price_period']=='week' else None
-            if weekly is not None and (amount is not None or illustrative):
+            if r['price_period']=='week' and weekly is not None and (amount is not None or illustrative):
                 line+=' · '+rate(weekly,r['currency'],'week')
                 total=contract_total({**t,'weekly':weekly},r['currency'],r['price_period'])
                 if total is not None:line+=' · '+rate(total,r['currency'],'contract').replace(' / contract',' total')
-            if r['price_period']=='month' and t.get('monthly') is not None and (amount is not None or illustrative):
-                line+=' · '+rate(t['monthly'],r['currency'],'month')
+            monthly=t.get('monthly') if t.get('monthly') is not None else amount if r['price_period']=='month' else None
+            if r['price_period']=='month' and monthly is not None and (amount is not None or illustrative):
+                line+=' · '+rate(monthly,r['currency'],'month')
             if line:
                 detail['tenancies'].append(line)
                 if not dates.contents:
