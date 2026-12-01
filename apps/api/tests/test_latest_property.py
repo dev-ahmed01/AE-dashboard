@@ -292,7 +292,7 @@ def test_workbook_fields_round_trip_and_listing(client):
         'outdoor_games':json.dumps(['Basketball','Outdoor chess']),
         'indoor_games':json.dumps(['Table tennis','Pool']),
         'laundry_details':'Paid washing machines','other_special':json.dumps(['Music studio','Roof garden']),'additional_bills':json.dumps([{'name':'TV licence','amount':12.5},{'name':'Empty bill','amount':None}]),
-        'other_common':'Parcel lockers','bill_wifi':100,'bill_electricity':0,
+        'other_common':json.dumps(['Parcel lockers','Reading lounge']),'bill_wifi':100,'bill_electricity':0,
         'bill_heating':50,'bill_water':25,'bill_insurance':10,
         'year':2014,'highest_floor':8,'total_rooms':250,'pets':'No',
         'cctv':'24-hour monitoring','check_in':'14:00','check_out':'10:00',
@@ -308,7 +308,7 @@ def test_workbook_fields_round_trip_and_listing(client):
     soup=BeautifulSoup(preview.text,'html.parser')
     body=soup.get_text(' ',strip=True)
     for expected in ('Car parking · Included','Basketball','Outdoor chess','Table tennis','Pool',
-        'Laundry · Paid washing machines','Music studio','Roof garden','Parcel lockers','Wi-Fi · €100 / month','Electricity · €0 / month',
+        'Laundry · Paid washing machines','Music studio','Roof garden','Parcel lockers','Reading lounge','Wi-Fi · €100 / month','Electricity · €0 / month',
         'Heating · €50 / month','Water · €25 / month','Contents insurance · €10 / month','TV licence · €12.5 / month','Kitchen cleaning','1.5 km · 10 min walk',
         '€100','No Visa No Pay','Room allocation','Guarantor requirement','Replacement key charge','24-hour monitoring'):
         assert expected in body,expected
