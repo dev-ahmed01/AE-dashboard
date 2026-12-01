@@ -912,3 +912,9 @@
  .accom-page-editor .accom-editor-fields-body .repeater-heading{min-height:40px;padding:6px 10px}
  .accom-page-editor .accom-editor-fields-body .repeater-heading .repeater-add{height:30px;min-height:30px;width:30px;min-width:30px;padding:4px}
 }
+
+/* Clean amenity rows without separator rules; focus indicators remain accessible. */
+.accom-page-editor .ae-amenity-switch-row{border-bottom:0}
+.accom-page-editor .ae-fact-fields{align-items:start}
+.accom-page-editor .ae-side-section-panel .accom-editor-inline-error{margin:0 0 12px;font-size:13px;line-height:1.5}
+.accom-page-editor .ae-monthly-bill input:focus-visible{outline-offset:-2px}
