@@ -308,15 +308,15 @@ def test_workbook_fields_round_trip_and_listing(client):
     soup=BeautifulSoup(preview.text,'html.parser')
     body=soup.get_text(' ',strip=True)
     for expected in ('Car parking · Included','Basketball','Outdoor chess','Table tennis','Pool',
-        'Laundry · Paid washing machines','Music studio','Roof garden','Parcel lockers','Reading lounge','Wi-Fi · €100 / month','Electricity · €0 / month',
-        'Heating · €50 / month','Water · €25 / month','Contents insurance · €10 / month','TV licence · €12.5 / month','Kitchen cleaning','1.5 km · 10 min walk',
+        'Laundry · Paid washing machines','Music studio','Roof garden','Parcel lockers','Reading lounge','Wi-Fi €100 / month','Electricity €0 / month',
+        'Heating €50 / month','Water €25 / month','Contents insurance €10 / month','TV licence €12.5 / month','Kitchen cleaning','1.5 km · 10 min walk',
         '€100','No Visa No Pay','Room allocation','Guarantor requirement','Replacement key charge','24-hour monitoring'):
         assert expected in body,expected
     updated=client.patch(f"/api/admin/properties/{p['id']}",headers=auth,json={**p,'amenities':['Kitchen cleaning'],'content_overrides':{'property.facts':json.dumps({**fields,'car_parking':'Not Available'})}})
     assert updated.status_code==200,updated.text[:300]
     preview=client.get(f"/api/admin/properties/{p['id']}/latest-preview",headers=auth)
     body=BeautifulSoup(preview.text,'html.parser').get_text(' ',strip=True)
-    assert 'Wi-Fi · €100 / month' not in body and 'Car parking · Included' not in body
+    assert 'Wi-Fi €100 / month' not in body and 'Car parking · Included' not in body
 
 
 def test_highlight_digit_limits_and_bill_repeater_validation(client):
@@ -351,8 +351,41 @@ def test_monthly_bill_limits_and_all_amenity_preview_groups(client):
     preview=client.post(endpoint+'/latest-preview',headers=auth,json=payload)
     assert preview.status_code==200,preview.text[:300]
     soup=BeautifulSoup(preview.text,'html.parser')
-    for category,expected in [('special','Music room'),('common','Reading lounge'),('bills','Heating · £5 / month'),('common','Laundry · £12 / month')]:
+    for category,expected in [('special','Music room'),('common','Reading lounge'),('bills','Heating £5 / month'),('common','Laundry · £12 / month')]:
         assert expected in soup.select_one('.amx-group-'+category).get_text(' ',strip=True)
+    bill=soup.select_one('.amx-group-bills .amx-item')
+    assert bill.select_one('.ae-amenity-name').get_text(strip=True)=='Heating'
+    assert bill.select_one('del').get_text(strip=True)=='£5 / month'
+    assert bill.select_one('small').get_text(strip=True)=='Included in rent'
+    assert soup.select_one('.ae-amx-category-details[data-amx-category="bills"] del').get_text(strip=True)=='£5 / month'
+    assert not soup.select_one('.amx-group-common del'),'Chargeable laundry must not be crossed out'
     response=client.patch(endpoint,headers=auth,json=payload)
     assert response.status_code==200,response.text[:300]
     assert json.loads(response.json()['content_overrides']['property.facts'])['highest_floor']==1
+
+
+def test_room_facility_groups_and_custom_policy_preview(client):
+    import json
+    auth=sign_in(client)
+    p=draft(client,auth,name='Facility group residence',policies=[{'question':'Custom cancellation terms','answer':'Contact the property directly.','popup':'Additional terms apply.'}])
+    endpoint=f"/api/admin/properties/{p['id']}"
+    profile={'occupancy':'Entire place','bedroom_count':'2','bed':'Double bed',
+             'room_layout':'Multi-bedroom flat','room_grade':'Premium','bathroom_arrangement':'Private separate bathroom','living_access':'Private','cluster_size':'2',
+             'bedroom_features':json.dumps(['Wardrobe','Desk']),
+             'bathroom_features':json.dumps(['Shower']),
+             'kitchen_facilities':json.dumps(['Microwave','Custom cooker']),
+             'living_features':json.dumps(['Sofa'])}
+    response=client.post(endpoint+'/rooms',headers=auth,json={'name':'Two bedroom apartment','room_type':'Apartment','bathroom':'Private','kitchen':'Private','profile':profile,'parent_edit_version':p['edit_version']})
+    assert response.status_code in (200,201),response.text[:300]
+    preview=client.get(endpoint+'/latest-preview',headers=auth)
+    assert preview.status_code==200,preview.text[:300]
+    soup=BeautifulSoup(preview.text,'html.parser')
+    data=json.loads(soup.select_one('#aeV2Data').string)
+    room=next(x for x in data['rooms'] if x['id']==response.json()['id'])
+    for feature in ('Bedrooms: 2','Layout: Multi-bedroom flat','Grade: Premium','Bathroom arrangement: Private separate bathroom','Living area: Private','Residents sharing flat: 2'):
+        assert feature in room['features']
+    assert {g['title']:g['items'] for g in room['facility_groups']}=={'Bedroom':['Wardrobe','Desk'],'Bathroom facilities':['Shower'],'Kitchen facilities':['Microwave','Custom cooker'],'Living & other facilities':['Sofa']}
+    assert 'Custom cancellation terms' in soup.get_text(' ',strip=True)
+    assert 'Additional terms apply.' in soup.get_text(' ',strip=True)
+    bad=client.post(endpoint+'/rooms',headers=auth,json={'name':'Invalid facility','profile':{'bedroom_features':'not json'}})
+    assert bad.status_code==422

@@ -35,7 +35,7 @@ def workbook_amenity_records(names,overrides,facts,currency='GBP'):
         records.append(row);by_name[key]=row
     for label,key in [('Wi-Fi','bill_wifi'),('Electricity','bill_electricity'),('Heating','bill_heating'),('Water','bill_water'),('Contents insurance','bill_insurance')]:
         if label.casefold() in by_name and facts.get(key) is not None:
-            by_name[label.casefold()]['name']=label+' · '+gbp(facts[key],facts.get('currency') or currency or 'GBP')+' / month'
+            by_name[label.casefold()]['included_value']=gbp(facts[key],facts.get('currency') or currency or 'GBP')+' / month'
     parking=facts.get('car_parking')
     if parking=='Not Available':
         records=[r for r in records if r['name'].casefold()!='car parking']
@@ -57,7 +57,8 @@ def workbook_amenity_records(names,overrides,facts,currency='GBP'):
     for row in json.loads(facts.get('additional_bills') or '[]'):
         label=row['name'].strip()
         if label and row.get('amount') is not None:
-            add(label,'bills','Other bills','wallet',label+' · '+gbp(row['amount'],facts.get('currency') or currency or 'GBP')+' / month')
+            add(label,'bills','Other bills','wallet')
+            by_name[label.casefold()].update(category='bills',included_value=gbp(row['amount'],facts.get('currency') or currency or 'GBP')+' / month')
     for key,category,group in [('outdoor_games','special','Outdoor spaces'),('indoor_games','common','Fitness & recreation')]:
         raw=facts.get(key,'')
         if not raw:continue
