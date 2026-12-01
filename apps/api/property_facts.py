@@ -31,6 +31,7 @@ class PropertyFacts(BaseModel):
     group_discount: float | None = Field(default=None,ge=0,le=100000)
     internship_amount: float | None = Field(default=None,ge=0,le=100000)
     offer_order: str = ''
+    offers_as_repeater: Literal['','Yes'] = ''
 
     @field_validator('offer_order')
     @classmethod
@@ -102,6 +103,7 @@ def property_stats(f):
         'Pets allowed: '+f['pets'] if f.get('pets') else '',
     ] if label]
 def structured_offers(f):
+    if f.get('offers_as_repeater')=='Yes':return []
     definitions={
         'accom_cashback':('Accom by Emlen cashback','gift'),
         'property_cashback':('Property cashback','wallet'),
