@@ -48,7 +48,7 @@ try{
   await page.locator('.auth-form button.primary').click();
   await page.waitForURL(base+'/admin',{timeout:20000});
   await page.getByRole('navigation',{name:'Admin navigation'}).waitFor();
-  assert.equal(await page.getByRole('navigation',{name:'Admin navigation'}).getByRole('button').allTextContents().then(xs=>xs.map(x=>x.trim()).join('|')),'Property|Archive Listing');
+  assert.equal(await page.getByRole('navigation',{name:'Admin navigation'}).getByRole('button').allTextContents().then(xs=>xs.map(x=>x.trim()).join('|')),'Property|Archive Listing|Legal');
   await page.reload({waitUntil:'domcontentloaded'});
   await page.getByRole('navigation',{name:'Admin navigation'}).waitFor();
   await page.screenshot({path:'qa/evidence/login-admin-session.png'});

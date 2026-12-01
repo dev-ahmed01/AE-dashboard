@@ -50,6 +50,7 @@ from template_sample import template_sample, should_autofill_template, listing2_
 from editor_preview import render_draft, draft_values
 from demo_seed import seed_kingston
 from project_inspector import inspect_project, extract_html_from_zip
+from legal_reference import LEGAL_SOURCE_HTML, source_policy
 
 DATABASE_URL = os.getenv('DATABASE_URL', 'sqlite:///./accom-local.db')
 JWT_SECRET = os.getenv('JWT_SECRET', '')
@@ -1803,7 +1804,7 @@ def _public_path_exists(db,path):
         p=db.scalar(select(Property).where(Property.slug==slug,Property.published.is_(True),Property.archived.is_(False)))
         return bool(p and not published_property(p).is_demo)
     if kind=='site':
-        return db.scalar(select(EditorialPage.id).where(EditorialPage.slug==slug,EditorialPage.published.is_(True),EditorialPage.archived.is_(False))) is not None
+        return db.scalar(select(EditorialPage.id).where(EditorialPage.slug==slug,EditorialPage.page_module!=LEGAL_PAGE_MODULE,EditorialPage.published.is_(True),EditorialPage.archived.is_(False))) is not None
     return any(city_slug(p.city)==slug for p in _catalogue_rows(db))
 
 def _redirect_or_404(db,path):
@@ -1995,7 +1996,7 @@ def _render_editorial(t,p,preview=False):
 
 @app.get('/api/admin/templates')
 def get_templates(_:User=Depends(require_admin),db:Session=Depends(get_db)):
-    return [_template_info(t) for t in db.scalars(select(ContentTemplate).order_by(ContentTemplate.id.desc())).all()]
+    return [_template_info(t) for t in db.scalars(select(ContentTemplate).where(~ContentTemplate.name.startswith(LEGAL_TEMPLATE_PREFIX)).order_by(ContentTemplate.id.desc())).all()]
 
 @app.post('/api/admin/projects/inspect')
 async def inspect_uploaded_project(file:UploadFile=File(...),user:User=Depends(require_manager)):
@@ -2175,9 +2176,97 @@ class EditorialInput(BaseModel):
     noindex:bool=False
     edit_version:int|None=None
 
+LEGAL_TEMPLATE_PREFIX='Accom Legal Reference: '
+LEGAL_PAGE_MODULE='legal'
+
+class LegalSectionInput(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    heading:str=Field(default='',max_length=500)
+    body:str=Field(default='',max_length=100000)
+
+class LegalDraftInput(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    title:str=Field(min_length=1,max_length=220)
+    sections:list[LegalSectionInput]=Field(min_length=1,max_length=100)
+    edit_version:int=Field(ge=0)
+
+def _legal_slug(slug):
+    if slug not in LEGAL_SOURCE_HTML:raise HTTPException(404,'Legal policy not found')
+    return 'accom-legal-'+slug
+
+def _legal_record(db,slug,lock=False):
+    query=select(EditorialPage).where(EditorialPage.slug==_legal_slug(slug),EditorialPage.page_module==LEGAL_PAGE_MODULE)
+    if lock:query=query.with_for_update()
+    return db.scalar(query)
+
+def _legal_info(slug,row=None):
+    data=source_policy(slug)
+    if row:
+        data.update(title=row.title,sections=json.loads(row.values['sections']),edit_version=row.edit_version,saved=True)
+    else:data.update(edit_version=0,saved=False)
+    data.update(published=bool(row and row.published),published_version=row.published_version if row else None)
+    return data
+
+@app.get('/api/admin/legal')
+def get_legal_policies(_:User=Depends(require_admin),db:Session=Depends(get_db)):
+    return [_legal_info(slug,_legal_record(db,slug)) for slug in LEGAL_SOURCE_HTML]
+
+@app.put('/api/admin/legal/{slug}')
+def save_legal_policy(slug:str,data:LegalDraftInput,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    reserved=_legal_slug(slug)
+    row=_legal_record(db,slug,True)
+    if data.edit_version!=(row.edit_version if row else 0):raise HTTPException(409,'Policy changed. Reload before saving.')
+    if not data.title.strip() or not any(section.body.strip() for section in data.sections):
+        raise HTTPException(422,'Enter a title and policy content')
+    values={'sections':json.dumps([section.model_dump() for section in data.sections],ensure_ascii=False)}
+    if len(values['sections'])>300000:raise HTTPException(422,'Policy exceeds the allowed content size')
+    if row:
+        row.title=data.title.strip();row.values=values;row.edit_version+=1
+    else:
+        template=ContentTemplate(name=LEGAL_TEMPLATE_PREFIX+slug,source_html=LEGAL_SOURCE_HTML[slug],sections=[],fields=[],approved=False)
+        db.add(template);db.flush()
+        row=EditorialPage(template_id=template.id,page_module=LEGAL_PAGE_MODULE,title=data.title.strip(),slug=reserved,values=values,noindex=True,published=False)
+        db.add(row)
+    log(db,user,'legal.draft.save',slug)
+    try:db.commit()
+    except IntegrityError:
+        db.rollback();raise HTTPException(409,'Policy changed. Reload before saving.')
+    return _legal_info(slug,row)
+
+class LegalPublicationInput(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    edit_version:int=Field(ge=1)
+    reviewed:Literal[True]
+
+@app.post('/api/admin/legal/{slug}/publish')
+def publish_legal_policy(slug:str,data:LegalPublicationInput,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    row=_legal_record(db,slug,True)
+    if not row or row.edit_version!=data.edit_version:
+        raise HTTPException(409,'Save and reload the current draft before publishing.')
+    sections=json.loads(row.values['sections'])
+    if not any(section['body'].strip() for section in sections):
+        raise HTTPException(422,'Enter the reviewed policy content.')
+    if slug=='equal-opportunity-statement' and sections==source_policy(slug)['sections']:
+        raise HTTPException(422,'Replace the source link with the complete reviewed policy.')
+    row.published_html=json.dumps({'slug':slug,'title':row.title,'sections':sections},ensure_ascii=False)
+    row.published=True
+    row.published_version=row.edit_version
+    row.published_noindex=True
+    log(db,user,'legal.publish',slug);db.commit()
+    return _legal_info(slug,row)
+
+@app.get('/api/legal')
+def public_legal_policies(db:Session=Depends(get_db)):
+    result=[]
+    for slug in LEGAL_SOURCE_HTML:
+        row=_legal_record(db,slug)
+        if row and row.published and row.published_html:
+            result.append(json.loads(row.published_html))
+    return result
+
 @app.get('/api/admin/pages')
 def get_editorial_pages(_:User=Depends(require_admin),db:Session=Depends(get_db)):
-    return [_editorial_info(p) for p in db.scalars(select(EditorialPage).order_by(EditorialPage.id.desc())).all()]
+    return [_editorial_info(p) for p in db.scalars(select(EditorialPage).where(EditorialPage.page_module!=LEGAL_PAGE_MODULE).order_by(EditorialPage.id.desc())).all()]
 
 @app.post('/api/admin/pages',status_code=201)
 def create_editorial_page(data:EditorialInput,user:User=Depends(require_admin),db:Session=Depends(get_db)):
@@ -2193,7 +2282,7 @@ def create_editorial_page(data:EditorialInput,user:User=Depends(require_admin),d
 @app.patch('/api/admin/pages/{id}')
 def update_editorial_page(id:int,data:EditorialInput,user:User=Depends(require_admin),db:Session=Depends(get_db)):
     p=db.scalar(select(EditorialPage).where(EditorialPage.id==id).with_for_update())
-    if not p:raise HTTPException(404,'Page not found')
+    if not p or p.page_module==LEGAL_PAGE_MODULE:raise HTTPException(404,'Page not found')
     if p.archived:raise HTTPException(409,'Restore the page before editing')
     if p.published and user.role!='admin':raise HTTPException(403,'Only admins can change published pages')
     if data.edit_version is None:raise HTTPException(428,'edit_version required')
@@ -2214,7 +2303,7 @@ def update_editorial_page(id:int,data:EditorialInput,user:User=Depends(require_a
 @app.post('/api/admin/pages/{id}/publish')
 def publish_editorial(id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
     p=db.scalar(select(EditorialPage).where(EditorialPage.id==id).with_for_update())
-    if not p:raise HTTPException(404,'Page not found')
+    if not p or p.page_module==LEGAL_PAGE_MODULE:raise HTTPException(404,'Page not found')
     if p.archived:raise HTTPException(409,'Restore the page before publishing')
     t=db.get(ContentTemplate,p.template_id)
     if not t or not t.approved or not p.seo_title.strip() or len(p.meta_description.strip())<40:
@@ -2229,14 +2318,14 @@ def publish_editorial(id:int,user:User=Depends(require_manager),db:Session=Depen
 @app.post('/api/admin/pages/{id}/archive')
 def archive_editorial(id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
     p=db.scalar(select(EditorialPage).where(EditorialPage.id==id).with_for_update())
-    if not p:raise HTTPException(404,'Page not found')
+    if not p or p.page_module==LEGAL_PAGE_MODULE:raise HTTPException(404,'Page not found')
     p.archived=True;p.published=False;p.edit_version+=1
     log(db,user,'editorial.archive',str(id));db.commit();return _editorial_info(p)
 
 @app.post('/api/admin/pages/{id}/restore')
 def restore_editorial(id:int,user:User=Depends(require_manager),db:Session=Depends(get_db)):
     p=db.scalar(select(EditorialPage).where(EditorialPage.id==id).with_for_update())
-    if not p:raise HTTPException(404,'Page not found')
+    if not p or p.page_module==LEGAL_PAGE_MODULE:raise HTTPException(404,'Page not found')
     if not p.archived:raise HTTPException(409,'Page is not archived')
     p.archived=False;p.published=False;p.edit_version+=1
     log(db,user,'editorial.restore',str(id));db.commit();return _editorial_info(p)
@@ -2244,7 +2333,7 @@ def restore_editorial(id:int,user:User=Depends(require_manager),db:Session=Depen
 @app.delete('/api/admin/pages/{id}')
 def delete_editorial(id:int,edit_version:int=Query(...,ge=1),user:User=Depends(require_manager),db:Session=Depends(get_db)):
     page=db.scalar(select(EditorialPage).where(EditorialPage.id==id).with_for_update())
-    if not page:raise HTTPException(404,'Page not found')
+    if not page or page.page_module==LEGAL_PAGE_MODULE:raise HTTPException(404,'Page not found')
     if page.edit_version!=edit_version:raise HTTPException(409,'Page changed. Refresh before deleting.')
     if page.published:raise HTTPException(409,'Archive the published page before permanently deleting it.')
     log(db,user,'editorial.delete',str(id))
@@ -2258,13 +2347,13 @@ def delete_editorial(id:int,edit_version:int=Query(...,ge=1),user:User=Depends(r
 @app.get('/api/admin/pages/{id}/preview',response_class=HTMLResponse)
 def preview_editorial(id:int,_:User=Depends(require_admin),db:Session=Depends(get_db)):
     p=db.get(EditorialPage,id)
-    if not p:raise HTTPException(404,'Page not found')
+    if not p or p.page_module==LEGAL_PAGE_MODULE:raise HTTPException(404,'Page not found')
     t=db.get(ContentTemplate,p.template_id)
     return HTMLResponse(_render_editorial(t,p,preview=True),headers={'Content-Security-Policy':"default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; sandbox"})
 
 @app.get('/site/{slug}',response_class=HTMLResponse)
 def public_editorial(slug:str,db:Session=Depends(get_db)):
-    p=db.scalar(select(EditorialPage).where(EditorialPage.slug==slug,EditorialPage.published.is_(True),EditorialPage.archived.is_(False)))
+    p=db.scalar(select(EditorialPage).where(EditorialPage.slug==slug,EditorialPage.page_module!=LEGAL_PAGE_MODULE,EditorialPage.published.is_(True),EditorialPage.archived.is_(False)))
     if not p:return _redirect_or_404(db,'/site/'+slug)
     t=db.get(ContentTemplate,p.template_id)
     return HTMLResponse(p.published_html or _render_editorial(t,p),headers={'Content-Security-Policy':"default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; sandbox",'Cache-Control':'no-cache','X-Robots-Tag':'noindex, nofollow' if (p.published_noindex if p.published_noindex is not None else p.noindex) else 'index, follow'})

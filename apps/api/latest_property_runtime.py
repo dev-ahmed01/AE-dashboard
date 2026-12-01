@@ -411,6 +411,9 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
             savings_tag.string='Cashback '+gbp(savings)
             rail_price.parent.insert_after(savings_tag)
     remove(s,'.page-footer p')
+    footer=s.select_one('.page-footer')
+    if footer and not footer.select_one('a[href="/legal"]'):
+        node(s,footer,'a','Legal',href='/legal')
     for el in s.select('[data-compare-open]'):el['type']='button'
     if rooms:node(s,s.select_one('#rooms'),'button','Compare selected rooms',type='button',**{'class':'outline-button','data-compare-open':''})
     for link in s.select('a[href="listing-archive.html"]'):link['href']='/listings'
