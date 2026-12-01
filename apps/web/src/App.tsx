@@ -140,13 +140,11 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
    return()=>observer.disconnect()
  },[tab,deviceWidth,module])
  const [pageTitle,setPageTitle]=useState(''),[pageTemplate,setPageTemplate]=useState('')
- const [includeExample,setIncludeExample]=useState(false)
  const [bulkMode,setBulkMode]=useState(false)
  const [cityFilter,setCityFilter]=useState('')
  useEffect(()=>{if(module==='Property'&&tab==='Add Page')setPageTemplate('native-property')},[module,tab])
  useEffect(()=>{
-  setAddTemplatePreview('');if(!pageTemplate)return
-  if(pageTemplate==='native-property'){let active=true;apiText('/api/admin/cms/reference-layouts/property').then(html=>{if(active)setAddTemplatePreview(html)}).catch(()=>{if(active)setAddTemplatePreview('')});return()=>{active=false}}
+  setAddTemplatePreview('');if(!pageTemplate||pageTemplate==='native-property')return
   let active=true
   apiText('/api/admin/templates/'+pageTemplate+'/preview').then(html=>{if(active)setAddTemplatePreview(html)}).catch(()=>{if(active)setAddTemplatePreview('')})
   return()=>{active=false}
@@ -201,8 +199,8 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
   if(module!=='Property'&&(!pageTemplate||pageTemplate==='native-property')){setError('Choose an approved template.');return}
   if(module==='Property'){
    await action(async()=>{
-    const created=await api<Property>('/api/admin/properties/draft',{method:'POST',body:JSON.stringify({name:pageTitle.trim(),use_listing2_template:includeExample,clean_start:!includeExample})})
-    setEditing(created);setCreating(false);setTab('All Pages');setPageTitle('');setIncludeExample(false)
+    const created=await api<Property>('/api/admin/properties/draft',{method:'POST',body:JSON.stringify({name:pageTitle.trim(),use_listing2_template:false,clean_start:true})})
+    setEditing(created);setCreating(false);setTab('All Pages');setPageTitle('')
    },'Draft created. Add property details before publishing.');return
   }
   await action(async()=>{
@@ -250,8 +248,8 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
  const moveSection=(from:string,to:string,after=false)=>{if(!selectedTemplate||from===to)return;const ids=selectedTemplate.sections.map(s=>s.id).filter(id=>id!==from);const at=ids.indexOf(to);if(at<0)return;ids.splice(at+(after?1:0),0,from);void structuralChange('reorder','',ids)}
  return <main className="category-shell">
   <aside inert={!!(editing||creating)} className={"category-sidebar"+(sidebarOpen?" ae-sidebar-open":"")}><div className="category-sidebar-brand"><Logo/></div><nav aria-label="Admin navigation" className="ae-admin-nav">{([{name:"Property",icon:Building2},{name:"Category",icon:Layers}] as {name:typeof module;icon:typeof Layers}[]).map(item=><button type="button" key={item.name} className={"category-sidebar-item"+(module===item.name?" active":"")} aria-current={module===item.name?"page":undefined} onClick={()=>navigateModule(item.name)}><item.icon size={17}/>{item.name==="Property"?"Property":"Archive Listing"}<ChevronRight size={15} className="ae-nav-chevron"/></button>)}</nav><div className="category-sidebar-spacer"/><button className="category-exit" onClick={()=>{token='';sessionStorage.removeItem('accom_token');window.location.href='/login'}}><LogOut size={16}/> Sign out</button></aside>
-  <div className="category-content" inert={!!(editing||creating)}><div className="category-heading"><div className="ae-heading-title"><button type="button" className="ae-menu-toggle" aria-label="Toggle navigation" aria-expanded={sidebarOpen} onClick={()=>setSidebarOpen(v=>!v)}><Menu size={22}/></button><span className="ae-breadcrumb">Accom <ChevronRight size={14}/> <strong>{moduleTitle}</strong></span></div><div className="category-heading-actions"><button className="ae-password-link" onClick={()=>{setPasswordError('');setCurrentPassword('');setNewPassword('');setConfirmPassword('');setPasswordOpen(true)}}>Change password</button><span className="signed-user">{user.role}</span><span className="ae-user-avatar" aria-label={user.name}>{user.email[0].toUpperCase()}</span></div></div>
-  <h1 className="ae-module-title">{moduleTitle}</h1>{module==='Category'&&<div className="ae-catalogue-shortcut"><a className="outline" href="/listings" target="_blank" rel="noopener noreferrer">View published listings <ArrowUpRight size={15}/></a></div>}
+  <div className="category-content" inert={!!(editing||creating)}><div className="category-heading"><div className="ae-heading-title"><button type="button" className="ae-menu-toggle" aria-label="Toggle navigation" aria-expanded={sidebarOpen} onClick={()=>setSidebarOpen(v=>!v)}><Menu size={22}/></button><h1 className="ae-module-title">{moduleTitle}</h1></div><div className="category-heading-actions"><button className="ae-password-link" onClick={()=>{setPasswordError('');setCurrentPassword('');setNewPassword('');setConfirmPassword('');setPasswordOpen(true)}}>Change password</button><span className="signed-user">{user.role}</span><span className="ae-user-avatar" aria-label={user.name}>{user.email[0].toUpperCase()}</span></div></div>
+  {module==='Category'&&<div className="ae-catalogue-shortcut"><a className="outline" href="/listings" target="_blank" rel="noopener noreferrer">View published listings <ArrowUpRight size={15}/></a></div>}
   {(module==='Category'||module==='Solution'||module==='Property')&&<nav className="category-tabs" role="tablist" aria-label={moduleTitle+' tabs'}>{(['All Pages','Add Page',...(user.role==='admin'?['Edit Template' as const]:[])] as typeof tab[]).map(t=><button key={t} type="button" className={tab===t?'active':''} aria-selected={tab===t} role="tab" onClick={()=>{setTab(t);setError('');setNotice('')}}>{module==='Property'?(t==='All Pages'?'All Properties':t==='Add Page'?'Add Property':t):t}</button>)}</nav>}
     {error&&<div className="error admin-message" role="alert">{error}<button onClick={()=>setError('')} aria-label="Dismiss error">×</button></div>}
   {notice&&<div className="notice admin-message" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Dismiss message">×</button></div>}
@@ -292,7 +290,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
   </>}
   {tab==='Add Page'&&module==='Property'&&<div className="ae-create-mode" role="group" aria-label="Listing creation mode"><button type="button" aria-pressed={!bulkMode} onClick={()=>setBulkMode(false)}>Single property</button><button type="button" aria-pressed={bulkMode} onClick={()=>setBulkMode(true)}>Bulk create</button></div>}
   {tab==='Add Page'&&module==='Property'&&bulkMode&&<BulkListingWorkspace sources={properties.filter(p=>!p.archived).map(p=>({id:p.id,name:p.name,city:p.city}))} request={(payload)=>api('/api/admin/properties/bulk-draft',{method:'POST',body:JSON.stringify(payload)})} onComplete={async count=>{await refresh();setBulkMode(false);setTab('All Pages');setFilter('Draft');setSearch('');setCityFilter('');setNotice(count+' independent listing drafts created.')}}/>}
-  {tab==='Add Page'&&!(module==='Property'&&bulkMode)&&(()=>{const choices=module==='Property'?[{id:-1,name:'Property Page',category:'Property Page',sections:[{id:'gallery',name:'Photo gallery'},{id:'top',name:'Property details'},{id:'overview',name:'About property'},{id:'offers',name:'Offers'},{id:'amenities',name:'Amenities & bills'},{id:'location',name:'Location & landmarks'},{id:'rooms',name:'Rooms & tenancy plans'},{id:'rules',name:'House rules'},{id:'payments',name:'Payments & fees'},{id:'faqs',name:'FAQs'}]}]:templates.filter(t=>t.approved&&!t.retired).map(t=>({...t,category:moduleTitle}));const selectedId=module==='Property'?-1:pageTemplate==='native-property'?-1:pageTemplate?Number(pageTemplate):null;return <AddPageWorkspace propertyMode={module==='Property'} name={pageTitle} selectedId={selectedId} templates={choices} selected={choices.find(t=>t.id===selectedId)||null} previewHtml={addTemplatePreview} busy={busy} isAdmin={user.role==='admin'} onNameChange={setPageTitle} includeExample={includeExample} onExampleChange={setIncludeExample} onSelect={id=>setPageTemplate(id===-1?'native-property':id===null?'':String(id))} onSubmit={()=>void create()} onCancel={()=>{setPageTitle('');setPageTemplate('');setTab('All Pages')}} onUpload={()=>setTab('Edit Template')}/>})()}
+  {tab==='Add Page'&&!(module==='Property'&&bulkMode)&&(()=>{const choices=module==='Property'?[{id:-1,name:'Property Page',category:'Property Page',sections:[{id:'gallery',name:'Photo gallery'},{id:'top',name:'Property details'},{id:'overview',name:'About property'},{id:'offers',name:'Offers'},{id:'amenities',name:'Amenities & bills'},{id:'location',name:'Location & landmarks'},{id:'rooms',name:'Rooms & tenancy plans'},{id:'rules',name:'House rules'},{id:'payments',name:'Payments & fees'},{id:'faqs',name:'FAQs'}]}]:templates.filter(t=>t.approved&&!t.retired).map(t=>({...t,category:moduleTitle}));const selectedId=module==='Property'?-1:pageTemplate==='native-property'?-1:pageTemplate?Number(pageTemplate):null;return <AddPageWorkspace propertyMode={module==='Property'} name={pageTitle} selectedId={selectedId} templates={choices} selected={choices.find(t=>t.id===selectedId)||null} previewHtml={addTemplatePreview} busy={busy} isAdmin={user.role==='admin'} onNameChange={setPageTitle} onSelect={id=>setPageTemplate(id===-1?'native-property':id===null?'':String(id))} onSubmit={()=>void create()} onCancel={()=>{setPageTitle('');setPageTemplate('');setTab('All Pages')}} onUpload={()=>setTab('Edit Template')}/>})()}
   {tab==='Edit Template'&&<section className="category-template-workspace">
     {module!=='Property'&&<><div className="category-split-workspace category-import-workspace">
       <div className="category-form-card category-import-form">
@@ -752,12 +750,11 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
  <div className="category-sidebar-spacer"/><button type="button" className="category-exit" onClick={signOutEditor}><LogOut size={16}/> Sign out</button>
  </aside>
    <div className="accom-editor-main">
-    <div className="accom-editor-topbar"><div><button type="button" className="ae-editor-menu-toggle" aria-label="Toggle editor navigation" aria-expanded={editorNavOpen} onClick={()=>setEditorNavOpen(v=>!v)}><Menu size={21}/></button>Property <ChevronRight size={13}/> <strong>Property Editor</strong></div></div>
     <div className="accom-editor-content">
     <div className="drawer accom-page-editor">
    <header className="accom-editor-header">
     <div className="accom-editor-title">
-     <button type="button" className="accom-editor-back" onClick={safeClose}><ChevronLeft size={15}/> Back to properties</button>
+     <div className="ae-editor-back-row"><button type="button" className="ae-editor-menu-toggle" aria-label="Toggle editor navigation" aria-expanded={editorNavOpen} onClick={()=>setEditorNavOpen(v=>!v)}><Menu size={19}/></button><button type="button" className="accom-editor-back" onClick={safeClose}><ChevronLeft size={15}/> Back to properties</button></div>
      <div className="accom-editor-title-line"><h1>{form.name||'Untitled accommodation'}</h1><span className="accom-editor-status">{source?.published?(source.has_unpublished_changes?'Published · Draft changes':'Published'):'Draft'}</span></div>
 
     </div>
