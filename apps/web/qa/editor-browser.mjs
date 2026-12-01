@@ -131,6 +131,7 @@ try {
   await yearInput.fill('222222222222222222');
   assert.equal(await yearInput.inputValue(),'2222');
   assert.equal(await yearInput.getAttribute('aria-invalid'),'true');
+  assert.equal(await page.locator('#ae-year-hint').count(),0,'No year warning text');
   await yearInput.blur();
   assert.equal(await yearInput.inputValue(),'2024','Invalid year never enters the saved property payload');
   const fieldHeight=await yearInput.evaluate(el=>el.getBoundingClientRect().height);
@@ -146,7 +147,9 @@ try {
     assert.equal(await field.inputValue(),'999');
     await field.fill('abc');
     assert.equal(await field.inputValue(),'');
-    await field.fill(label==='Highest floor'?'12':'250');
+    assert.equal(await field.getAttribute('placeholder'),'000');
+    await field.fill('1');await field.blur();assert.equal(await field.inputValue(),'001');
+    await field.fill(label==='Highest floor'?'12':'250');await field.blur();assert.equal(await field.inputValue(),label==='Highest floor'?'012':'250');
   }
   assert.equal(await page.getByRole('switch',{name:'Pets',exact:true}).count(),1);
   assert.equal(await page.getByLabel('Entrances',{exact:true}).count(),0);
@@ -314,7 +317,7 @@ try {
   assert.equal(await page.locator('#accom-section-amenities .accom-copy-panel').count(),0);
   const amenityEditor=page.locator('#accom-section-amenities');
   assert.equal(await amenityEditor.getByRole('switch').count(),13);
-  assert.equal(await amenityEditor.getByRole('region',{name:'Bills Included',exact:true}).getByRole('spinbutton').count(),5);
+  assert.equal(await amenityEditor.getByRole('region',{name:'Bills Included',exact:true}).getByRole('textbox').count(),5);
   const switchColumns=await amenityEditor.locator('.ae-amenity-switch-grid').first().locator('button[role=switch]').evaluateAll(nodes=>nodes.map(n=>Math.round(n.getBoundingClientRect().right)));
   assert.equal(new Set(switchColumns).size,2,'Desktop amenity switches are aligned to two fixed columns');
   const cinema=amenityEditor.getByRole('switch',{name:'Include Cinema room',exact:true});
@@ -326,7 +329,10 @@ try {
   await closeTools();
   await cinema.click();
   assert.equal(await cinema.getAttribute('aria-checked'),before);
-  const billValue=amenityEditor.getByRole('spinbutton',{name:'Wi-Fi value',exact:true});
+  const billValue=amenityEditor.getByRole('textbox',{name:'Wi-Fi value',exact:true});
+  assert.equal(await billValue.getAttribute('maxlength'),'3');
+  await billValue.fill('001');assert.equal(await billValue.inputValue(),'001');
+  await billValue.fill('999999');assert.equal(await billValue.inputValue(),'999');
   await billValue.fill('100');
   assert.equal(await billValue.inputValue(),'100');
   await billValue.hover();
@@ -349,10 +355,11 @@ try {
   const otherBills=amenityEditor.getByRole('region',{name:'Other bills',exact:true});
   await otherBills.getByRole('button',{name:'Add another'}).click();
   await otherBills.getByRole('textbox',{name:'Bill name',exact:true}).last().fill('QA TV licence');
-  await otherBills.getByRole('spinbutton',{name:'Monthly amount',exact:true}).last().fill('12.5');
+  await otherBills.getByRole('textbox',{name:'Monthly amount',exact:true}).last().fill('12');
+  await amenityEditor.getByRole('textbox',{name:'Laundry',exact:true}).fill('8');
   assert(await otherBills.locator('.ae-monthly-bill-unit').last().isVisible());
   await openTools();
-  await page.waitForFunction(()=>{const doc=document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument;const t=doc?.body?.textContent||'';return t.includes('QA music room')&&t.includes('QA craft room')&&t.includes('QA parcel lockers')&&t.includes('QA reading lounge')&&/QA TV licence · [^0-9]*12.5 \/ month/.test(t)},null,{timeout:20000});
+  await page.waitForFunction(()=>{const doc=document.querySelector('iframe[title="Live property page visual preview"]')?.contentDocument;const t=doc?.body?.textContent||'';return t.includes('QA music room')&&t.includes('QA craft room')&&t.includes('QA parcel lockers')&&t.includes('QA reading lounge')&&/QA TV licence · [^0-9]*12 \/ month/.test(t)&&/Laundry · [^0-9]*8 \/ month/.test(t)&&['special','bills','common'].every(cat=>doc?.querySelector('.amx-group-'+cat+' .amx-item'))},null,{timeout:20000});
   await closeTools();
   const games=amenityEditor.getByRole('region',{name:'Outdoor games',exact:true});
   await games.getByRole('button',{name:'Add another'}).click();
@@ -461,6 +468,18 @@ try {
   await page.getByRole('textbox',{name:'Built in',exact:true}).fill('222222222222222222');
   await page.getByRole('textbox',{name:'Highest floor',exact:true}).fill('9999');
   await page.getByRole('textbox',{name:'Total rooms',exact:true}).fill('9999');
+  await page.locator('#accom-section-amenities > .accom-stack-toggle').click();
+  await page.getByRole('textbox',{name:'Heating value',exact:true}).fill('10000000000');
+  assert.equal(await page.getByRole('textbox',{name:'Heating value',exact:true}).inputValue(),'100');
+  await page.locator('#accom-section-rooms > .accom-stack-toggle').click();
+  // Simulate a server-side field rejection once, to verify it opens the affected section.
+  const rejectSave=async route=>{if(route.request().method()==='PATCH'){await route.fulfill({status:422,contentType:'application/json',body:JSON.stringify({detail:[{loc:['body','content_overrides','bill_heating'],msg:'Enter an amount from 0 to 999'}]})})}else await route.continue()};
+  await page.route(/\/api\/admin\/properties\/\d+$/,rejectSave);
+  await page.getByRole('button',{name:'Add room type',exact:true}).click();
+  await page.locator('#accom-section-panel-amenities [role=alert]').waitFor({state:'visible'});
+  assert((await page.locator('#accom-section-panel-amenities [role=alert]').innerText()).includes('Heating'));
+  await page.unroute(/\/api\/admin\/properties\/\d+$/,rejectSave);
+  await page.getByRole('textbox',{name:'Heating value',exact:true}).fill('50');
   await page.locator('#accom-section-rooms > .accom-stack-toggle').click();
   await page.getByRole('button',{name:'Add room type',exact:true}).click();
   const roomEditor=page.getByRole('dialog',{name:'Room editor'});
