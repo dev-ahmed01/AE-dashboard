@@ -364,6 +364,7 @@ def test_room_facility_groups_and_custom_policy_preview(client):
     p=draft(client,auth,name='Facility group residence',policies=[{'question':'Custom cancellation terms','answer':'Contact the property directly.','popup':'Additional terms apply.'}])
     endpoint=f"/api/admin/properties/{p['id']}"
     profile={'occupancy':'Entire place','bedroom_count':'2','bed':'Double bed',
+             'room_layout':'Multi-bedroom flat','room_grade':'Premium','bathroom_arrangement':'Private separate bathroom','living_access':'Private','cluster_size':'2',
              'bedroom_features':json.dumps(['Wardrobe','Desk']),
              'bathroom_features':json.dumps(['Shower']),
              'kitchen_facilities':json.dumps(['Microwave','Custom cooker']),
@@ -375,7 +376,8 @@ def test_room_facility_groups_and_custom_policy_preview(client):
     soup=BeautifulSoup(preview.text,'html.parser')
     data=json.loads(soup.select_one('#aeV2Data').string)
     room=next(x for x in data['rooms'] if x['id']==response.json()['id'])
-    assert 'Bedrooms: 2' in room['features']
+    for feature in ('Bedrooms: 2','Layout: Multi-bedroom flat','Grade: Premium','Bathroom arrangement: Private separate bathroom','Living area: Private','Residents sharing flat: 2'):
+        assert feature in room['features']
     assert {g['title']:g['items'] for g in room['facility_groups']}=={'Bedroom':['Wardrobe','Desk'],'Bathroom facilities':['Shower'],'Kitchen facilities':['Microwave','Custom cooker'],'Living & other facilities':['Sofa']}
     assert 'Custom cancellation terms' in soup.get_text(' ',strip=True)
     assert 'Additional terms apply.' in soup.get_text(' ',strip=True)
