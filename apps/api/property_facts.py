@@ -20,6 +20,7 @@ class PropertyFacts(BaseModel):
     additional_bills: str = Field(default='',max_length=20000)
     other_common: str = Field(default='',max_length=12000)
     laundry_details: str = Field(default='',max_length=240)
+    laundry_monthly: int | None = Field(default=None,ge=0,le=999)
     bill_wifi: float | None = Field(default=None,ge=0,le=100000000)
     bill_electricity: float | None = Field(default=None,ge=0,le=100000000)
     bill_heating: float | None = Field(default=None,ge=0,le=100000000)
@@ -100,7 +101,12 @@ def validate_facts(key,value):
     if not isinstance(value,str) or len(value)>200000:raise ValueError('Invalid structured facts')
     if key=='property.facts':
         model=PropertyFacts.model_validate_json(value)
-        if model.total_rooms is not None and model.total_rooms>999:raise ValueError('Total rooms must contain at most three digits')
+        if model.total_rooms is not None and model.total_rooms>999:raise ValueError('total_rooms: enter at most three digits')
+        for key in ('bill_wifi','bill_electricity','bill_heating','bill_water','bill_insurance'):
+            amount=getattr(model,key)
+            if amount is not None and amount>999:raise ValueError(key+': enter an amount from 0 to 999')
+        for row in TypeAdapter(list[AdditionalBill]).validate_json(model.additional_bills or '[]'):
+            if row.amount is not None and row.amount>999:raise ValueError('additional_bills: enter an amount from 0 to 999')
         for label, time in [('Check-in time',model.check_in),('Check-out time',model.check_out)]:
             if time and not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d',time):
                 raise ValueError(label+' must be a valid HH:MM time (24-hour format)')

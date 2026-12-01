@@ -40,7 +40,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, rela
 from sqlalchemy.pool import StaticPool
 from original_runtime import render_property
 from page_content import describe, valid_overrides, SECTIONS, FIELD_BY_KEY, valid_styles
-from property_facts import RoomFacts, facts, room_facts, store_room_facts, cashback
+from property_facts import RoomFacts, facts, room_facts, store_room_facts, cashback, validate_facts
 from custom_canvas import valid_blocks
 from archive_runtime import render_archive, city_slug
 from latest_property_runtime import render_latest
@@ -1728,6 +1728,11 @@ def latest_unsaved_preview(id:int,data:dict,standalone:bool=False,_:User=Depends
     if not p:raise HTTPException(404,'Listing not found')
     if len(json.dumps(data,ensure_ascii=False))>150000:raise HTTPException(413,'Preview content is too large')
     transient,snapshot=draft_values(p,data,prop_json(p,detail=True,staff=True))
+    try:
+        for key in ('property.facts','rooms.facts'):
+            if key in (transient.content_overrides or {}):validate_facts(key,transient.content_overrides[key])
+    except (ValueError,TypeError) as exc:
+        raise HTTPException(422,'Please correct the property fields before previewing: '+str(exc)) from exc
     html=render_latest(transient,snapshot,[_archive_item(x) for x in _catalogue_rows(db)],PUBLIC_SITE_URL,preview=True,standalone=standalone)
     return HTMLResponse(html,headers={'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'})
 
