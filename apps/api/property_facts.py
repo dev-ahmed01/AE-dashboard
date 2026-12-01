@@ -130,7 +130,7 @@ def room_facts(overrides,room_id):
 def store_room_facts(overrides,room_id,profile):
     values=dict(overrides or {})
     rows=json.loads(values.get('rooms.facts','{}'))
-    rows[str(room_id)]=profile.model_dump()
+    rows[str(room_id)]=profile.model_dump(exclude_defaults=True)
     values['rooms.facts']=json.dumps(rows,ensure_ascii=False)
     return values
 def validate_facts(key,value):
