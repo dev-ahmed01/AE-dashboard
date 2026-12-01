@@ -1,7 +1,7 @@
 import React from 'react'
 import {ArrowUp,ArrowDown,Copy,Trash2,Plus} from 'lucide-react'
 
-export type Tenancy={weeks:number;start:string;end:string;weekly:number|null;availability:string;illustrative:boolean}
+export type Tenancy={weeks:number;start:string;end:string;weekly:number|null;monthly?:number|null;academic_year?:string;availability:string;illustrative:boolean}
 
 export default function TenancyEditor({value,onChange,roomPrice=null,currency='GBP',period='week'}:{value:Tenancy[];onChange:(next:Tenancy[])=>void;roomPrice?:number|null;currency?:string;period?:string}){
  const items=value||[]
@@ -10,14 +10,15 @@ export default function TenancyEditor({value,onChange,roomPrice=null,currency='G
  return <section className="tenancy-editor">
   <div className="tenancy-editor-heading"><strong>Tenancy options</strong>
    <button type="button" className="outline ae-add-plus" aria-label="Add tenancy" title="Add tenancy" disabled={items.length>=12}
-     onClick={()=>onChange([...items,{weeks:51,start:'',end:'',weekly:null,availability:'Confirm availability',illustrative:false}])}><Plus size={18}/></button></div>
+     onClick={()=>onChange([...items,{weeks:51,start:'',end:'',weekly:null,monthly:null,academic_year:'',availability:'Confirm availability',illustrative:false}])}><Plus size={18}/></button></div>
   {items.map((t,i)=><fieldset key={i} className="tenancy-edit-card">
    <legend>Tenancy {i+1}</legend>
    <div className="ae-tenancy-actions"><button type="button" className="outline tiny" disabled={items.length>=12} aria-label={'Duplicate tenancy '+(i+1)} onClick={()=>{const next=[...items];next.splice(i+1,0,{...t});onChange(next)}}><Copy size={14}/></button><button type="button" className="outline tiny" disabled={i===0} aria-label={'Move tenancy '+(i+1)+' up'} onClick={()=>move(i,-1)}><ArrowUp size={14}/></button><button type="button" className="outline tiny" disabled={i===items.length-1} aria-label={'Move tenancy '+(i+1)+' down'} onClick={()=>move(i,1)}><ArrowDown size={14}/></button><button className="outline tiny" type="button" aria-label={'Remove tenancy '+(i+1)} onClick={()=>onChange(items.filter((_,j)=>i!==j))}><Trash2 size={14}/></button></div>
    <div className="form-grid">
     <label>Length (weeks)<input type="number" min={0} max={104} value={t.weeks}
       onChange={e=>set(i,{weeks:Number(e.target.value)})}/></label>
-    <label>Weekly rate ({currency})<input type="number" min={0} step=".01" value={t.weekly??(period==='week'?roomPrice??'':'')} readOnly={t.weekly===null&&period==='week'} onChange={e=>set(i,{weekly:e.target.value?Number(e.target.value):null})}/>{period==='week'&&<small><input type="checkbox" checked={t.weekly===null} onChange={e=>set(i,{weekly:e.target.checked?null:roomPrice??0})}/> Use room price</small>}</label>
+    <label>{period==='month'?'Monthly':'Weekly'} rate ({currency})<input type="number" min={0} step=".01" value={(period==='month'?t.monthly:t.weekly)??roomPrice??''} readOnly={(period==='month'?t.monthly:t.weekly)==null} onChange={e=>set(i,period==='month'?{monthly:e.target.value?Number(e.target.value):null}:{weekly:e.target.value?Number(e.target.value):null})}/><small><input type="checkbox" checked={(period==='month'?t.monthly:t.weekly)==null} onChange={e=>set(i,period==='month'?{monthly:e.target.checked?null:roomPrice??0}:{weekly:e.target.checked?null:roomPrice??0})}/> Use room price</small></label>
+    <label>Academic year<select value={t.academic_year||''} onChange={e=>set(i,{academic_year:e.target.value})}><option value="">Select</option>{[...new Set([...(t.academic_year?[t.academic_year]:[]),...Array.from({length:5},(_,j)=>{const y=new Date().getFullYear()-1+j;return y+'/'+(y+1)})])].map(y=><option key={y}>{y}</option>)}</select></label>
     <label>Start date / label<input value={t.start} onChange={e=>set(i,{start:e.target.value})}/></label>
     <label>End date / label<input value={t.end} onChange={e=>set(i,{end:e.target.value})}/></label>
    </div>
