@@ -178,6 +178,13 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
     else:remove(s,'#offers .ae-ticket-footer')
     amenities=clear(s,'.amx-groups')
     records=workbook_amenity_records(p.amenities,overrides,f,data.get('currency') or 'GBP')
+    def amenity_copy(parent,entry):
+        copy=node(s,parent,'div',**{'class':'ae-amenity-copy'})
+        node(s,copy,'span',entry['name'],**{'class':'ae-amenity-name'})
+        if entry.get('included_value') is not None:
+            price=node(s,copy,'div',**{'class':'ae-included-price'})
+            node(s,price,'del',entry['included_value'],**{'aria-label':'Included cost: '+entry['included_value']})
+            node(s,price,'small','Included in rent')
     for cat,title in [('special','Special Amenities'),('bills','Bills Included'),('common','Common Amenities')]:
         entries=[r for r in records if r['category']==cat]
         if not entries:continue
@@ -186,7 +193,7 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
         if cat=='bills':node(s,header,'span','Included in rent',**{'class':'amx-included-note'})
         items=node(s,group,'div',**{'class':'amx-grid','role':'list','aria-label':title})
         for entry in [e for e in entries if not e['popup_only']]:
-            item=node(s,items,'div',**{'class':'amx-item','role':'listitem'});node(s,item,'span',entry['name'])
+            item=node(s,items,'div',**{'class':'amx-item','role':'listitem'});amenity_copy(item,entry)
         ident='aeV2Amenities' if cat=='special' or not s.select_one('#aeV2Amenities') else 'aeV2Amenities-'+cat
         dialog=shell('amenitiesDialog',ident)
         put(dialog,'#amenitiesDialogTitle',title)
@@ -198,7 +205,7 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
             label=entry['group']
             if label not in groups:
                 section=node(s,details,'section',**{'class':'ae-amx-subcategory'});node(s,section,'h3',label);groups[label]=node(s,section,'ul')
-            li=node(s,groups[label],'li');icon(s,li,entry['icon']);node(s,li,'span',entry['name'])
+            li=node(s,groups[label],'li');icon(s,li,entry['icon']);amenity_copy(li,entry)
         action=node(s,group,'div',**{'class':'ae-amx-category-action'})
         button=node(s,action,'button','View more ',type='button',**{'class':'ae-amx-more','data-open-dialog':ident,'data-amenity-category':cat,'aria-controls':ident,'aria-label':'View more '+title.lower()})
         icon(s,button,'arrow')
@@ -426,6 +433,7 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
     style=s.new_tag('style')
     style.string='[hidden]{display:none!important}.ae-v2-room{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:1rem;border:1px solid #e6e6e6;border-radius:1rem;padding:1rem;margin:0 0 1rem;background:white}.ae-v2-room-photo{min-height:10rem;border-radius:.75rem;overflow:hidden;background:#f5f5f5}.ae-v2-room-photo img{width:100%;height:100%;object-fit:cover}.ae-v2-room-body{display:grid;gap:.6rem;align-content:start}.ae-v2-room-body .primary-button{justify-self:start}.ae-v2-room-actions{display:flex;flex-wrap:wrap;gap:.5rem}.ae-v2-room-actions button{font:inherit}.ae-v2-dialog .ae-v2-close{position:sticky;top:0;z-index:4;background:#fff;border:1px solid #ddd;border-radius:8px;min-width:40px;min-height:40px}.ae-v2-dialog:not([open]){display:none!important}.ae-v2-room-detail-photo{width:100%;max-height:240px;object-fit:cover;border-radius:12px}.ae-v2-compare-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ae-v2-rate{font-size:1.5rem}.ae-v2-landmark{display:flex;justify-content:space-between;gap:.5rem;padding:.6rem 0;border-bottom:1px solid #eee}.ae-data-empty,.ae-v2-answer{padding:.8rem;color:#666}.ae-v2-dialog{width:min(92vw,36rem);max-height:88vh;overflow:auto;border:0;border-radius:1rem;padding:1.5rem}.ae-v2-map{width:100%;height:15rem;border:0;border-radius:.75rem;margin:.75rem 0}.ae-v2-dialog::backdrop{background:#16161699}.ae-v2-dialog form{display:grid;gap:.65rem;margin-top:1rem}.ae-v2-dialog label{display:grid;gap:.25rem;font-size:.85rem}.ae-v2-dialog input:not([type=checkbox]){border:1px solid #ddd;border-radius:.5rem;padding:.6rem;width:100%}.ae-v2-close{float:right;font-size:1.5rem}.ae-v2-gallery{width:min(92vw,70rem)}.ae-v2-gallery img{width:100%;max-height:70vh;object-fit:contain}.ae-v2-gallery-controls{display:flex;justify-content:space-between;padding:.75rem}.ae-v2-preview{padding:.75rem;background:#fff3c4;color:#161616}.ae-sim-media img{width:100%;height:100%;object-fit:cover}.offer-ribbon-row,.amx-item,.ae-review-card,.rule-card,.ae-sim-card{opacity:1!important;transform:none!important}@media(max-width:600px){.ae-v2-room{grid-template-columns:1fr}}'
     style.string += '.rail-walk-row{border-bottom:0!important}.ae-ticket-arrow{font-size:22px}.ae-ticket-copy>span{display:block}.we-dock button{position:relative}.ae-v2-dialog .policy-more{cursor:pointer}.ae-v2-preview{position:relative}.room-media .ae-data-empty{position:absolute;inset:0;display:grid;place-content:center}.ae-v2-dialog h2{margin-bottom:16px}'
+    style.string += '.ae-amenity-copy{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}.amx-item .ae-amenity-name{line-height:1.4}.ae-included-price{display:flex;flex-direction:column;align-items:flex-start;gap:2px;font-size:13px;line-height:1.4}.ae-included-price del{color:#606b65;text-decoration-thickness:1.5px}.ae-included-price small{font-size:11px;color:#176647;font-weight:500}.amx-group-bills .amx-item{align-items:center}.ae-amx-category-details .ae-amenity-copy{flex:1}'
     style.string += '.ae-v2-room-facility-group{margin:16px 0}.ae-v2-room-facility-group h4{font-size:16px;margin:0 0 10px}.ae-v2-room-facility-group ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}.ae-v2-room-facility-group li::before{content:"✓";color:#df2024;margin-right:8px}@media(max-width:550px){.ae-v2-room-facility-group ul{grid-template-columns:1fr}}'
     s.head.append(style)
     for sheet in s.select('style'):
