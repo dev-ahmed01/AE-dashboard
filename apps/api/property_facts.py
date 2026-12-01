@@ -18,7 +18,7 @@ class PropertyFacts(BaseModel):
     indoor_games: str = Field(default='',max_length=2000)
     other_special: str = Field(default='',max_length=12000)
     additional_bills: str = Field(default='',max_length=20000)
-    other_common: str = Field(default='',max_length=350)
+    other_common: str = Field(default='',max_length=12000)
     laundry_details: str = Field(default='',max_length=240)
     bill_wifi: float | None = Field(default=None,ge=0,le=100000000)
     bill_electricity: float | None = Field(default=None,ge=0,le=100000000)
@@ -47,7 +47,7 @@ class PropertyFacts(BaseModel):
             if len(rows)>100:raise ValueError('Maximum 100 additional bills')
         return value
 
-    @field_validator('other_special')
+    @field_validator('other_special','other_common')
     @classmethod
     def valid_other_special(cls, value):
         if value.strip().startswith('['):
