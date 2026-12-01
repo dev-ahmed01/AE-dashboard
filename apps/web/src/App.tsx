@@ -5,7 +5,7 @@ import RepeatableField from './RepeatableField'
 import IconPicker,{amenityRows,amenityDefaults,highlightIcon,landmarkIcon,type AmenityRecord} from './listing-icons'
 import AddPageWorkspace from './AddPageWorkspace'
 import BulkListingWorkspace from './BulkListingWorkspace'
-import LegalWorkspace from './LegalWorkspace'
+import LegalWorkspace,{PublicLegal} from './LegalWorkspace'
 import {type VisualStyles} from './VisualLayerPanel'
 import {type CustomLayer} from './CustomCanvasPanel'
 import TenancyEditor,{type Tenancy} from './TenancyEditor'
@@ -108,6 +108,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
  const [module,setModule]=useState<'Category'|'Solution'|'Property'|'Templates'|'Saved Drafts'|'Published'|'Archived'|'SEO'|'Media Library'|'Shared Content'|'Legal'>('Property')
  const moduleTitle=module==='Property'?'Property':module==='Solution'?'Home':module==='Category'?'Archive Listing':module
  const [sidebarOpen,setSidebarOpen]=useState(false)
+ const [legalDirty,setLegalDirty]=useState(false)
  const [passwordOpen,setPasswordOpen]=useState(false),[currentPassword,setCurrentPassword]=useState(''),[newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState(''),[passwordError,setPasswordError]=useState(''),[passwordBusy,setPasswordBusy]=useState(false)
  const [assets,setAssets]=useState<{id:number;url:string;alt:string;filename:string;bytes:number}[]>([])
  const [assetFile,setAssetFile]=useState<File|null>(null)
@@ -192,7 +193,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
   await refresh();setSelectedRows([]);setBusy(false);setNotice(changed+' page(s) '+(kind==='publish'?'published':kind==='archive'?'archived':'restored')+'.');if(errors.length)setError(errors.join(' · '))
  }
  const deleteSelected=async()=>{const records=filtered.filter(p=>selectedRows.includes(p.kind+'-'+p.id));if(!records.length)return;if(records.some(p=>p.published)){setError('Archive published pages before deleting them.');return}if(!window.confirm('Permanently delete '+records.length+' selected page(s)?'))return;setBusy(true);setError('');const errors:string[]=[];let deleted=0;for(const p of records){try{await api('/api/admin/'+(p.kind==='property'?'properties':'pages')+'/'+p.id+'?edit_version='+p.edit_version,{method:'DELETE'});deleted++}catch(e){errors.push(p.title+': '+(e as Error).message)}}await refresh();setSelectedRows([]);setBusy(false);setNotice(deleted+' page(s) deleted.');if(errors.length)setError(errors.join(' · '))}
- const navigateModule=(next:typeof module)=>{setBulkMode(false);setCityFilter('');setSelectedRows([]);setModule(next);setSidebarOpen(false);setError('');setNotice('');setSearch('');setSelectedTemplate(null);setPreviewHTML('');setFilter(next==='Saved Drafts'?'Draft':next==='Published'?'Published':next==='Archived'?'Archived':'All');setTab(next==='Templates'?'Edit Template':'All Pages');setPageTitle('');setPageTemplate('')}
+ const navigateModule=(next:typeof module)=>{if(module==='Legal'&&next!=='Legal'&&legalDirty&&!window.confirm('Discard unsaved policy changes?'))return;setBulkMode(false);setCityFilter('');setSelectedRows([]);setModule(next);setSidebarOpen(false);setError('');setNotice('');setSearch('');setSelectedTemplate(null);setPreviewHTML('');setFilter(next==='Saved Drafts'?'Draft':next==='Published'?'Published':next==='Archived'?'Archived':'All');setTab(next==='Templates'?'Edit Template':'All Pages');setPageTitle('');setPageTemplate('')}
  const startEdit=(p:Property)=>{setEditing(p);setCreating(false)}
  const finishRoomManager=async(saved:boolean)=>{const id=roomParent?.id;if(saved)setNotice('Room changes saved');if(returnToEditor&&id&&saved){try{const fresh=await api<Property[]>('/api/admin/properties');setProperties(fresh);const property=fresh.find(p=>p.id===id);if(property)setEditing(property)}catch(e){report(e)}}else if(saved)await refresh();setRoomParent(null);setReturnToEditor(false)}
  const create=async()=>{
@@ -254,7 +255,7 @@ function Admin({go,user}:{go:(s:string)=>void;user:User|null}){
   {(module==='Category'||module==='Solution'||module==='Property')&&<nav className="category-tabs" role="tablist" aria-label={moduleTitle+' tabs'}>{(['All Pages','Add Page',...(user.role==='admin'?['Edit Template' as const]:[])] as typeof tab[]).map(t=><button key={t} type="button" className={tab===t?'active':''} aria-selected={tab===t} role="tab" onClick={()=>{setTab(t);setError('');setNotice('')}}>{module==='Property'?(t==='All Pages'?'All Properties':t==='Add Page'?'Add Property':t):t}</button>)}</nav>}
     {error&&<div className="error admin-message" role="alert">{error}<button onClick={()=>setError('')} aria-label="Dismiss error">×</button></div>}
   {notice&&<div className="notice admin-message" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Dismiss message">×</button></div>}
-  {module==='Legal'&&<LegalWorkspace request={api} isAdmin={user.role==='admin'}/>}
+  {module==='Legal'&&<LegalWorkspace request={api} isAdmin={user.role==='admin'} onDirtyChange={setLegalDirty}/>}
   {tab==='All Pages'&&module!=='Legal'&&module!=='Media Library'&&module!=='Shared Content'&&module!=='SEO'&&<>
     <div className="category-list-toolbar" role="search">
       <div className="category-filters" role="group" aria-label="Page publishing status">{((module==='Saved Drafts'?['Draft']:module==='Published'?['Published']:module==='Archived'?['Archived']:['All','Published','Draft']) as typeof filter[]).map(t=><button key={t} type="button" aria-pressed={filter===t} className={filter===t?'selected':''} onClick={()=>setFilter(t)}>{t}<small>{t==='All'?moduleRecords.filter(p=>!p.archived).length:t==='Published'?moduleRecords.filter(p=>p.published&&!p.archived).length:t==='Archived'?moduleRecords.filter(p=>p.archived).length:moduleRecords.filter(p=>(!p.published||p.has_unpublished_changes)&&!p.archived).length}</small></button>)}</div>
@@ -1024,4 +1025,4 @@ useEffect(()=>{
 },[ready,path,user?.role]);
 if(!ready)return <div className="loading">Opening Accom…</div>;
 const routedPath=path==='/admin'&&(!user||user.role==='student')?'/login':path;
-const inAdmin=routedPath==='/admin';return <>{!inAdmin&&<Header go={go} user={user} logout={logout} hideExplore={routedPath==='/login'||routedPath==='/register'}/>}<>{routedPath.startsWith('/property/')?<Listing slug={decodeURIComponent(routedPath.split('/')[2]||'')} go={go} user={user}/>:(routedPath==='/login'||routedPath==='/register')?<Auth key={path} go={go} setUser={setUser} registration={routedPath==='/register'}/>:routedPath==='/student'?<Student go={go} user={user}/>:inAdmin?<Admin go={go} user={user}/>:routedPath==='/help'?<Support go={go}/>:routedPath==='/verify-email'?<VerifyEmailPage go={go}/>:<Directory go={go} user={user}/>}</>{!inAdmin&&<footer className="site-footer"><div className="wrap"><Logo/><span>Student accommodation, made simpler.</span><span>© {new Date().getFullYear()} Accom by Emlen</span></div></footer>}</>}
+const inAdmin=routedPath==='/admin';return <>{!inAdmin&&<Header go={go} user={user} logout={logout} hideExplore={routedPath==='/login'||routedPath==='/register'}/>}<>{routedPath.startsWith('/property/')?<Listing slug={decodeURIComponent(routedPath.split('/')[2]||'')} go={go} user={user}/>:(routedPath==='/login'||routedPath==='/register')?<Auth key={path} go={go} setUser={setUser} registration={routedPath==='/register'}/>:routedPath==='/student'?<Student go={go} user={user}/>:inAdmin?<Admin go={go} user={user}/>:routedPath==='/legal'?<PublicLegal request={api}/>:routedPath==='/help'?<Support go={go}/>:routedPath==='/verify-email'?<VerifyEmailPage go={go}/>:<Directory go={go} user={user}/>}</>{!inAdmin&&<footer className="site-footer"><div className="wrap"><Logo/><span>Student accommodation, made simpler.</span><a href="/legal">Legal</a><span>© {new Date().getFullYear()} Accom by Emlen</span></div></footer>}</>}
