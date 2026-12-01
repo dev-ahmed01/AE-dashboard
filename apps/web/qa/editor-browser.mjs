@@ -29,7 +29,8 @@ try {
   assert.equal(await page.locator('.category-table-header').count(),1,'Minimal directory table must exist');
   assert.equal(await page.getByText('iQ Kingston',{exact:true}).count(),0,'Old seeded demo should not appear in page directory');
   await page.getByRole('tab',{name:'Add Property'}).click();
-  assert(await page.getByText('Select a template',{exact:true}).isVisible(),'No template selected initially');
+  assert.equal(await page.getByText('Select a template',{exact:true}).count(),0,'No redundant template placeholder');
+  assert(await page.getByText('Create a property using Listing Page 2.',{exact:true}).isVisible());
   assert.equal(await page.getByRole('combobox',{name:'Template',exact:true}).count(),0,'Single approved property template is automatic');
   assert.equal(await page.getByRole('complementary',{name:'Property sections'}).locator('li').count(),10);
   await page.getByText('Preview listing template',{exact:true}).click();
