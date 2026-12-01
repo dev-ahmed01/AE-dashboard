@@ -463,9 +463,15 @@ function YearInput({label,value,onChange}:{label:string;value:FactValue|undefine
  useEffect(()=>setDraft(String(value??'')),[value])
  const valid=(raw:string)=>/^(?:1[6-9][0-9]{2}|20[0-9]{2}|2100)$/.test(raw)
  const invalid=draft!==''&&!valid(draft)
- return <><input type="text" inputMode="numeric" aria-label={label} maxLength={4} placeholder="YYYY" value={draft} aria-invalid={invalid} aria-describedby={invalid?'ae-year-hint':undefined} onChange={e=>{const raw=e.target.value.replace(/[^0-9]/g,'').slice(0,4);setDraft(raw);if(!raw||valid(raw))onChange(raw?Number(raw):null)}} onBlur={()=>{if(invalid)setDraft(String(value??''))}}/>{invalid&&<small id="ae-year-hint" className="ae-field-hint">Enter a year from 1600 to 2100. Incomplete or invalid entries are not saved.</small>}</>
+ return <><input type="text" inputMode="numeric" aria-label={label} maxLength={4} placeholder="YYYY" value={draft} aria-invalid={invalid} onChange={e=>{const raw=e.target.value.replace(/[^0-9]/g,'').slice(0,4);setDraft(raw);if(!raw||valid(raw))onChange(raw?Number(raw):null)}} onBlur={()=>{if(invalid)setDraft(String(value??''))}}/></>
 }
-function FactFields({fields,value,onChange}:{fields:FactField[];value:FactMap;onChange:(key:string,value:FactValue)=>void}){return <div className="form-grid ae-fact-fields">{fields.map(f=><label key={f.key}>{f.label}{f.toggle?<div className="ae-inline-visibility"><span>{value[f.key]==='Yes'?'Allowed':'Not allowed'}</span><button type="button" role="switch" aria-label={f.label} aria-checked={value[f.key]==='Yes'} className={'ae-gallery-toggle'+(value[f.key]==='Yes'?' on':'')} onClick={()=>onChange(f.key,value[f.key]==='Yes'?'No':'Yes')}><span/></button></div>:f.options?<select value={String(value[f.key]??'')} onChange={e=>onChange(f.key,e.target.value)}><option value="">Select</option>{f.options.map(o=><option key={o}>{o}</option>)}</select>:f.time?<><input type="time" aria-label={f.label} step={60} value={typeof value[f.key]==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(value[f.key]))?String(value[f.key]):''} onChange={e=>onChange(f.key,e.target.value)}/>{value[f.key]&&!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(value[f.key]))&&<small>Previously saved: {String(value[f.key])}. Choose a time or <button type="button" className="outline tiny" onClick={()=>onChange(f.key,'')}>Clear</button>.</small>}</>:f.year?<YearInput label={f.label} value={value[f.key]} onChange={v=>onChange(f.key,v)}/>:f.digits?<input type="text" inputMode="numeric" aria-label={f.label} maxLength={f.digits} pattern="[0-9]{1,3}" value={value[f.key]??''} onChange={e=>{const raw=e.target.value.replace(/[^0-9]/g,'').slice(0,f.digits);onChange(f.key,raw===''?null:Number(raw))}}/>:<input type={f.number?'number':'text'} min={f.number?(f.min??0):undefined} max={f.max} step={f.step??1} maxLength={120} value={value[f.key]??''} onChange={e=>onChange(f.key,f.number?(e.target.value===''?null:Number(e.target.value)):e.target.value)}/>}</label>)}</div>}
+function ThreeDigitInput({label,value,onChange,padded=false}:{label:string;value:number|null;onChange:(value:number|null)=>void;padded?:boolean}){
+ const [focused,setFocused]=useState(false)
+ const [raw,setRaw]=useState(String(value??''))
+ const display=value===null?'':padded?String(value).padStart(3,'0'):String(value)
+ return <input type="text" inputMode="numeric" aria-label={label} maxLength={3} placeholder={padded?'000':undefined} value={focused?raw:display} onFocus={()=>{setRaw(value===null?'':String(value));setFocused(true)}} onBlur={()=>setFocused(false)} onChange={e=>{const digits=e.target.value.replace(/[^0-9]/g,'').slice(0,3);setRaw(digits);onChange(digits===''?null:Number(digits))}}/>
+}
+function FactFields({fields,value,onChange}:{fields:FactField[];value:FactMap;onChange:(key:string,value:FactValue)=>void}){return <div className="form-grid ae-fact-fields">{fields.map(f=><label key={f.key}>{f.label}{f.toggle?<div className="ae-inline-visibility"><span>{value[f.key]==='Yes'?'Allowed':'Not allowed'}</span><button type="button" role="switch" aria-label={f.label} aria-checked={value[f.key]==='Yes'} className={'ae-gallery-toggle'+(value[f.key]==='Yes'?' on':'')} onClick={()=>onChange(f.key,value[f.key]==='Yes'?'No':'Yes')}><span/></button></div>:f.options?<select value={String(value[f.key]??'')} onChange={e=>onChange(f.key,e.target.value)}><option value="">Select</option>{f.options.map(o=><option key={o}>{o}</option>)}</select>:f.time?<><input type="time" aria-label={f.label} step={60} value={typeof value[f.key]==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(value[f.key]))?String(value[f.key]):''} onChange={e=>onChange(f.key,e.target.value)}/>{value[f.key]&&!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(value[f.key]))&&<small>Previously saved: {String(value[f.key])}. Choose a time or <button type="button" className="outline tiny" onClick={()=>onChange(f.key,'')}>Clear</button>.</small>}</>:f.year?<YearInput label={f.label} value={value[f.key]} onChange={v=>onChange(f.key,v)}/>:f.digits?<ThreeDigitInput label={f.label} value={typeof value[f.key]==='number'?value[f.key] as number:null} onChange={v=>onChange(f.key,v)} padded/>:<input type={f.number?'number':'text'} min={f.number?(f.min??0):undefined} max={f.max} step={f.step??1} maxLength={120} value={value[f.key]??''} onChange={e=>onChange(f.key,f.number?(e.target.value===''?null:Number(e.target.value)):e.target.value)}/>}</label>)}</div>}
 const roomProfile=(p:Property,id?:number):FactMap=>{try{return JSON.parse(p.content_overrides?.['rooms.facts']||'{}')[String(id)]||{}}catch{return {}}}
 function savedAmenityRows(raw?:string):AmenityRecord[]{try{const rows=JSON.parse(raw||'[]');return Array.isArray(rows)?rows.filter((r):r is AmenityRecord=>r&&typeof r.name==='string'&&typeof r.group==='string'&&['special','bills','common'].includes(r.category)&&typeof r.icon==='string'&&typeof r.popup_only==='boolean'):[]}catch{return []}}
 const amenityKey=(name:string)=>name.trim().toLowerCase()
@@ -490,7 +496,7 @@ const WORKBOOK_AMENITIES=[
 type ExtraBill={name:string;amount:number|null}
 function extraBills(raw:FactValue|undefined):ExtraBill[]{try{const rows=JSON.parse(String(raw||'[]'));return Array.isArray(rows)?rows.filter(v=>v&&typeof v.name==='string'&&(v.amount===null||typeof v.amount==='number')):[]}catch{return []}}
 function MonthlyBillInput({label,currency,value,onChange}:{label:string;currency:string;value:number|null;onChange:(value:number|null)=>void}){
- return <div className="ae-monthly-bill"><input aria-label={label} type="number" inputMode="decimal" min={0} max={100000000} step="0.01" value={value??''} onChange={e=>onChange(e.target.value===''?null:Number(e.target.value))}/><span className="ae-monthly-bill-unit" aria-label={currency+' per month'}>{currencySymbol(currency)} / month</span></div>
+ return <div className="ae-monthly-bill"><ThreeDigitInput label={label} value={value} onChange={onChange}/><span className="ae-monthly-bill-unit" aria-label={currency+' per month'}>{currencySymbol(currency)} / month</span></div>
 }
 const WORKBOOK_BILLS=[['Wi-Fi','bill_wifi','Internet'],['Electricity','bill_electricity','Utilities'],['Heating','bill_heating','Utilities'],['Water','bill_water','Utilities'],['Contents insurance','bill_insurance','Insurance']] as const
 function AmenityCatalogue({selected,remembered,onChange,facts,onFactChange,currency}:{selected:AmenityRecord[];remembered:AmenityRecord[];onChange:(rows:AmenityRecord[],meta:AmenityRecord[])=>void;facts:FactMap;onFactChange:(key:string,value:FactValue)=>void;currency:string}){
@@ -504,7 +510,7 @@ function AmenityCatalogue({selected,remembered,onChange,facts,onFactChange,curre
  }
  return <div className="accom-fields-group">
  {WORKBOOK_AMENITIES.map(({category,title,items})=><section className="ae-amenity-editor" aria-label={title} key={category}><div className="repeater-heading"><strong>{title}</strong></div><div className="form-grid ae-amenity-switch-grid">{items.map(([name,group,aliases])=>{const keys=[name,...aliases].map(amenityKey),enabled=selected.some(r=>keys.includes(amenityKey(r.name)));return <div className="ae-amenity-switch-row" key={name}><span>{name}</span><button type="button" role="switch" aria-label={'Include '+name} aria-checked={enabled} className={'ae-gallery-toggle'+(enabled?' on':'')} onClick={()=>change(name,category,group,aliases,!enabled)}><span/></button></div>})}</div>
- {category==='special'?<><FactFields fields={[{key:'car_parking',label:'Car parking',options:['Not Available','Paid','Included']}]} value={facts} onChange={onFactChange}/><AmenityTextList title="Other special" itemLabel="Amenity name" value={facts.other_special} onChange={v=>onFactChange('other_special',v)}/><AmenityTextList title="Outdoor games" value={facts.outdoor_games} onChange={v=>onFactChange('outdoor_games',v)}/></>:<><FactFields fields={[{key:'laundry_details',label:'Laundry'}]} value={facts} onChange={onFactChange}/><AmenityTextList title="Other common" itemLabel="Amenity name" value={facts.other_common} onChange={v=>onFactChange('other_common',v)}/><AmenityTextList title="Indoor games" value={facts.indoor_games} onChange={v=>onFactChange('indoor_games',v)}/></>}
+ {category==='special'?<><FactFields fields={[{key:'car_parking',label:'Car parking',options:['Not Available','Paid','Included']}]} value={facts} onChange={onFactChange}/><AmenityTextList title="Other special" itemLabel="Amenity name" value={facts.other_special} onChange={v=>onFactChange('other_special',v)}/><AmenityTextList title="Outdoor games" value={facts.outdoor_games} onChange={v=>onFactChange('outdoor_games',v)}/></>:<><div className="form-grid"><label>Laundry<MonthlyBillInput label="Laundry" currency={currency} value={typeof facts.laundry_monthly==='number'?facts.laundry_monthly:typeof facts.laundry_details==='string'&&/^\d{1,3}$/.test(facts.laundry_details)?Number(facts.laundry_details):null} onChange={v=>{onFactChange('laundry_details','');onFactChange('laundry_monthly',v)}}/></label></div><AmenityTextList title="Other common" itemLabel="Amenity name" value={facts.other_common} onChange={v=>onFactChange('other_common',v)}/><AmenityTextList title="Indoor games" value={facts.indoor_games} onChange={v=>onFactChange('indoor_games',v)}/></>}
  </section>)}
  <section className="ae-amenity-editor" aria-label="Bills Included"><div className="repeater-heading"><strong>Bills Included</strong></div><div className="form-grid">{WORKBOOK_BILLS.map(([name,key,group])=><label key={key}>{name}<MonthlyBillInput label={name+' value'} currency={currency} value={typeof facts[key]==='number'?facts[key]:null} onChange={v=>{change(name,'bills',group,name==='Wi-Fi'?['WiFi','High-speed internet']:[],v!==null);onFactChange(key,v)}}/></label>)}</div>
  <RepeatableField<ExtraBill> title="Other bills" items={extraBills(facts.additional_bills)} create={()=>({name:'',amount:null})} onChange={rows=>onFactChange('additional_bills',JSON.stringify(rows))} describe={v=>v.name||'New bill'} render={(v,update)=><div className="form-grid"><label>Bill name<input maxLength={120} value={v.name} onChange={e=>update({...v,name:e.target.value})}/></label><label>Monthly amount<MonthlyBillInput label="Monthly amount" currency={currency} value={v.amount} onChange={amount=>update({...v,amount})}/></label></div>}/></section>
@@ -532,6 +538,7 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
  const roomRefreshVersion=useRef(source?.edit_version)
  useEffect(()=>{if(source&&roomRefreshVersion.current!==source.edit_version){roomRefreshVersion.current=source.edit_version;setForm({...defaults,...source,name:originalTemplateName,gallery:singleHighlight(source.gallery||[]),room_price_updates:[]})}},[source?.id,source?.edit_version])
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
+ const [errorSection,setErrorSection]=useState('top')
  const [activeSection,setActiveSection]=useState('top')
  const [galleryUploading,setGalleryUploading]=useState(false)
  const [toolsOpen,setToolsOpen]=useState(false)
@@ -565,6 +572,7 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
  function set<K extends keyof typeof defaults>(key:K,value:(typeof defaults)[K]){commitForm({...formRef.current,[key]:value});setSaveNotice('')}
  const extraCopy=(key:string,value:string)=>set('content_overrides',{...formRef.current.content_overrides,[key]:value})
  const structured=readFacts(form.content_overrides['property.facts'])
+ const showSectionError=(message:string)=>{const target=/\b(bill_|additional_bills|laundry_|other_special|other_common|outdoor_games|indoor_games|car_parking|amenities)/i.test(message)?'amenities':/\b(year|highest_floor|total_rooms|property name|pets|currency|distance_unit)/i.test(message)?'top':/\b(check_in|check_out|policies|cctv|staff)/i.test(message)?'rules':/\b(deposit|instalments|payment_methods|additional_fees)/i.test(message)?'payments':/\blandmarks\b/i.test(message)?'location':/\b(rooms|room_price_updates)\b/i.test(message)?'rooms':/\b(offers)\b/i.test(message)?'offers':/\b(faq)\b/i.test(message)?'faqs':/\b(gallery|upload)\b/i.test(message)?'gallery':activeSection;setErrorSection(target);setActiveSection(target);setError(message.replace(/content_overrides\s*\/\s*/g,'').replace(/\bbill_heating\b/g,'Heating').replace(/\bbill_wifi\b/g,'Wi-Fi').replace(/\bbill_electricity\b/g,'Electricity').replace(/\bbill_water\b/g,'Water').replace(/\bbill_insurance\b/g,'Contents insurance').replace(/\blaundry_monthly\b/g,'Laundry'));requestAnimationFrame(()=>document.querySelector('#accom-section-panel-'+target+' [role=alert]')?.scrollIntoView({block:'nearest'}))}
  const setFact=(key:string,value:FactValue)=>{setError('');extraCopy('property.facts',JSON.stringify({...readFacts(formRef.current.content_overrides['property.facts']),[key]:value}))}
  const amenityItems=amenityRows(form.amenities,form.content_overrides['amenities.meta'])
  const changeAmenities=(rows:AmenityRecord[],meta:AmenityRecord[])=>{commitForm({...formRef.current,amenities:rows.map(r=>r.name),content_overrides:{...formRef.current.content_overrides,'amenities.meta':JSON.stringify(meta)}});setSaveNotice('')}
@@ -577,7 +585,7 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
      const url=await uploadPhoto(file);
      const current=formRef.current;
      commitForm({...current,gallery:replaceIndex===undefined?[...current.gallery,{url,alt:'',category:'En suites',layout:'regular'}]:current.gallery.map((photo,i)=>i===replaceIndex?{...photo,url,alt:''}:photo)});
-    }catch(err){setError('Could not upload '+file.name+': '+(err as Error).message)}
+    }catch(err){showSectionError('Could not upload '+file.name+': '+(err as Error).message)}
    }
   }finally{setGalleryUploading(false)}
  }
@@ -601,7 +609,7 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
   if(form.name.trim().length<3){
    setActiveSection('top')
    document.getElementById('accom-section-top')?.scrollIntoView({block:'start',behavior:'smooth'})
-   setError('Enter a property name of at least 3 characters before saving.')
+   showSectionError('Enter a property name of at least 3 characters before saving.')
    return null
   }
   setBusy(true);setError('');setSaveNotice('');
@@ -615,7 +623,7 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
    landmarks:form.landmarks.filter(p=>p.name.trim()||p.detail.trim()||p.directions_url?.trim()),offers:form.offers.filter(p=>p.title.trim()||p.description.trim()).map(({valid_until,...p})=>p),
    reviews:form.reviews.filter(p=>p.name.trim()||p.quote.trim())}
   try{return await api<Property>(source?'/api/admin/properties/'+source.id:'/api/admin/properties',{method:source?'PATCH':'POST',body:JSON.stringify(data)})}
-  catch(err){setError((err as Error).message);return null}finally{setBusy(false)}
+  catch(err){showSectionError((err as Error).message);return null}finally{setBusy(false)}
  }
  const submit=async(e:React.FormEvent)=>{e.preventDefault();if(await persist())saved()}
  const openRoomManager=async(chosen:Room|null)=>{if(!source||busy||form.static_sections.includes('rooms'))return;setError('');const property=dirty?await persist():source;if(property)editRoom(chosen,property)}
@@ -707,10 +715,10 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
      headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
      body:previewSignature
     })
-    if(!response.ok)throw new Error('Could not render preview ('+response.status+').')
+    if(!response.ok){const detail=await response.json().catch(()=>null);throw new Error(typeof detail?.detail==='string'?detail.detail:'Could not render preview ('+response.status+').')}
     const html=await response.text()
     if(!cancelled){setPreviewHtml(html);setPreviewRenderedSignature(previewSignature)}
-   }catch(err){if(!cancelled)setPreviewError((err as Error).message)}
+   }catch(err){if(!cancelled){setPreviewHtml('');setPreviewRenderedSignature('');setPreviewError((err as Error).message)}}
    finally{if(!cancelled)setPreviewLoading(false)}
   },480)
   return()=>{cancelled=true;window.clearTimeout(timer)}
@@ -778,7 +786,7 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
       <button type="submit" form="accom-property-edit-form" className="primary" disabled={busy||galleryUploading}><Check size={15}/>{busy?'Saving…':'Save draft'}</button>
     </div>
    </header>
-   {error&&<p className="error accom-editor-inline-error" role="alert">{error}</p>}
+
    <form id="accom-property-edit-form" onSubmit={submit} className="drawer-form accom-editor-form">
     <div className="accom-editor-workspace">
      <div className="accom-editor-content-grid">
@@ -791,7 +799,7 @@ function PropertyEditor({source,close,saved,editRoom,cities}:{cities:string[];so
           <span className="accom-stack-heading"><strong>{item.title}</strong></span>
           <ChevronDown className="accom-stack-chevron" size={17}/>
          </button>
-         {expanded&&<div className="accom-stack-expanded ae-side-section-panel" id={'accom-section-panel-'+item.id}><h2 className="ae-side-panel-title">{item.title}</h2>
+         {expanded&&<div className="accom-stack-expanded ae-side-section-panel" id={'accom-section-panel-'+item.id}><h2 className="ae-side-panel-title">{item.title}</h2>{error&&errorSection===item.id&&<p className="error accom-editor-inline-error" role="alert">{error}</p>}
  <div className="ae-section-preview-action"><button type="button" className="outline tiny" onClick={openSectionPreview}><Eye size={15}/> Preview section</button></div>
            {form.static_sections.includes(item.id)&&<p className="accom-section-static-note">This section is locked by the template. Ask an administrator if it needs changing.</p>}
            <fieldset className="accom-section-lock-fieldset" disabled={form.static_sections.includes(item.id)}><div className="accom-editor-fields-body">
