@@ -500,8 +500,6 @@ try {
     assert.equal(await types.inputValue(),value);
   }
   assert.equal(await roomEditor.getByRole('combobox',{name:'Bathroom access',exact:true}).inputValue(),'Private');
-  await roomEditor.getByRole('combobox',{name:'Room layout',exact:true}).selectOption('Cluster ensuite');
-  await roomEditor.getByRole('combobox',{name:'Bathroom arrangement',exact:true}).selectOption('Private ensuite');
   await roomEditor.getByRole('combobox',{name:'Living area access',exact:true}).selectOption('Shared');
   assert.equal(await roomEditor.getByRole('combobox',{name:'Kitchen access',exact:true}).inputValue(),'Shared');
   await types.selectOption('Studio');
@@ -517,7 +515,6 @@ try {
   assert.equal(await roomEditor.getByRole('switch',{name:'Include Bathroom facilities Shared shower',exact:true}).count(),1);
   assert.equal(await roomEditor.getByRole('switch',{name:'Include Kitchen facilities Kitchenette',exact:true}).count(),0);
   assert.equal(await roomEditor.getByRole('combobox',{name:'Bathroom access',exact:true}).inputValue(),'Shared');
-  await roomEditor.getByRole('combobox',{name:'Room layout',exact:true}).selectOption('Twin / shared bedroom');
   await roomEditor.getByRole('combobox',{name:'Occupancy',exact:true}).selectOption('Shared room');
   await types.selectOption('Apartment');
   assert.equal(await roomEditor.getByRole('switch',{name:'Include Living & other facilities Separate living room',exact:true}).count(),1);
@@ -531,8 +528,6 @@ try {
   await roomEditor.getByRole('combobox',{name:'Booking type',exact:true}).selectOption('Individual bedroom');
   assert.equal(await bedroomEntries.count(),0);
   await types.selectOption('En suite');
-  await roomEditor.getByRole('combobox',{name:'Room layout',exact:true}).selectOption('Private ensuite');
-  await roomEditor.getByRole('combobox',{name:'Room grade',exact:true}).fill('Premium');
   await roomEditor.getByRole('textbox',{name:'Residents sharing flat',exact:true}).fill('5');
   await openRoomSection('Bedroom & storage');
   await openRoomSection('Study & productivity');
@@ -546,10 +541,13 @@ try {
   await roomEditor.getByRole('switch',{name:'Include Kitchen facilities Microwave',exact:true}).click();
   await roomEditor.getByRole('switch',{name:'Include Bathroom facilities Shower',exact:true}).click();
   await roomEditor.getByRole('switch',{name:'Include Living & other facilities Sofa',exact:true}).click();
-  assert.equal(await roomEditor.getByLabel('Kitchen details',{exact:true}).count(),1);
+  for(const label of ['Room layout','Room grade','Bathroom arrangement','Bathroom cleaning','Kitchen details','Room description']) assert.equal(await roomEditor.getByLabel(label,{exact:true}).count(),0,label+' should no longer be editable');
+  await roomEditor.getByLabel('Other kitchen facilities',{exact:true}).fill('Rice cooker');
+  await roomEditor.getByRole('button',{name:'Add kitchen facilities',exact:true}).click();
+  assert.equal(await roomEditor.getByRole('switch',{name:'Include Kitchen facilities Rice cooker',exact:true}).getAttribute('aria-checked'),'true');
   await openRoomSection('Room gallery');
   await roomEditor.getByRole('textbox',{name:'Virtual tour URL',exact:true}).fill('https://example.com/room-tour');
-  await openRoomSection('Rent & tenancy plans');
+  await openRoomSection('Tenancy options');
   await roomEditor.getByRole('combobox',{name:'Price basis',exact:true}).selectOption('Per person');
   const addTenancy=roomEditor.getByRole('button',{name:'Add tenancy',exact:true});
   assert.equal(await addTenancy.count(),1);
@@ -572,7 +570,10 @@ try {
   assert.equal(await secondPlan.getByRole('spinbutton',{name:/Weekly rate/}).inputValue(),'250','Explicit rate must remain unchanged');
   assert.equal(await roomEditor.getByLabel('Rate source URL').count(),0);
   assert.equal(await roomEditor.getByRole('switch',{name:'Highlight room'}).count(),0);
-  await roomEditor.getByLabel('Kitchen details',{exact:true}).fill('Shared kitchen facilities');
+  await firstPlan.getByLabel('Move-in date',{exact:true}).fill('2027-09-01');
+  await firstPlan.getByLabel('Move-out date',{exact:true}).fill('2028-08-23');
+  assert.equal(await firstPlan.getByLabel('Move-in date',{exact:true}).inputValue(),'2027-09-01');
+  assert.equal(await firstPlan.getByLabel('Move-out date',{exact:true}).inputValue(),'2028-08-23');
   await roomEditor.getByRole('button',{name:'Save room',exact:true}).click();
   await roomEditor.waitFor({state:'hidden',timeout:20000});
   await editor.waitFor({state:'visible',timeout:20000});
@@ -588,6 +589,12 @@ try {
   assert.equal(await roomEditor.getByRole('switch',{name:'Include Study & productivity Study desk',exact:true}).getAttribute('aria-checked'),'true');
   await openRoomSection('Room gallery');
   assert.equal(await roomEditor.getByRole('textbox',{name:'Virtual tour URL',exact:true}).inputValue(),'https://example.com/room-tour');
+  assert.equal(await roomEditor.getByRole('textbox',{name:'Room rent (GBP)',exact:true}).inputValue(),'200');
+  await openRoomSection('Tenancy options');
+  assert.equal(await roomEditor.locator('.tenancy-edit-card').first().getByLabel('Move-in date',{exact:true}).inputValue(),'2027-09-01');
+  assert.equal(await roomEditor.locator('.tenancy-edit-card').first().getByLabel('Move-out date',{exact:true}).inputValue(),'2028-08-23');
+  await openRoomSection('Kitchen & dining');
+  assert.equal(await roomEditor.getByRole('switch',{name:'Include Kitchen facilities Rice cooker',exact:true}).getAttribute('aria-checked'),'true');
   await roomEditor.getByRole('button',{name:'Close room editor',exact:true}).click();
   await roomEditor.waitFor({state:'hidden'});
   await page.getByRole('button',{name:'Archive Listing',exact:true}).count().catch(()=>0);
