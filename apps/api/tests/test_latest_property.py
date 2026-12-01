@@ -291,8 +291,8 @@ def test_workbook_fields_round_trip_and_listing(client):
     fields={'currency':'EUR','distance_unit':'km','car_parking':'Included',
         'outdoor_games':json.dumps(['Basketball','Outdoor chess']),
         'indoor_games':json.dumps(['Table tennis','Pool']),
-        'laundry_details':'Paid washing machines','other_special':'Music studio',
-        'other_common':'Parcel lockers','bill_wifi':100,'bill_electricity':0,
+        'laundry_details':'Paid washing machines','other_special':json.dumps(['Music studio','Roof garden']),'additional_bills':json.dumps([{'name':'TV licence','amount':12.5},{'name':'Empty bill','amount':None}]),
+        'other_common':json.dumps(['Parcel lockers','Reading lounge']),'bill_wifi':100,'bill_electricity':0,
         'bill_heating':50,'bill_water':25,'bill_insurance':10,
         'year':2014,'highest_floor':8,'total_rooms':250,'pets':'No',
         'cctv':'24-hour monitoring','check_in':'14:00','check_out':'10:00',
@@ -308,12 +308,26 @@ def test_workbook_fields_round_trip_and_listing(client):
     soup=BeautifulSoup(preview.text,'html.parser')
     body=soup.get_text(' ',strip=True)
     for expected in ('Car parking · Included','Basketball','Outdoor chess','Table tennis','Pool',
-        'Laundry · Paid washing machines','Music studio','Parcel lockers','Wi-Fi · 100','Electricity · 0',
-        'Heating · 50','Water · 25','Contents insurance · 10','Kitchen cleaning','1.5 km · 10 min walk',
+        'Laundry · Paid washing machines','Music studio','Roof garden','Parcel lockers','Reading lounge','Wi-Fi · €100 / month','Electricity · €0 / month',
+        'Heating · €50 / month','Water · €25 / month','Contents insurance · €10 / month','TV licence · €12.5 / month','Kitchen cleaning','1.5 km · 10 min walk',
         '€100','No Visa No Pay','Room allocation','Guarantor requirement','Replacement key charge','24-hour monitoring'):
         assert expected in body,expected
     updated=client.patch(f"/api/admin/properties/{p['id']}",headers=auth,json={**p,'amenities':['Kitchen cleaning'],'content_overrides':{'property.facts':json.dumps({**fields,'car_parking':'Not Available'})}})
     assert updated.status_code==200,updated.text[:300]
     preview=client.get(f"/api/admin/properties/{p['id']}/latest-preview",headers=auth)
     body=BeautifulSoup(preview.text,'html.parser').get_text(' ',strip=True)
-    assert 'Wi-Fi · 100' not in body and 'Car parking · Included' not in body
+    assert 'Wi-Fi · €100 / month' not in body and 'Car parking · Included' not in body
+
+
+def test_highlight_digit_limits_and_bill_repeater_validation(client):
+    import json
+    auth=sign_in(client)
+    p=draft(client,auth,name='Numeric field validation residence')
+    for invalid in ({'year':123},{'year':20200},{'highest_floor':1000},{'total_rooms':1000},
+                    {'highest_floor':1.5},{'total_rooms':-1},
+                    {'additional_bills':json.dumps([{'name':'TV','amount':-2}])},
+                    {'additional_bills':'not json'}):
+        response=client.patch(f"/api/admin/properties/{p['id']}",headers=auth,json={**p,'content_overrides':{'property.facts':json.dumps(invalid)}})
+        assert response.status_code==422,response.text[:300]
+    response=client.patch(f"/api/admin/properties/{p['id']}",headers=auth,json={**p,'content_overrides':{'property.facts':json.dumps({'year':2024,'highest_floor':999,'total_rooms':999,'additional_bills':json.dumps([{'name':'TV','amount':0}])})}})
+    assert response.status_code==200,response.text[:300]

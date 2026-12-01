@@ -880,3 +880,35 @@
  .category-shell :is(.ae-property-create-form,.ae-create-sections){padding:16px}
  .category-shell .category-tabs button{font-size:.75rem;padding:6px 4px}
 }
+
+/* Numeric entry and amenity controls: no steppers; consistent right-aligned switches. */
+:is(.category-shell,.accom-editor-shell,.ae-room-editor-overlay) input[type=number]{appearance:textfield;-moz-appearance:textfield}
+:is(.category-shell,.accom-editor-shell,.ae-room-editor-overlay) input[type=number]::-webkit-inner-spin-button,
+:is(.category-shell,.accom-editor-shell,.ae-room-editor-overlay) input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.accom-page-editor .ae-amenity-switch-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;margin:8px 0 12px}
+.accom-page-editor .ae-amenity-switch-row{display:grid;grid-template-columns:minmax(0,1fr) 42px;align-items:center;gap:12px;min-height:40px;padding:6px 0;border-bottom:1px solid var(--ae-line,#e4dfdc);font-size:var(--ae-type-label,.8125rem);font-weight:500}
+.accom-page-editor .ae-amenity-switch-row>span{min-width:0;overflow-wrap:anywhere}
+.accom-page-editor .ae-amenity-switch-row>button{width:42px;justify-self:end;flex:none}
+.accom-page-editor .ae-monthly-bill{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:stretch;border:1px solid #bcb5b0;border-radius:var(--ae-radius,8px);background:#fff;min-width:0}
+.accom-page-editor .accom-editor-fields-body .ae-monthly-bill input{width:100%;border:0!important;border-radius:var(--ae-radius,8px) 0 0 var(--ae-radius,8px);min-height:var(--ae-control,40px)!important}
+.accom-page-editor .ae-monthly-bill-unit{display:flex;align-items:center;white-space:nowrap;padding:0 10px;border-left:1px solid #e4dfdc;background:#f6f4f2;border-radius:0 var(--ae-radius,8px) var(--ae-radius,8px) 0;font-size:12px;font-weight:500;color:#625b57}
+.accom-page-editor .ae-amenity-editor>.repeater-group{margin-top:12px}
+@media(max-width:650px){.accom-page-editor .ae-amenity-switch-grid{grid-template-columns:1fr;gap:0}.accom-page-editor .ae-amenity-switch-row{min-height:44px}}
+
+/* Compact, stable property controls. Leave mobile touch sizes intact. */
+.accom-page-editor .ae-field-hint{font-size:11px;line-height:1.4;font-weight:400;color:var(--ae-muted,#625b57)}
+.accom-page-editor .ae-amenity-switch-row>button.ae-gallery-toggle{position:relative;display:block;box-sizing:border-box;width:36px;min-width:36px;height:22px;min-height:22px;padding:3px;justify-self:end;background:#aaa5a1;transition:background .15s}
+.accom-page-editor .ae-amenity-switch-row>button.ae-gallery-toggle.on{background:#cb1920}
+.accom-page-editor .ae-amenity-switch-row>button.ae-gallery-toggle span{display:block;width:16px;height:16px;transform:translateX(0);transition:transform .15s}
+.accom-page-editor .ae-amenity-switch-row>button.ae-gallery-toggle.on span{transform:translateX(14px)}
+.accom-page-editor .ae-monthly-bill-unit{width:94px;box-sizing:border-box;justify-content:center;padding:0 6px;font-size:11px;pointer-events:none}
+.accom-page-editor .ae-monthly-bill{grid-template-columns:minmax(0,1fr) 94px;max-width:280px;width:100%}
+@media(min-width:901px){
+ .accom-editor-shell,.ae-room-editor-overlay{--ae-control:2.25rem}
+ .accom-page-editor .accom-editor-fields-body :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select),.ae-room-editor-overlay .drawer-form :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select){box-sizing:border-box;height:36px!important;min-height:36px!important;max-height:36px;padding:6px 10px!important;font-size:13px!important}
+ .accom-page-editor .accom-editor-fields-body .ae-monthly-bill input{height:34px!important;min-height:34px!important}
+ .accom-page-editor .ae-fact-fields input[inputmode=numeric]{max-width:160px}
+ .accom-page-editor .ae-amenity-switch-row{min-height:34px;padding:4px 0}
+ .accom-page-editor .accom-editor-fields-body .repeater-heading{min-height:40px;padding:6px 10px}
+ .accom-page-editor .accom-editor-fields-body .repeater-heading .repeater-add{height:30px;min-height:30px;width:30px;min-width:30px;padding:4px}
+}
