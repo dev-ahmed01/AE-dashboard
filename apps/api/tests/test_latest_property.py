@@ -269,8 +269,10 @@ def test_structured_property_facts_validation_and_render(client):
     assert '120 rooms' in soup.get_text(' ',strip=True)
     assert 'Accom by Emlen cashback' in soup.get_text(' ',strip=True)
     assert 'Security deposit' in soup.get_text(' ',strip=True)
-    for expected in ('Check-in time','14:00','Check-out time','10:30'):
+    for expected in ('Check-out time','10:30'):
         assert expected in soup.get_text(' ',strip=True)
+    assert 'Check-in time' not in soup.get_text(' ',strip=True)
+    assert json.loads(p['content_overrides']['property.facts'])['check_in']=='14:00'
     bad=client.patch(f"/api/admin/properties/{p['id']}",headers=auth,json={**p,'content_overrides':{'property.facts':'{"total_rooms":-1}'}})
     assert bad.status_code==422
 
