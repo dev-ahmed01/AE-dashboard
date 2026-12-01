@@ -375,7 +375,7 @@ try {
   assert.equal(await rules.getByLabel('Check-in time',{exact:true}).count(),0,'No mandatory fixed check-in field');
   assert.equal(await rules.getByRole('textbox',{name:'CCTV',exact:true}).count(),0);
   const policies=rules.getByRole('region',{name:'House rules & cancellation policies',exact:true});
-  for(const [name,answer] of [['Check-in time','14:00'],['QA cancellation','Contact the property for cancellation terms.'],['QA guest policy','Guests must sign in.']]){
+  for(const [name,answer] of [['QA cancellation','Contact the property for cancellation terms.'],['QA guest policy','Guests must sign in.']]){
     await policies.getByRole('button',{name:'Add another'}).click();
     await policies.getByRole('textbox',{name:'Statement',exact:true}).last().fill(name);
     await policies.getByRole('textbox',{name:'Solution',exact:true}).last().fill(answer);
@@ -488,31 +488,32 @@ try {
   await roomEditor.waitFor({state:'visible',timeout:20000});
   assert.equal(await page.locator('.accom-editor-inline-error').count(),0,'Invalid attempted highlight entries must not block room creation');
   await roomEditor.getByRole('textbox',{name:'Room name',exact:true}).fill('QA En Suite');
-  const types=roomEditor.getByRole('group',{name:'Room type',exact:true});
-  assert.equal(await types.getByRole('button').count(),4);
-  for(const name of ['Non Ensuite','Studio','Ensuite']){
-    await types.getByRole('button',{name,exact:true}).click();
-    assert.equal(await types.getByRole('button',{name,exact:true}).getAttribute('aria-pressed'),'true');
+  const types=roomEditor.getByRole('combobox',{name:'Room type',exact:true});
+  assert.equal(await types.locator('option').count(),4);
+  assert.equal(await roomEditor.getByRole('group',{name:'Room type',exact:true}).count(),0);
+  for(const value of ['Shared','Studio','En suite']){
+    await types.selectOption(value);
+    assert.equal(await types.inputValue(),value);
   }
   assert.equal(await roomEditor.getByRole('combobox',{name:'Bathroom access',exact:true}).inputValue(),'Private');
   await roomEditor.getByRole('combobox',{name:'Room layout',exact:true}).selectOption('Cluster ensuite');
   await roomEditor.getByRole('combobox',{name:'Bathroom arrangement',exact:true}).selectOption('Private ensuite');
   await roomEditor.getByRole('combobox',{name:'Living area access',exact:true}).selectOption('Shared');
   assert.equal(await roomEditor.getByRole('combobox',{name:'Kitchen access',exact:true}).inputValue(),'Shared');
-  await types.getByRole('button',{name:'Studio',exact:true}).click();
+  await types.selectOption('Studio');
   assert.equal(await roomEditor.getByRole('switch',{name:'Include Kitchen facilities Kitchenette',exact:true}).count(),1);
   assert.equal(await roomEditor.getByRole('switch',{name:'Include Bathroom facilities Shared shower',exact:true}).count(),0);
   assert.equal(await roomEditor.getByRole('combobox',{name:'Kitchen access',exact:true}).inputValue(),'Private');
-  await types.getByRole('button',{name:'Non Ensuite',exact:true}).click();
+  await types.selectOption('Shared');
   assert.equal(await roomEditor.getByRole('switch',{name:'Include Bathroom facilities Shared shower',exact:true}).count(),1);
   assert.equal(await roomEditor.getByRole('switch',{name:'Include Kitchen facilities Kitchenette',exact:true}).count(),0);
   assert.equal(await roomEditor.getByRole('combobox',{name:'Bathroom access',exact:true}).inputValue(),'Shared');
   await roomEditor.getByRole('combobox',{name:'Room layout',exact:true}).selectOption('Twin / shared bedroom');
   await roomEditor.getByRole('combobox',{name:'Occupancy',exact:true}).selectOption('Shared room');
-  await types.getByRole('button',{name:'Flats',exact:true}).click();
+  await types.selectOption('Apartment');
   assert.equal(await roomEditor.getByRole('switch',{name:'Include Living & other facilities Separate living room',exact:true}).count(),1);
   assert.equal(await roomEditor.getByLabel('Bedrooms',{exact:true}).count(),1);
-  await types.getByRole('button',{name:'Ensuite',exact:true}).click();
+  await types.selectOption('En suite');
   await roomEditor.getByRole('combobox',{name:'Room layout',exact:true}).selectOption('Private ensuite');
   await roomEditor.getByRole('textbox',{name:'Room grade',exact:true}).fill('Premium');
   await roomEditor.getByRole('textbox',{name:'Residents sharing flat',exact:true}).fill('5');
@@ -523,6 +524,9 @@ try {
   assert.equal(await roomEditor.getByLabel('Kitchen details',{exact:true}).count(),1);
   const addTenancy=roomEditor.getByRole('button',{name:'Add tenancy',exact:true});
   assert.equal(await addTenancy.count(),1);
+  assert.equal(await roomEditor.getByText('No tenancy options yet.',{exact:false}).count(),0);
+  assert.equal(await roomEditor.getByText('Each room can have multiple contract lengths.',{exact:false}).count(),0);
+  assert.equal(await roomEditor.locator('.tenancy-editor').evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
   await addTenancy.click();
   await addTenancy.click();
   assert.equal(await roomEditor.locator('.tenancy-edit-card').count(),2);

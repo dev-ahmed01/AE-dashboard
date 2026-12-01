@@ -171,5 +171,5 @@ def structured_offers(f):
         result.append({'title':label,'description':label+' '+highlighted,'highlight':highlighted,'icon':icon})
     return result
 def structured_policies(f,kind):
-    entries= [('check_in','Check-in time'),('check_out','Check-out time'),('cctv','CCTV'),('staff','Guard / staff')] if kind=='rules' else [('key_charge','Replacement access key'),('lockout_charge','Lockout charge'),('laundry_charge','Laundry charge'),('insurance','Insurance'),('bills','Bills'),('deposit','Security deposit'),('instalments','Instalments'),('payment_methods','Mode of payment'),('additional_fees','Additional fees')]
+    entries= [('check_out','Check-out time'),('cctv','CCTV'),('staff','Guard / staff')] if kind=='rules' else [('key_charge','Replacement access key'),('lockout_charge','Lockout charge'),('laundry_charge','Laundry charge'),('insurance','Insurance'),('bills','Bills'),('deposit','Security deposit'),('instalments','Instalments'),('payment_methods','Mode of payment'),('additional_fees','Additional fees')]
     return [{'question':label,'answer':f[key],'popup':''} for key,label in entries if f.get(key)]
