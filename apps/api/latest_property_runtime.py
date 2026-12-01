@@ -285,13 +285,14 @@ def render_latest(p,data,related,public_url,preview=False,canonical_live=False,s
         node(s,body,'p',r.get('details') or r['room_type'],**{'class':'room-description'})
         features=' · '.join(str(v) for v in [r.get('room_type'),r.get('kitchen'),r.get('bathroom'),f"{r['size_sqm']} m²" if r.get('size_sqm') is not None else ''] if v)
         profile=room_facts(overrides,r['id'])
-        extra=[('Floor',profile['floor']),('Bed',profile['bed']),('Desk',profile['desk']),('Kitchen facilities',profile['kitchen_features']),('Dual occupancy',profile['dual_occupancy']),('Deposit',gbp(profile['deposit'],r['currency']) if profile['deposit'] is not None else ''),('Room cashback',gbp(profile['cashback'],r['currency']) if profile['cashback'] is not None else '')]
+        extra=[('Occupancy',profile['occupancy']),('Bedrooms',profile['bedroom_count'] if r['room_type']=='Apartment' else ''),('Floor',profile['floor']),('Bed',profile['bed']),('Desk',profile['desk']),('Kitchen facilities',profile['kitchen_features']),('Dual occupancy',profile['dual_occupancy']),('Deposit',gbp(profile['deposit'],r['currency']) if profile['deposit'] is not None else ''),('Room cashback',gbp(profile['cashback'],r['currency']) if profile['cashback'] is not None else '')]
         features=' · '.join([features,*[label+': '+value for label,value in extra if value]])
         facts=node(s,body,'div',**{'class':'room-facts'})
         for feature in features.split(' · '):node(s,facts,'span',feature)
         illustrative=preview and bool(p.is_demo) and any(t.get('illustrative') for t in r.get('tenancies',[]))
         amount=effective_room_rate(r,preview and bool(p.is_demo))
         detail={'id':r['id'],'name':r['name'],'type':r['room_type'],'details':r.get('details') or '', 'features':features,'price':rate(amount,r['currency'],r['price_period']),'image':r.get('image_url') if IMAGE_URL.fullmatch(str(r.get('image_url') or '')) else '', 'tenancies':[]}
+        detail['facility_groups']=[{'title':title,'items':items} for key,title in [('bedroom_features','Bedroom'),('bathroom_features','Bathroom facilities'),('kitchen_facilities','Kitchen facilities'),('living_features','Living & other facilities')] if (items:=json.loads(profile[key] or '[]'))]
         room_details.append(detail)
         tenancy=node(s,body,'div',**{'class':'room-tenancy-row'})
         dates=node(s,tenancy,'div',**{'class':'room-tenancy-dates'})
