@@ -356,3 +356,28 @@ def test_monthly_bill_limits_and_all_amenity_preview_groups(client):
     response=client.patch(endpoint,headers=auth,json=payload)
     assert response.status_code==200,response.text[:300]
     assert json.loads(response.json()['content_overrides']['property.facts'])['highest_floor']==1
+
+
+def test_room_facility_groups_and_custom_policy_preview(client):
+    import json
+    auth=sign_in(client)
+    p=draft(client,auth,name='Facility group residence',policies=[{'question':'Custom cancellation terms','answer':'Contact the property directly.','popup':'Additional terms apply.'}])
+    endpoint=f"/api/admin/properties/{p['id']}"
+    profile={'occupancy':'Entire place','bedroom_count':'2','bed':'Double bed',
+             'bedroom_features':json.dumps(['Wardrobe','Desk']),
+             'bathroom_features':json.dumps(['Shower']),
+             'kitchen_facilities':json.dumps(['Microwave','Custom cooker']),
+             'living_features':json.dumps(['Sofa'])}
+    response=client.post(endpoint+'/rooms',headers=auth,json={'name':'Two bedroom apartment','room_type':'Apartment','bathroom':'Private','kitchen':'Private','profile':profile,'parent_edit_version':p['edit_version']})
+    assert response.status_code in (200,201),response.text[:300]
+    preview=client.get(endpoint+'/latest-preview',headers=auth)
+    assert preview.status_code==200,preview.text[:300]
+    soup=BeautifulSoup(preview.text,'html.parser')
+    data=json.loads(soup.select_one('#aeV2Data').string)
+    room=next(x for x in data['rooms'] if x['id']==response.json()['id'])
+    assert 'Bedrooms: 2' in room['features']
+    assert {g['title']:g['items'] for g in room['facility_groups']}=={'Bedroom':['Wardrobe','Desk'],'Bathroom facilities':['Shower'],'Kitchen facilities':['Microwave','Custom cooker'],'Living & other facilities':['Sofa']}
+    assert 'Custom cancellation terms' in soup.get_text(' ',strip=True)
+    assert 'Additional terms apply.' in soup.get_text(' ',strip=True)
+    bad=client.post(endpoint+'/rooms',headers=auth,json={'name':'Invalid facility','profile':{'bedroom_features':'not json'}})
+    assert bad.status_code==422
