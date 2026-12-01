@@ -2184,10 +2184,22 @@ class LegalSectionInput(BaseModel):
     heading:str=Field(default='',max_length=500)
     body:str=Field(default='',max_length=100000)
 
+class LegalFaqInput(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    question:str=Field(min_length=1,max_length=500)
+    answer:str=Field(min_length=1,max_length=20000)
+
+    @field_validator('question','answer')
+    @classmethod
+    def nonempty(cls,value):
+        if not value.strip():raise ValueError('Complete both the question and answer')
+        return value.strip()
+
 class LegalDraftInput(BaseModel):
     model_config=ConfigDict(extra='forbid')
     title:str=Field(min_length=1,max_length=220)
     sections:list[LegalSectionInput]=Field(min_length=1,max_length=100)
+    faqs:list[LegalFaqInput]=Field(default_factory=list,max_length=100)
     edit_version:int=Field(ge=0)
 
 def _legal_slug(slug):
@@ -2202,7 +2214,7 @@ def _legal_record(db,slug,lock=False):
 def _legal_info(slug,row=None):
     data=source_policy(slug)
     if row:
-        data.update(title=row.title,sections=json.loads(row.values['sections']),edit_version=row.edit_version,saved=True)
+        data.update(title=row.title,sections=json.loads(row.values['sections']),faqs=json.loads(row.values['faqs']) if 'faqs' in row.values else [],edit_version=row.edit_version,saved=True)
     else:data.update(edit_version=0,saved=False)
     data.update(published=bool(row and row.published),published_version=row.published_version if row else None)
     return data
@@ -2218,8 +2230,9 @@ def save_legal_policy(slug:str,data:LegalDraftInput,user:User=Depends(require_ma
     if data.edit_version!=(row.edit_version if row else 0):raise HTTPException(409,'Policy changed. Reload before saving.')
     if not data.title.strip() or not any(section.body.strip() for section in data.sections):
         raise HTTPException(422,'Enter a title and policy content')
-    values={'sections':json.dumps([section.model_dump() for section in data.sections],ensure_ascii=False)}
-    if len(values['sections'])>300000:raise HTTPException(422,'Policy exceeds the allowed content size')
+    faqs=[faq.model_dump() for faq in data.faqs] if 'faqs' in data.model_fields_set or not row else json.loads(row.values.get('faqs','[]'))
+    values={'sections':json.dumps([section.model_dump() for section in data.sections],ensure_ascii=False),'faqs':json.dumps(faqs,ensure_ascii=False)}
+    if sum(len(value) for value in values.values())>300000:raise HTTPException(422,'Policy exceeds the allowed content size')
     if row:
         row.title=data.title.strip();row.values=values;row.edit_version+=1
     else:
@@ -2248,7 +2261,7 @@ def publish_legal_policy(slug:str,data:LegalPublicationInput,user:User=Depends(r
         raise HTTPException(422,'Enter the reviewed policy content.')
     if slug=='equal-opportunity-statement' and sections==source_policy(slug)['sections']:
         raise HTTPException(422,'Replace the source link with the complete reviewed policy.')
-    row.published_html=json.dumps({'slug':slug,'title':row.title,'sections':sections},ensure_ascii=False)
+    row.published_html=json.dumps({'slug':slug,'title':row.title,'sections':sections,'faqs':json.loads(row.values.get('faqs','[]'))},ensure_ascii=False)
     row.published=True
     row.published_version=row.edit_version
     row.published_noindex=True
