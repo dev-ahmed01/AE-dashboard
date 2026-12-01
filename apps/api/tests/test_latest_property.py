@@ -331,3 +331,28 @@ def test_highlight_digit_limits_and_bill_repeater_validation(client):
         assert response.status_code==422,response.text[:300]
     response=client.patch(f"/api/admin/properties/{p['id']}",headers=auth,json={**p,'content_overrides':{'property.facts':json.dumps({'year':2024,'highest_floor':999,'total_rooms':999,'additional_bills':json.dumps([{'name':'TV','amount':0}])})}})
     assert response.status_code==200,response.text[:300]
+
+
+def test_monthly_bill_limits_and_all_amenity_preview_groups(client):
+    import json
+    auth=sign_in(client)
+    p=draft(client,auth,name='Monthly amenity preview residence')
+    endpoint=f"/api/admin/properties/{p['id']}"
+    for values in ({'bill_heating':1000},{'bill_wifi':1000000000},{'laundry_monthly':1000},
+                   {'additional_bills':json.dumps([{'name':'TV','amount':1000}])}):
+        payload={**p,'content_overrides':{'property.facts':json.dumps(values)}}
+        assert client.patch(endpoint,headers=auth,json=payload).status_code==422
+        result=client.post(endpoint+'/latest-preview',headers=auth,json=payload)
+        assert result.status_code==422,result.text[:300]
+    values={'currency':'GBP','highest_floor':1,'total_rooms':9,'bill_heating':5,
+            'laundry_monthly':12,'other_special':json.dumps(['Music room']),
+            'other_common':json.dumps(['Reading lounge'])}
+    payload={**p,'amenities':['Heating'],'content_overrides':{'property.facts':json.dumps(values)}}
+    preview=client.post(endpoint+'/latest-preview',headers=auth,json=payload)
+    assert preview.status_code==200,preview.text[:300]
+    soup=BeautifulSoup(preview.text,'html.parser')
+    for category,expected in [('special','Music room'),('common','Reading lounge'),('bills','Heating · £5 / month'),('common','Laundry · £12 / month')]:
+        assert expected in soup.select_one('.amx-group-'+category).get_text(' ',strip=True)
+    response=client.patch(endpoint,headers=auth,json=payload)
+    assert response.status_code==200,response.text[:300]
+    assert json.loads(response.json()['content_overrides']['property.facts'])['highest_floor']==1
