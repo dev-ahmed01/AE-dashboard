@@ -620,6 +620,18 @@ try {
   const firstSection=legal.getByLabel('Section 1 content',{exact:true});
   const originalPolicy=await firstSection.inputValue();
   await firstSection.fill(originalPolicy+'\n\nBrowser QA amendment.');
+  const sectionToggle=legal.getByRole('button',{name:/Acceptance of the Terms of Use/});
+  assert.equal(await sectionToggle.getAttribute('aria-expanded'),'true');
+  await sectionToggle.click();
+  assert.equal(await sectionToggle.getAttribute('aria-expanded'),'false');
+  assert.equal(await firstSection.count(),0);
+  await sectionToggle.click();
+  assert((await firstSection.inputValue()).includes('Browser QA amendment.'));
+  await legal.getByRole('button',{name:'FAQs',exact:true}).click();
+  await legal.getByRole('button',{name:'Add FAQ',exact:true}).click();
+  await legal.getByLabel('FAQ 1 question',{exact:true}).fill('Where can I review this policy?');
+  await legal.getByLabel('FAQ 1 answer',{exact:true}).fill('Read the published policy.');
+
   await legal.getByRole('button',{name:'Preview draft',exact:true}).click();
   assert(await legal.getByText(/Browser QA amendment/).isVisible());
   await legal.getByRole('button',{name:'Save draft',exact:true}).click();
@@ -627,6 +639,10 @@ try {
   await legal.getByRole('button',{name:'All policies',exact:true}).click();
   await legal.locator('.ae-legal-row').filter({hasText:'Terms of Use'}).getByRole('button',{name:'Edit policy',exact:true}).click();
   assert((await legal.getByLabel('Section 1 content',{exact:true}).inputValue()).includes('Browser QA amendment.'));
+  await legal.getByRole('button',{name:'FAQs',exact:true}).click();
+  assert.equal(await legal.getByLabel('FAQ 1 question',{exact:true}).inputValue(),'Where can I review this policy?');
+  assert.equal(await legal.getByLabel('FAQ 1 answer',{exact:true}).inputValue(),'Read the published policy.');
+
   await legal.getByRole('button',{name:'All policies',exact:true}).click();
   await page.getByRole('button',{name:'Change password',exact:true}).click();
   await page.getByRole('dialog',{name:'Change password'}).waitFor({state:'visible'});

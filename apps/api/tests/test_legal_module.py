@@ -33,3 +33,20 @@ def test_reference_source_keeps_policy_link_and_full_terms():
     assert equal['source_incomplete']
     assert 'https://workspacebyemlen.com/legal/equal-opportunity-statement/' in equal['sections'][0]['body']
     assert 'Disclaimer of Warranties' in [s['heading'] for s in source_policy('terms-of-use')['sections']]
+
+def test_legal_faqs_are_saved_and_only_published_after_review(client):
+    auth=sign_in(client)
+    policy=next(p for p in client.get('/api/admin/legal',headers=auth).json() if p['slug']=='terms-of-use')
+    payload={k:policy[k] for k in ('title','sections','edit_version')}
+    payload['faqs']=[{'question':'Where is the policy?','answer':'Read the current published policy.'}]
+    assert client.put('/api/admin/legal/terms-of-use',headers=auth,json={**payload,'faqs':[{'question':'','answer':'Incomplete'}]}).status_code==422
+    saved=client.put('/api/admin/legal/terms-of-use',headers=auth,json=payload)
+    assert saved.status_code==200,saved.text
+    assert saved.json()['faqs']==payload['faqs']
+    assert client.get('/api/legal').json()==[]
+    result=client.post('/api/admin/legal/terms-of-use/publish',headers=auth,json={'edit_version':saved.json()['edit_version'],'reviewed':True})
+    assert result.status_code==200,result.text
+    assert client.get('/api/legal').json()[0]['faqs']==payload['faqs']
+    payload.update(edit_version=saved.json()['edit_version'],faqs=[{'question':'Updated question','answer':'Updated answer'}])
+    assert client.put('/api/admin/legal/terms-of-use',headers=auth,json=payload).status_code==200
+    assert client.get('/api/legal').json()[0]['faqs'][0]['question']=='Where is the policy?'
