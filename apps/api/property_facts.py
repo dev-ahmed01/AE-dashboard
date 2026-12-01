@@ -82,6 +82,22 @@ class RoomFacts(BaseModel):
     bed: str = Field(default='',max_length=80)
     desk: Literal['','Yes','No'] = ''
     kitchen_features: str = Field(default='',max_length=240)
+    occupancy: Literal['','Entire place','Private room','Shared room'] = ''
+    bedroom_count: str = Field(default='',pattern=r'^[0-9]{0,2}$')
+    bedroom_features: str = Field(default='',max_length=12000)
+    bathroom_features: str = Field(default='',max_length=12000)
+    kitchen_facilities: str = Field(default='',max_length=12000)
+    living_features: str = Field(default='',max_length=12000)
+
+    @field_validator('bedroom_features','bathroom_features','kitchen_facilities','living_features')
+    @classmethod
+    def validate_room_facility_list(cls,value):
+        if value:
+            items=TypeAdapter(list[str]).validate_json(value)
+            if len(items)>80 or any(not item.strip() or len(item)>120 for item in items):
+                raise ValueError('Enter up to 80 non-empty facilities per group, each at most 120 characters')
+        return value
+
     dual_occupancy: Literal['','Yes','No'] = ''
     deposit: float | None = Field(default=None,ge=0,le=100000)
     cashback: float | None = Field(default=None,ge=0,le=100000)
