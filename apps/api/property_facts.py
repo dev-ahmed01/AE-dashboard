@@ -76,6 +76,30 @@ class PropertyFacts(BaseModel):
     deposit: str = Field(default='',max_length=240)
     instalments: str = Field(default='',max_length=240)
     payment_methods: str = Field(default='',max_length=240)
+class RoomPhoto(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    url: str = Field(max_length=2048)
+    alt: str = Field(default='',max_length=240)
+    @field_validator('url')
+    @classmethod
+    def valid_url(cls,value):
+        from page_content import IMAGE_URL
+        if not IMAGE_URL.fullmatch(value):raise ValueError('Invalid room photo URL')
+        return value
+
+class BedroomEntry(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    name: str = Field(default='',max_length=120)
+    size: str = Field(default='',pattern=r'^(?:[0-9]{1,4}(?:\.[0-9]{0,2})?)?$')
+    bed: str = Field(default='',max_length=80)
+    bathroom: Literal['','Private ensuite','Private separate','Shared'] = ''
+    facilities: list[str] = Field(default_factory=list,max_length=80)
+    @field_validator('facilities')
+    @classmethod
+    def validate_facilities(cls,value):
+        if any(not x.strip() or len(x)>120 for x in value):raise ValueError('Invalid bedroom facility')
+        return value
+
 class RoomFacts(BaseModel):
     model_config=ConfigDict(extra='forbid')
     floor: str = Field(default='',max_length=80)
@@ -94,7 +118,59 @@ class RoomFacts(BaseModel):
     kitchen_facilities: str = Field(default='',max_length=12000)
     living_features: str = Field(default='',max_length=12000)
 
-    @field_validator('bedroom_features','bathroom_features','kitchen_facilities','living_features')
+
+    max_size: str = Field(default='',pattern=r'^(?:[0-9]{1,4}(?:\.[0-9]{0,2})?)?$')
+    apartment_size: str = Field(default='',pattern=r'^(?:[0-9]{1,4}(?:\.[0-9]{0,2})?)?$')
+    max_occupancy: str = Field(default='',pattern=r'^[0-9]{0,2}$')
+    bed_count: str = Field(default='',pattern=r'^[0-9]{0,2}$')
+    accessible: Literal['','Yes','No'] = ''
+    booking_type: Literal['','Entire flat','Individual bedroom'] = ''
+    in_room_washbasin: Literal['','Yes','No'] = ''
+    bathroom_residents: str = Field(default='',pattern=r'^[0-9]{0,2}$')
+    bathroom_count: str = Field(default='',pattern=r'^[0-9]{0,2}$')
+    toilet_count: str = Field(default='',pattern=r'^[0-9]{0,2}$')
+    shower_count: str = Field(default='',pattern=r'^[0-9]{0,2}$')
+    ensuite_count: str = Field(default='',pattern=r'^[0-9]{0,2}$')
+    shared_bath_count: str = Field(default='',pattern=r'^[0-9]{0,2}$')
+    bathroom_cleaning: Literal['','Included','Resident managed','Chargeable'] = ''
+    bathroom_cleaning_frequency: Literal['','Daily','Weekly','Fortnightly','Other'] = ''
+    kitchen_residents: str = Field(default='',pattern=r'^[0-9]{0,2}$')
+    cooking_stations: str = Field(default='',pattern=r'^[0-9]{0,2}$')
+    kitchen_cleaning: Literal['','Included','Resident managed','Chargeable'] = ''
+    kitchen_type: Literal['','Kitchenette','Full kitchen','Limited cooking facilities','No cooking facilities'] = ''
+    kitchen_layout: Literal['','Open plan','Separate'] = ''
+    hob_type: Literal['','Electric','Induction','Gas','None'] = ''
+    hob_zones: str = Field(default='',pattern=r'^[0-9]{0,2}$')
+    living_layout: Literal['','Integrated','Separate','Open plan'] = ''
+    wifi_speed: str = Field(default='',pattern=r'^[0-9]{0,5}$')
+    study_features: str = Field(default='',max_length=12000)
+    comfort_features: str = Field(default='',max_length=12000)
+    accessibility_features: str = Field(default='',max_length=12000)
+    bedrooms: str = Field(default='',max_length=35000)
+    room_photos: str = Field(default='',max_length=50000)
+    floor_plan: str = Field(default='',max_length=2048)
+    virtual_tour: str = Field(default='',max_length=2048)
+    room_video: str = Field(default='',max_length=2048)
+    price_basis: Literal['','Per person','Per room','Entire flat'] = ''
+    dual_surcharge: str = Field(default='',pattern=r'^(?:[0-9]{1,5}(?:\.[0-9]{0,2})?)?$')
+
+    @field_validator('bedrooms','room_photos')
+    @classmethod
+    def validate_room_records(cls,value,info):
+        if value:
+            rows=TypeAdapter(list[BedroomEntry] if info.field_name=='bedrooms' else list[RoomPhoto]).validate_json(value)
+            if len(rows)>20:raise ValueError('Maximum 20 entries')
+        return value
+
+    @field_validator('floor_plan','virtual_tour','room_video')
+    @classmethod
+    def validate_media(cls,value,info):
+        from page_content import IMAGE_URL
+        if value and not (IMAGE_URL.fullmatch(value) if info.field_name=='floor_plan' else re.fullmatch(r'https://[^\s<>"\x27]+',value)):
+            raise ValueError('Enter a valid media URL')
+        return value
+
+    @field_validator('bedroom_features','bathroom_features','kitchen_facilities','living_features','study_features','comfort_features','accessibility_features')
     @classmethod
     def validate_room_facility_list(cls,value):
         if value:
@@ -115,7 +191,7 @@ def room_facts(overrides,room_id):
 def store_room_facts(overrides,room_id,profile):
     values=dict(overrides or {})
     rows=json.loads(values.get('rooms.facts','{}'))
-    rows[str(room_id)]=profile.model_dump()
+    rows[str(room_id)]=profile.model_dump(exclude_defaults=True)
     values['rooms.facts']=json.dumps(rows,ensure_ascii=False)
     return values
 def validate_facts(key,value):

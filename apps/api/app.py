@@ -646,6 +646,8 @@ class TenancyInput(BaseModel):
     start: str = Field(default='',max_length=80)
     end: str = Field(default='',max_length=80)
     weekly: Decimal | None = Field(default=None,ge=0)
+    monthly: Decimal | None = Field(default=None,ge=0)
+    academic_year: str = Field(default='',max_length=20)
     availability: str = Field(default='Confirm availability',max_length=100)
     illustrative: bool = False
 
@@ -2329,6 +2331,9 @@ def _asset_reference(value,id):
     if not isinstance(value,str):return False
     path='/api/media/'+str(id)
     if value==path:return True
+    if value.startswith(('{','[')) and len(value)<=200000:
+        try:return _asset_reference(json.loads(value),id)
+        except (ValueError,RecursionError):pass
     if value.startswith(PUBLIC_SITE_URL+path) and value[len(PUBLIC_SITE_URL+path):] in ('',):return True
     return False
 

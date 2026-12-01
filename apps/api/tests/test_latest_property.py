@@ -391,3 +391,46 @@ def test_room_facility_groups_and_custom_policy_preview(client):
     assert 'Additional terms apply.' in soup.get_text(' ',strip=True)
     bad=client.post(endpoint+'/rooms',headers=auth,json={'name':'Invalid facility','profile':{'bedroom_features':'not json'}})
     assert bad.status_code==422
+
+def test_researched_room_categories_persist_and_render(client):
+    import json
+    auth=sign_in(client)
+    common={'study_features':json.dumps(['Study desk','Desk lamp']),
+            'comfort_features':json.dumps(['Heating']),
+            'accessibility_features':json.dumps(['Step-free access']),
+            'max_occupancy':'2','wifi_speed':'100','max_size':'22.5',
+            'price_basis':'Per person','virtual_tour':'https://example.com/tour',
+            'room_photos':json.dumps([{'url':'https://example.com/room.jpg','alt':'Room'}]),
+            'floor_plan':'https://example.com/plan.png'}
+    examples=[
+        ('En suite','Private','Shared',{'kitchen_residents':'6','bed':'Double bed'},'Residents sharing kitchen: 6'),
+        ('Shared','Shared','Shared',{'bathroom_residents':'4','toilet_count':'2','in_room_washbasin':'Yes'},'Residents sharing bathroom: 4'),
+        ('Studio','Private','Private',{'kitchen_type':'Kitchenette','hob_type':'Induction'},'Kitchen type: Kitchenette'),
+        ('Apartment','Private','Private',{'booking_type':'Entire flat','apartment_size':'60.5','bedroom_count':'2','bedrooms':json.dumps([{'name':'Bedroom A','size':'12.5','bed':'Double bed','bathroom':'Private ensuite','facilities':['Wardrobe']},{'name':'Bedroom B','size':'10','bed':'Single bed','bathroom':'Shared','facilities':['Study desk']}])},'Apartment size: 60.5 m²')
+    ]
+    for category,bath,kitchen,fields,expected in examples:
+        p=draft(client,auth,name='Research '+category+' residence')
+        endpoint=f"/api/admin/properties/{p['id']}"
+        profile={**common,**fields}
+        response=client.post(endpoint+'/rooms',headers=auth,json={'name':'Research '+category,'room_type':category,'bathroom':bath,'kitchen':kitchen,'profile':profile,'parent_edit_version':p['edit_version'],'availability':'available','price':500,'price_period':'month','tenancies':[{'weeks':44,'monthly':500,'academic_year':'2026/2027'}]})
+        assert response.status_code==201,response.text[:400]
+        room_id=response.json()['id']
+        preview=client.get(endpoint+'/latest-preview',headers=auth)
+        assert preview.status_code==200,preview.text[:400]
+        soup=BeautifulSoup(preview.text,'html.parser')
+        room=next(x for x in json.loads(soup.select_one('#aeV2Data').string)['rooms'] if x['id']==room_id)
+        assert expected in room['features']
+        assert 'Wi-Fi speed: 100 Mbps' in room['features']
+        assert 'Per person' in room['price']
+        assert room['photos'][0]['url']==common['room_photos'].split('"')[3]
+        assert room['floor_plan']==common['floor_plan']
+        assert room['virtual_tour']==common['virtual_tour']
+        groups={g['title']:g['items'] for g in room['facility_groups']}
+        assert groups['Study & productivity']==['Study desk','Desk lamp']
+        assert groups['Accessibility']==['Step-free access']
+        if category=='Apartment':
+            assert 'Double bed' in groups['Bedroom A'] and 'Study desk' in groups['Bedroom B']
+        assert any('2026/2027' in t and '500' in t for t in room['tenancies'])
+        assert 'Wi-Fi speed: 100 Mbps' not in soup.select_one('#roomList .room-facts').get_text(' ',strip=True)
+        bad=client.post(endpoint+'/rooms',headers=auth,json={'name':'Invalid','profile':{'bathroom_residents':'123'}})
+        assert bad.status_code==422

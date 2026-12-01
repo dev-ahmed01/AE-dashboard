@@ -942,3 +942,21 @@
 .ae-room-editor-overlay .tenancy-editor-heading{margin:0;min-height:36px;gap:8px}
 .ae-room-editor-overlay .tenancy-editor-heading>strong{font-size:14px;font-weight:600}
 .ae-room-editor-overlay .tenancy-editor-heading .ae-add-plus{width:32px;min-width:32px;height:32px;min-height:32px;padding:5px}
+
+/* Room editor uses the same section/repeater language as the property editor. */
+.ae-room-editor-overlay .ae-room-section{display:block;flex:none;min-width:0;margin:0}
+.ae-room-editor-overlay .ae-room-section-heading{display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;background:#f4f1ef;color:#161616;border:0;border-radius:8px;padding:11px 14px;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
+.ae-room-editor-overlay .ae-room-section-heading svg{flex:none;transition:transform .15s}
+.ae-room-editor-overlay .ae-room-section-heading svg.is-expanded{transform:rotate(180deg)}
+.ae-room-editor-overlay .ae-room-section-body{display:grid;gap:12px;padding:14px 2px 6px}
+.ae-room-editor-overlay .ae-room-section-body .form-grid{gap:12px}
+.ae-room-editor-overlay .ae-room-facility-group{padding:6px 0;gap:8px}
+.ae-room-editor-overlay .ae-room-facility-row{border:0;min-height:30px}
+.ae-room-editor-overlay .ae-room-facility-row>span{overflow-wrap:anywhere;min-width:0}
+.ae-room-editor-overlay .ae-room-gallery-tools{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ae-room-editor-overlay .ae-room-photo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ae-room-editor-overlay .ae-room-photo-grid>div{min-width:0}
+.ae-room-editor-overlay .ae-room-photo-grid img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px}
+.ae-room-editor-overlay .ae-room-photo-actions{display:flex;justify-content:space-between;gap:4px;margin-top:4px}
+.ae-room-editor-overlay .ae-room-floorplan img{display:block;width:100%;max-height:300px;object-fit:contain}
+@media(max-width:600px){.ae-room-editor-overlay .ae-room-gallery-tools{grid-template-columns:1fr}.ae-room-editor-overlay .ae-room-photo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ae-room-editor-overlay .ae-room-section-body .form-grid{grid-template-columns:1fr}}
