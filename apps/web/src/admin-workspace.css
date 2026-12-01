@@ -880,3 +880,17 @@
  .category-shell :is(.ae-property-create-form,.ae-create-sections){padding:16px}
  .category-shell .category-tabs button{font-size:.75rem;padding:6px 4px}
 }
+
+/* Numeric entry and amenity controls: no steppers; consistent right-aligned switches. */
+:is(.category-shell,.accom-editor-shell,.ae-room-editor-overlay) input[type=number]{appearance:textfield;-moz-appearance:textfield}
+:is(.category-shell,.accom-editor-shell,.ae-room-editor-overlay) input[type=number]::-webkit-inner-spin-button,
+:is(.category-shell,.accom-editor-shell,.ae-room-editor-overlay) input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.accom-page-editor .ae-amenity-switch-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;margin:8px 0 12px}
+.accom-page-editor .ae-amenity-switch-row{display:grid;grid-template-columns:minmax(0,1fr) 42px;align-items:center;gap:12px;min-height:40px;padding:6px 0;border-bottom:1px solid var(--ae-line,#e4dfdc);font-size:var(--ae-type-label,.8125rem);font-weight:500}
+.accom-page-editor .ae-amenity-switch-row>span{min-width:0;overflow-wrap:anywhere}
+.accom-page-editor .ae-amenity-switch-row>button{width:42px;justify-self:end;flex:none}
+.accom-page-editor .ae-monthly-bill{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:stretch;border:1px solid #bcb5b0;border-radius:var(--ae-radius,8px);background:#fff;min-width:0}
+.accom-page-editor .accom-editor-fields-body .ae-monthly-bill input{width:100%;border:0!important;border-radius:var(--ae-radius,8px) 0 0 var(--ae-radius,8px);min-height:var(--ae-control,40px)!important}
+.accom-page-editor .ae-monthly-bill-unit{display:flex;align-items:center;white-space:nowrap;padding:0 10px;border-left:1px solid #e4dfdc;background:#f6f4f2;border-radius:0 var(--ae-radius,8px) var(--ae-radius,8px) 0;font-size:12px;font-weight:500;color:#625b57}
+.accom-page-editor .ae-amenity-editor>.repeater-group{margin-top:12px}
+@media(max-width:650px){.accom-page-editor .ae-amenity-switch-grid{grid-template-columns:1fr;gap:0}.accom-page-editor .ae-amenity-switch-row{min-height:44px}}
