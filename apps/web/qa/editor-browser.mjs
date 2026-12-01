@@ -318,6 +318,7 @@ try {
   const amenityEditor=page.locator('#accom-section-amenities');
   assert.equal(await amenityEditor.getByRole('switch').count(),13);
   assert.equal(await amenityEditor.getByRole('region',{name:'Bills Included',exact:true}).getByRole('textbox').count(),5);
+  assert.equal(await amenityEditor.locator('.ae-bills-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),3);
   const switchColumns=await amenityEditor.locator('.ae-amenity-switch-grid').first().locator('button[role=switch]').evaluateAll(nodes=>nodes.map(n=>Math.round(n.getBoundingClientRect().right)));
   assert.equal(new Set(switchColumns).size,2,'Desktop amenity switches are aligned to two fixed columns');
   const cinema=amenityEditor.getByRole('switch',{name:'Include Cinema room',exact:true});
@@ -381,8 +382,12 @@ try {
   assert.equal(await rules.getByLabel('Check-out time',{exact:true}).count(),0);
   assert.equal(await rules.getByRole('textbox',{name:'Guard / staff',exact:true}).count(),1);
   assert.equal(await rules.getByRole('textbox',{name:'CCTV',exact:true}).count(),1);
-  await rules.getByRole('textbox',{name:'No Visa No Pay',exact:true}).fill('Contact the property for cancellation terms.');
-  await rules.getByRole('textbox',{name:'Guest policy',exact:true}).fill('Guests must sign in.');
+  const policies=rules.getByRole('region',{name:'Cancellation & house rules',exact:true});
+  for(const [name,answer] of [['QA cancellation','Contact the property for cancellation terms.'],['QA guest policy','Guests must sign in.']]){
+    await policies.getByRole('button',{name:'Add another'}).click();
+    await policies.getByRole('textbox',{name:'Policy name',exact:true}).last().fill(name);
+    await policies.getByRole('textbox',{name:'Policy details',exact:true}).last().fill(answer);
+  }
   assert.equal(await page.getByRole('button',{name:'SEO settings',exact:true}).count(),0,'No SEO shortcut in header');
   assert.equal(await page.locator('.accom-editor-seo-section').count(),0);
   assert.equal(await page.locator('.accom-editor-workspace input[placeholder*="slug"]').count(),0,'URL slug removed from the editor');
@@ -492,7 +497,19 @@ try {
     await types.getByRole('button',{name,exact:true}).click();
     assert.equal(await types.getByRole('button',{name,exact:true}).getAttribute('aria-pressed'),'true');
   }
-  assert.equal(await roomEditor.getByLabel('Bathroom',{exact:true}).count(),0);
+  assert.equal(await roomEditor.getByLabel('Bathroom access',{exact:true}).inputValue(),'Private');
+  assert.equal(await roomEditor.getByLabel('Kitchen access',{exact:true}).inputValue(),'Shared');
+  await types.getByRole('button',{name:'Studio',exact:true}).click();
+  assert.equal(await roomEditor.getByLabel('Kitchen access',{exact:true}).inputValue(),'Private');
+  await types.getByRole('button',{name:'Non Ensuite',exact:true}).click();
+  assert.equal(await roomEditor.getByLabel('Bathroom access',{exact:true}).inputValue(),'Shared');
+  await types.getByRole('button',{name:'Flats',exact:true}).click();
+  assert.equal(await roomEditor.getByLabel('Bedrooms',{exact:true}).count(),1);
+  await types.getByRole('button',{name:'Ensuite',exact:true}).click();
+  await roomEditor.getByRole('switch',{name:'Include Bedroom Wardrobe',exact:true}).click();
+  await roomEditor.getByRole('switch',{name:'Include Kitchen facilities Microwave',exact:true}).click();
+  await roomEditor.getByRole('switch',{name:'Include Bathroom facilities Shower',exact:true}).click();
+  await roomEditor.getByRole('switch',{name:'Include Living & other facilities Sofa',exact:true}).click();
   assert.equal(await roomEditor.getByLabel('Kitchen details',{exact:true}).count(),1);
   const addTenancy=roomEditor.getByRole('button',{name:'Add tenancy',exact:true});
   assert.equal(await addTenancy.count(),1);
