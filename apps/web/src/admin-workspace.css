@@ -980,3 +980,24 @@
 .ae-legal-section-head{display:flex;justify-content:space-between;align-items:center;font-size:14px}
 .ae-legal-preview h2{margin:0 0 12px;font-size:25px}.ae-legal-preview h3{font-size:16px;margin:0 0 12px}.ae-legal-preview p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;margin:0;font-size:14px}
 @media(max-width:650px){.ae-legal-row{grid-template-columns:22px minmax(0,1fr);gap:10px;padding:14px}.ae-legal-row>.category-page-status{grid-column:2;justify-self:start}.ae-legal-row>button{grid-column:2;justify-self:start}.ae-legal-section,.ae-legal-preview{padding:14px}}
+
+
+/* Legal editor uses the compact section headings from the room editor. */
+.ae-legal-accordion{min-width:0}
+.ae-legal-accordion-heading{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;background:#f4f1ef;color:#161616;border:0;border-radius:8px;padding:14px 16px;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
+.ae-legal-accordion-heading>span{display:flex;align-items:baseline;gap:12px;min-width:0;overflow-wrap:anywhere}
+.ae-legal-accordion-heading>span>span{font-weight:600}
+.ae-legal-accordion-heading svg{flex:none;transition:transform .15s}
+.ae-legal-accordion-heading svg.is-expanded{transform:rotate(180deg)}
+.ae-legal-accordion-body{display:grid;gap:14px;padding:16px 2px 6px;min-width:0}
+.ae-legal-section-actions{display:flex;justify-content:flex-end}
+.ae-legal-add{justify-self:start}
+.ae-legal-faq{display:grid;gap:12px;border:1px solid #e9e2df;border-radius:10px;padding:16px;background:#fff}
+.ae-legal-public-faq{margin-top:20px}
+.ae-legal-public-faq details{border-bottom:1px solid #e9e2df;padding:14px 0}
+.ae-legal-public-faq summary{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600;cursor:pointer;list-style:none}
+.ae-legal-public-faq summary::-webkit-details-marker{display:none}
+.ae-legal-public-faq summary svg{flex:none}
+.ae-legal-public-faq details[open] summary svg{transform:rotate(180deg)}
+.ae-legal-public-faq details p{margin:12px 0 0}
+@media(max-width:650px){.ae-legal-accordion-heading{padding:12px}.ae-legal-faq{padding:12px}}
