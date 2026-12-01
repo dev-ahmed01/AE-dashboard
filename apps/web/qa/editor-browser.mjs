@@ -30,12 +30,16 @@ try {
   assert.equal(await page.getByText('iQ Kingston',{exact:true}).count(),0,'Old seeded demo should not appear in page directory');
   await page.getByRole('tab',{name:'Add Property'}).click();
   assert.equal(await page.getByText('Select a template',{exact:true}).count(),0,'No redundant template placeholder');
-  assert(await page.getByText('Create a property using Listing Page 2.',{exact:true}).isVisible());
+  assert.equal(await page.locator('.ae-breadcrumb').count(),0,'Remove redundant breadcrumb');
+  assert.equal(await page.getByText('Starting content',{exact:true}).count(),0);
+  assert.equal(await page.getByText('Preview listing template',{exact:true}).count(),0);
   assert.equal(await page.getByRole('combobox',{name:'Template',exact:true}).count(),0,'Single approved property template is automatic');
   assert.equal(await page.getByRole('complementary',{name:'Property sections'}).locator('li').count(),10);
-  await page.getByText('Preview listing template',{exact:true}).click();
-  const addPreview=page.frameLocator('iframe[title="Approved Property Page preview"]');
-  for(const id of ['overview','amenities','rooms','rules','payments','faqs','location']) await addPreview.locator('#'+id).waitFor({state:'attached',timeout:20000});
+  assert.equal(await page.locator('iframe[title="Approved Property Page preview"]').count(),0);
+  const createInput=page.getByRole('textbox',{name:'Property name',exact:true});
+  const inputHeight=await createInput.evaluate(el=>el.getBoundingClientRect().height);
+  assert(inputHeight>=40&&inputHeight<=46,'Compact desktop field height: '+inputHeight);
+  assert(await page.getByRole('button',{name:'Add Property',exact:true}).isDisabled(),'Require a property name');
   await page.screenshot({path:'qa/evidence/listing-add-page.png'});
   await page.getByRole('tab',{name:'Edit Template'}).click();
   await page.getByRole('button',{name:'Save changes',exact:true}).waitFor({state:'visible'});
@@ -50,10 +54,20 @@ try {
   await name.waitFor();
   const width = await name.evaluate(el=>el.getBoundingClientRect().width);
   assert(width>=350,'Add Page name input is too narrow: '+width);
-  await name.fill('Visual QA Residence');
-  assert.equal(await page.getByRole('combobox',{name:'Template',exact:true}).count(),0,'Single approved property template is automatic');
-  await page.getByRole('radio',{name:/Example listing/}).check();
-  await page.getByRole('button',{name:'Add Property'}).click();
+  // Seed the same demonstration data through the test API, not a production creation option.
+  const openDemoFixture=async(name)=>{
+    const result=await page.evaluate(async name=>{
+      const response=await fetch('/api/admin/properties/draft',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+sessionStorage.getItem('accom_token')},body:JSON.stringify({name,use_listing2_template:true,clean_start:false})});
+      if(!response.ok)throw new Error('Demo fixture creation failed: '+response.status);
+      return response.json();
+    },name);
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.getByRole('tab',{name:'All Properties'}).click();
+    const row=page.locator('.category-page-row').filter({hasText:'/'+result.slug+'/'});
+    await row.locator('summary[aria-label="Actions"]').click();
+    await row.getByRole('button',{name:'Edit property',exact:true}).click();
+  };
+  await openDemoFixture('Visual QA Residence');
   const editor = page.locator('.accom-page-editor');
   await editor.waitFor({state:'visible',timeout:20000});
   const appSidebar=await page.locator('.accom-editor-site-sidebar').boundingBox();
@@ -81,7 +95,7 @@ try {
   const preview=await page.locator('.accom-editor-preview').boundingBox();
   assert(preview&&preview.width>=800&&preview.height>=440,'Large modal preview');
 
-  assert(await page.locator('.accom-editor-topbar').isVisible(),'Breadcrumb top bar should match Workspace dashboard');
+  assert.equal(await page.locator('.accom-editor-topbar').count(),0,'Remove editor breadcrumb strip');
   assert(await page.locator('.accom-editor-head-actions .primary').isVisible(),'Save draft should appear in the page header');
   const iframe = page.locator('iframe[title="Live property page visual preview"]');
   await page.screenshot({path:'qa/evidence/editor-we-layout.png'});
@@ -344,10 +358,7 @@ try {
   // A brand-new demo draft must open with real, editable examples from
   // the approved master — not empty city, address, highlights or photos.
   await page.getByRole('tab',{name:'Add Property'}).click();
-  await page.getByRole('textbox',{name:'Property name'}).fill('Demo_11');
-  assert.equal(await page.getByRole('combobox',{name:'Template',exact:true}).count(),0,'Single approved property template is automatic');
-  await page.getByRole('radio',{name:/Example listing/}).check();
-  await page.getByRole('button',{name:'Add Property'}).click();
+  await openDemoFixture('Demo_11');
   await editor.waitFor({state:'visible',timeout:20000});
   assert.equal(await page.locator('.accom-template-sample-note').count(),0);
   assert.equal(await page.getByRole('combobox',{name:'City',exact:true}).inputValue(),
@@ -392,7 +403,7 @@ try {
   await page.getByRole('tab',{name:'Add Property'}).click();
   await page.getByRole('textbox',{name:'Property name'}).fill('Clean QA Residence');
   assert.equal(await page.getByRole('combobox',{name:'Template',exact:true}).count(),0,'Single approved property template is automatic');
-  assert(await page.getByRole('radio',{name:/New property/}).isChecked());
+  assert.equal(await page.getByRole('radio',{name:/New property/}).count(),0,'Clean draft is automatic');
   await page.getByRole('button',{name:'Add Property'}).click();
   await editor.waitFor({state:'visible',timeout:20000});
   assert.equal(await page.getByRole('textbox',{name:'Property name',exact:true}).inputValue(),'Clean QA Residence');
