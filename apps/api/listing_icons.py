@@ -41,13 +41,11 @@ def workbook_amenity_records(names,overrides,facts,currency='GBP'):
         records=[r for r in records if r['name'].casefold()!='car parking']
     elif parking:
         add('Car parking','special','Outdoor spaces','check','Car parking · '+parking)
-    for key,label,category,group,ic in [
-        ('laundry_details','Laundry','common','Everyday facilities','laundry'),
-    ]:
-        value=facts.get(key,'').strip()
-        if value:
-            if key.startswith('other_'):add(value,category,group,ic)
-            else:add(label,category,group,ic,label+' · '+value)
+    laundry=facts.get('laundry_monthly')
+    if laundry is not None:
+        add('Laundry','common','Everyday facilities','laundry','Laundry · '+gbp(laundry,facts.get('currency') or currency or 'GBP')+' / month')
+    elif facts.get('laundry_details','').strip():
+        add('Laundry','common','Everyday facilities','laundry','Laundry · '+facts['laundry_details'].strip())
     for key,category in [('other_special','special'),('other_common','common')]:
         raw=facts.get(key,'')
         if not raw:continue
