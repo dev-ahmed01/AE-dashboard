@@ -17,14 +17,15 @@ export default function TenancyEditor({value,onChange,roomPrice=null,currency='G
    <div className="form-grid">
     <label>Length (weeks)<input type="number" min={0} max={104} value={t.weeks}
       onChange={e=>set(i,{weeks:Number(e.target.value)})}/></label>
-    <label>{period==='month'?'Monthly':'Weekly'} rate ({currency})<input type="number" min={0} step=".01" value={(period==='month'?t.monthly:t.weekly)??roomPrice??''} readOnly={(period==='month'?t.monthly:t.weekly)==null} onChange={e=>set(i,period==='month'?{monthly:e.target.value?Number(e.target.value):null}:{weekly:e.target.value?Number(e.target.value):null})}/><small><input type="checkbox" checked={(period==='month'?t.monthly:t.weekly)==null} onChange={e=>set(i,period==='month'?{monthly:e.target.checked?null:roomPrice??0}:{weekly:e.target.checked?null:roomPrice??0})}/> Use room price</small></label>
+    <label>{period==='month'?'Monthly':'Weekly'} rate ({currency})<input aria-label={period==='month'?'Monthly rate ('+currency+')':'Weekly rate ('+currency+')'} type="number" min={0} step=".01" value={(period==='month'?t.monthly:t.weekly)??roomPrice??''} readOnly={(period==='month'?t.monthly:t.weekly)==null} onChange={e=>set(i,period==='month'?{monthly:e.target.value?Number(e.target.value):null}:{weekly:e.target.value?Number(e.target.value):null})}/></label>
+    <label className="ae-tenancy-use-price" style={{display:'flex',alignItems:'center',justifyContent:'flex-start',gap:8,gridColumn:'1 / -1'}}><input aria-label="Use room price" type="checkbox" checked={(period==='month'?t.monthly:t.weekly)==null} style={{width:16,height:16,minHeight:0,minWidth:0,margin:0,accentColor:'#df2024'}} onChange={e=>set(i,period==='month'?{monthly:e.target.checked?null:roomPrice??0}:{weekly:e.target.checked?null:roomPrice??0})}/> Use room price</label>
     <label>Academic year<select value={t.academic_year||''} onChange={e=>set(i,{academic_year:e.target.value})}><option value="">Select</option>{[...new Set([...(t.academic_year?[t.academic_year]:[]),...Array.from({length:5},(_,j)=>{const y=new Date().getFullYear()-1+j;return y+'/'+(y+1)})])].map(y=><option key={y}>{y}</option>)}</select></label>
-    <label>Start date / label<input value={t.start} onChange={e=>set(i,{start:e.target.value})}/></label>
-    <label>End date / label<input value={t.end} onChange={e=>set(i,{end:e.target.value})}/></label>
+    <label>Move-in date<input aria-label="Move-in date" type={!t.start||/^\d{4}-\d{2}-\d{2}$/.test(t.start)?'date':'text'} value={t.start} onChange={e=>set(i,{start:e.target.value})}/></label>
+    <label>Move-out date<input aria-label="Move-out date" type={!t.end||/^\d{4}-\d{2}-\d{2}$/.test(t.end)?'date':'text'} value={t.end} min={/^\d{4}-\d{2}-\d{2}$/.test(t.start)?t.start:undefined} onChange={e=>set(i,{end:e.target.value})}/></label>
    </div>
    <label>Availability details<input value={t.availability||''}
      onChange={e=>set(i,{availability:e.target.value})}/></label>
-   <label className="checkline"><input type="checkbox" checked={!!t.illustrative}
+   <label className="checkline" style={{display:'flex',alignItems:'center',gap:8}}><input type="checkbox" style={{width:16,height:16,minHeight:0,minWidth:0,margin:0,accentColor:'#df2024'}} checked={!!t.illustrative}
      onChange={e=>set(i,{illustrative:e.target.checked})}/> Illustrative price / dates — not verified</label>
 
   </fieldset>)}
