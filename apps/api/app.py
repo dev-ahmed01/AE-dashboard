@@ -2204,6 +2204,7 @@ def _legal_info(slug,row=None):
     if row:
         data.update(title=row.title,sections=json.loads(row.values['sections']),edit_version=row.edit_version,saved=True)
     else:data.update(edit_version=0,saved=False)
+    data.update(published=bool(row and row.published),published_version=row.published_version if row else None)
     return data
 
 @app.get('/api/admin/legal')
@@ -2231,6 +2232,37 @@ def save_legal_policy(slug:str,data:LegalDraftInput,user:User=Depends(require_ma
     except IntegrityError:
         db.rollback();raise HTTPException(409,'Policy changed. Reload before saving.')
     return _legal_info(slug,row)
+
+class LegalPublicationInput(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    edit_version:int=Field(ge=1)
+    reviewed:Literal[True]
+
+@app.post('/api/admin/legal/{slug}/publish')
+def publish_legal_policy(slug:str,data:LegalPublicationInput,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    row=_legal_record(db,slug,True)
+    if not row or row.edit_version!=data.edit_version:
+        raise HTTPException(409,'Save and reload the current draft before publishing.')
+    sections=json.loads(row.values['sections'])
+    if not any(section['body'].strip() for section in sections):
+        raise HTTPException(422,'Enter the reviewed policy content.')
+    if slug=='equal-opportunity-statement' and sections==source_policy(slug)['sections']:
+        raise HTTPException(422,'Replace the source link with the complete reviewed policy.')
+    row.published_html=json.dumps({'slug':slug,'title':row.title,'sections':sections},ensure_ascii=False)
+    row.published=True
+    row.published_version=row.edit_version
+    row.published_noindex=True
+    log(db,user,'legal.publish',slug);db.commit()
+    return _legal_info(slug,row)
+
+@app.get('/api/legal')
+def public_legal_policies(db:Session=Depends(get_db)):
+    result=[]
+    for slug in LEGAL_SOURCE_HTML:
+        row=_legal_record(db,slug)
+        if row and row.published and row.published_html:
+            result.append(json.loads(row.published_html))
+    return result
 
 @app.get('/api/admin/pages')
 def get_editorial_pages(_:User=Depends(require_admin),db:Session=Depends(get_db)):
