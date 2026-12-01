@@ -75,7 +75,7 @@ try {
   const openTools=async()=>{await page.locator('.ae-section-preview-action button').first().click();await page.getByRole('dialog',{name:'Property page tools'}).waitFor()};
   const closeTools=async()=>{await page.getByRole('button',{name:'Close page tools'}).click();await page.getByRole('dialog',{name:'Property page tools'}).waitFor({state:'detached'})};
   assert(appSidebar&&stacked,'Global brand sidebar and stacked forms must render');
-  assert.deepEqual((await page.getByRole('navigation',{name:'Editor navigation'}).getByRole('button').allTextContents()).map(t=>t.trim()),['Property','Archive Listing']);
+  assert.deepEqual((await page.getByRole('navigation',{name:'Editor navigation'}).getByRole('button').allTextContents()).map(t=>t.trim()),['Property','Archive Listing','Legal']);
   assert(appSidebar.width>=195&&stacked.x>=appSidebar.x+appSidebar.width,'Keep the original global brand sidebar');
   assert.equal(await page.locator('.accom-editor-sidebar').count(),0,'No duplicate section navigation');
   assert(stacked.width>=850,'Editor uses available full width');
