@@ -80,6 +80,7 @@ class RoomPhoto(BaseModel):
     model_config=ConfigDict(extra='forbid')
     url: str = Field(max_length=2048)
     alt: str = Field(default='',max_length=240)
+    highlight: bool | None = None
     @field_validator('url')
     @classmethod
     def valid_url(cls,value):
@@ -160,6 +161,7 @@ class RoomFacts(BaseModel):
         if value:
             rows=TypeAdapter(list[BedroomEntry] if info.field_name=='bedrooms' else list[RoomPhoto]).validate_json(value)
             if len(rows)>20:raise ValueError('Maximum 20 entries')
+            if info.field_name=='room_photos' and sum(row.highlight is True for row in rows)>1:raise ValueError('Only one room photo may be highlighted')
         return value
 
     @field_validator('floor_plan','virtual_tour','room_video')
