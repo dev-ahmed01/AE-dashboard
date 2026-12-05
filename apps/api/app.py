@@ -1261,14 +1261,15 @@ def inventory_providers(user:User=Depends(require_admin),db:Session=Depends(get_
     return [{'provider_id':v,'properties':n} for v,n in db.execute(select(i.c.provider_id,func.count()).join(Property,Property.id==i.c.property_id).where(Property.archived.is_(False)).group_by(i.c.provider_id).order_by(i.c.provider_id))]
 
 @app.get('/api/admin/inventory-updates/template')
-def inventory_template(provider_id:str='',offset:int=Query(0,ge=0),user:User=Depends(require_admin),db:Session=Depends(get_db)):
+def inventory_template(provider_id:str='',offset:int=Query(0,ge=0),limit:int=Query(1000,ge=1,le=1000),user:User=Depends(require_admin),db:Session=Depends(get_db)):
     i=bulk_import_store.identity
     records=[]
     if provider_id:
         provider_id=provider_id.casefold()
-        ids=select(i.c.property_id).join(Property,Property.id==i.c.property_id).where(i.c.provider_id==provider_id,Property.archived.is_(False)).order_by(i.c.external_id).offset(offset).limit(1000).subquery()
-        for ext,p,r in db.execute(select(i.c.external_id,Property,Room).select_from(i).join(Property,Property.id==i.c.property_id).join(Room,Room.property_id==Property.id).where(i.c.provider_id==provider_id,Property.id.in_(select(ids.c.property_id))).order_by(i.c.external_id,Room.id).limit(30000)):
+        ids=select(i.c.property_id).join(Property,Property.id==i.c.property_id).where(i.c.provider_id==provider_id,Property.archived.is_(False)).order_by(i.c.external_id).offset(offset).limit(limit).subquery()
+        for ext,p,r in db.execute(select(i.c.external_id,Property,Room).select_from(i).join(Property,Property.id==i.c.property_id).join(Room,Room.property_id==Property.id).where(i.c.provider_id==provider_id,Property.id.in_(select(ids.c.property_id))).order_by(i.c.external_id,Room.id).limit(10001)):
             records.append(dict(property_id=ext,accom_room_id=r.id,property_version=p.edit_version,room_version=r.edit_version,property_name=p.name,room_name=r.name,current_price=float(r.price) if r.price is not None else None,current_currency=r.currency,current_period=r.price_period,current_availability=r.availability,current_checked=r.rate_checked_at.isoformat() if r.rate_checked_at else None))
+    if len(records)>10000:raise HTTPException(422,'This export contains more than 10,000 rooms. Select a smaller property batch.')
     return Response(inventory_workbook.template(provider_id,records),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         headers={'Content-Disposition':'attachment; filename="accom-inventory-update.xlsx"','Cache-Control':'no-store'})
 
@@ -1308,6 +1309,7 @@ def inventory_update_workbook(file:UploadFile=File(...),preview:bool=Form(True),
     rooms={r.id:r for r in db.scalars(statement)}
     changes=[];prepared=[]
     for (pid,rid),entry in updates.items():
+        if not entry['patch'] and entry['action']=='keep':continue
         def bad(message):
             if len(errors)<200:errors.append({'sheet':'Rooms','row':entry['row'],'message':message})
         p=props.get(mapping.get(pid));r=rooms.get(rid)
