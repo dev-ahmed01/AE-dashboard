@@ -1,6 +1,7 @@
 """Database-backed public listing archive, retaining the approved Skill Salazar shell."""
 from pathlib import Path
 from functools import lru_cache
+from datetime import date
 from urllib.parse import quote
 import re
 from bs4 import BeautifulSoup
@@ -72,7 +73,93 @@ def _card(soup,parent,p):
     _node(soup,actions,'button','Compare',type='button',**{'class':'compare','data-compare':'','aria-pressed':'false'})
     _node(soup,actions,'a','View details →',href=link,**{'class':'btn'})
 
-def render_archive(properties,cities,public_url,city=None,indexable=True):
+ROOM_LABELS={'en_suite':'En suite','non_en_suite':'Non en suite','studio':'Studio','flat':'Flat'}
+
+def render_cards(properties):
+    soup=BeautifulSoup('','html.parser')
+    for p in properties:_card(soup,soup,p)
+    return str(soup)
+
+def _search_controls(soup, result, city):
+    from catalogue_vocabulary import AMENITY_ALIASES
+    from calendar import month_name
+    counts=result['facets']
+    filters=soup.select_one('.filter-shell .filters')
+    def select(parent,id,label,options,multiple=False):
+        wrap=_node(soup,parent,'label',None,**{'class':'filter ae-index-filter'})
+        _node(soup,wrap,'span',label,**{'class':'choice-label'})
+        field=_node(soup,wrap,'select',None,id=id,**({'multiple':'','size':'6'} if multiple else {}))
+        if not multiple:_node(soup,field,'option','Any',value='')
+        for value,text in options:_node(soup,field,'option',text,value=str(value))
+        return field
+    # Reuse the approved shell, controls, card and dialog visual styles.
+    for button in soup.select('#sortMenu [data-value]'):
+        if button['data-value'] in ('az','za'):button.decompose()
+    soup.select_one('#sortMenu [data-value="default"] span').string='Name A–Z'
+    soup.select_one('#sortValue').string='Name A–Z'
+    sort_menu=soup.select_one('#sortMenu')
+    button=_node(soup,sort_menu,'button',None,type='button',role='option',tabindex='-1',**{'aria-selected':'false','data-value':'rated'})
+    _node(soup,button,'span','Top rated')
+    for button in soup.select('#billsMenu [data-value="yes"]'):button['data-value']='all'
+    type_menu=soup.select_one('#typeMenu')
+    for button in type_menu.select('[data-value]'):
+        if button['data-value']:button.decompose()
+    for value,label in ROOM_LABELS.items():
+        button=_node(soup,type_menu,'button',None,type='button',role='option',tabindex='-1',**{'aria-selected':'false','data-value':value})
+        _node(soup,button,'span',label)
+    select(filters,'searchUniversity','University',[(v,v) for v in counts['university']])
+    select(filters,'searchBudget','Budget / week (£)',[(v,'Up to £'+str(v)) for v in (150,200,250,300,350,400,500,750,1000)])
+    select(filters,'searchMonth','Move-in month',[(v,month_name[v]) for v in range(1,13)])
+    more=_node(soup,filters,'button','More filters',type='button',id='searchMore',**{'class':'outline'})
+    more['aria-haspopup']='dialog'
+    dialog=_node(soup,soup.body,'dialog',None,id='searchFilters',**{'aria-labelledby':'searchFilterTitle'})
+    _node(soup,dialog,'h2','Additional filters',id='searchFilterTitle')
+    fields=_node(soup,dialog,'div',None,**{'class':'ae-index-filter-grid'})
+    select(fields,'searchAmenities','Amenities',[(v,AMENITY_ALIASES[v][0]) for v in sorted(counts['amenities']) if v in AMENITY_ALIASES],True)
+    select(fields,'searchDuration','Tenancy duration',[('under_12','Under 12 weeks'),('12_25','12–25 weeks'),('26_39','26–39 weeks'),('40_44','40–44 weeks'),('45_52','45–52 weeks'),('over_52','Over 52 weeks')])
+    select(fields,'searchSize','Minimum room size',[(v,str(v)+' m²') for v in (10,15,20,25,30)])
+    select(fields,'searchResidents','Maximum residents sharing flat',[(v,str(v)) for v in (2,4,6,8)])
+    select(fields,'searchOccupancy','Occupancy',[('individual','Individual'),('couples','Couples'),('group','Group bookings')])
+    select(fields,'searchAccessibility','Accessibility',[(v,AMENITY_ALIASES[v][0]) for v in sorted(counts['accessibility']) if v in AMENITY_ALIASES],True)
+    select(fields,'searchPets','Pets permitted',[('true','Yes'),('false','No')])
+    select(fields,'searchYear','Move-in year',[(v,str(v)) for v in range(date.today().year,date.today().year+4)])
+    select(fields,'searchInstalments','Payment instalments',[(v,str(v)) for v in range(1,7)])
+    select(fields,'searchGuarantor','Guarantor',[('no_uk_required','No UK guarantor required'),('international_accepted','International guarantor accepted'),('uk_required','UK guarantor required')])
+    select(fields,'searchStudentType','Student type',[(v,v.title()) for v in ('undergraduate','postgraduate','mature','exchange')])
+    select(fields,'searchSharing','Sharing preferences',[('female_only','Female-only'),('male_only','Male-only'),('mixed','Mixed flats')])
+    select(fields,'searchLocality','Locality',[(v,v) for v in counts['locality']])
+    select(fields,'searchGuests','Guests permitted',[('true','Yes'),('false','No')])
+    select(fields,'searchCommuteDestination','Commute destination',[(v,v) for v in counts['commute_destination']])
+    select(fields,'searchCommuteMode','Commute mode',[('walk','Walking'),('cycle','Cycling'),('transit','Public transport')])
+    select(fields,'searchCommuteMinutes','Maximum commute',[(v,str(v)+' minutes') for v in (10,15,20,30,45,60)])
+    _node(soup,dialog,'p','Only confirmed information is used. Select a destination, mode and time together for commute.',**{'class':'ae-filter-note'})
+    actions=_node(soup,dialog,'div',None,**{'class':'ae-index-actions'})
+    _node(soup,actions,'button','Cancel',type='button',id='searchCancel',**{'class':'outline'})
+    _node(soup,actions,'button','Apply filters',type='button',id='searchApply',**{'class':'btn'})
+    for id,kind in (('searchUniversity','university'),('searchAmenities','amenities'),('searchAccessibility','accessibility'),('searchMonth','move_in_month'),('searchDuration','duration'),('searchOccupancy','occupancy'),('searchPets','pets'),('searchInstalments','instalments'),('searchGuarantor','guarantor'),('searchStudentType','student_type'),('searchSharing','sharing'),('searchLocality','locality'),('searchGuests','guests'),('searchCommuteDestination','commute_destination')):
+        for option in soup.select('#'+id+' option'):
+            v=option.get('value','')
+            if v:
+                option['data-label']=option.get_text()
+                option.string=option['data-label']+' ('+str(counts[kind].get(v,0))+')'
+    status=_node(soup,soup.select_one('.result-toolbar'),'span','',id='searchStatus',role='status')
+    status['aria-live']='polite'
+    cards=soup.select_one('#cards')
+    cards['data-city']=city or ''
+    cards['data-total']=str(result['total'])
+    cards['data-page']=str(result['page'])
+    cards['data-pages']=str(result['total_pages'])
+    pager=soup.new_tag('nav',attrs={'class':'ae-index-actions','aria-label':'Results pages','id':'searchPagination'})
+    cards.insert_after(pager)
+    _node(soup,pager,'button','Previous',type='button',id='searchPrevious',**{'class':'outline'})
+    _node(soup,pager,'span','',id='searchPage')
+    _node(soup,pager,'button','Next',type='button',id='searchNext',**{'class':'outline'})
+    # Keep mobile controls compact and allow the same native dialog to scroll.
+    style=soup.new_tag('style')
+    style.string='.ae-index-filter select{width:100%;min-width:0}.ae-index-filter-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}.ae-index-filter-grid .filter{min-width:0}.ae-index-filter-grid select{max-width:100%}.ae-index-actions{display:flex;gap:12px;align-items:center;justify-content:center;margin:16px 0;flex-wrap:wrap}.ae-index-actions button:disabled{opacity:.45;cursor:default}.ae-filter-note,#searchStatus{font-size:12px;color:var(--muted)}#searchFilters{width:min(620px,calc(100% - 24px));max-height:85dvh;overflow:auto;padding:20px;border:1px solid #e8e9ed;border-radius:18px;background:white}#searchFilters::backdrop{background:#0006}#searchFilters h2{font-size:20px}#cards[aria-busy=true]{opacity:.65;pointer-events:none}@media(max-width:540px){.ae-index-filter-grid{grid-template-columns:minmax(0,1fr)}#searchFilters{padding:16px}.ae-index-filter select{max-width:100%}}'
+    soup.head.append(style)
+
+def render_archive(properties,cities,public_url,city=None,indexable=True,search_result=None):
     soup=BeautifulSoup(source(),'html.parser')
     # All sample cards, hard-coded prices and non-verified savings claims are removed.
     cards=soup.select_one('#cards');cards.clear()
@@ -109,6 +196,9 @@ def render_archive(properties,cities,public_url,city=None,indexable=True):
         for value in sorted({t for p in properties for t in p.get('room_types',[])}):
             item=_node(soup,type_menu,'button',None,type='button',role='option',tabindex='-1',**{'aria-selected':'false','data-value':value})
             _node(soup,item,'span',value)
+    if search_result is not None:
+        total=search_result['total'];count.string=f"{total} "+('property' if total==1 else 'properties')
+        _search_controls(soup,search_result,city)
     hero=soup.select_one('.hero')
     if cities:
         nav=_node(soup,hero,'nav',None,**{'class':'ae-city-nav','aria-label':'Browse by city'})

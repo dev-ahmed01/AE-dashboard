@@ -42,9 +42,17 @@ from original_runtime import render_property
 from page_content import describe, valid_overrides, SECTIONS, FIELD_BY_KEY, valid_styles
 from property_facts import RoomFacts, facts, room_facts, store_room_facts, cashback, validate_facts
 from custom_canvas import valid_blocks
-from archive_runtime import render_archive, city_slug
+from archive_runtime import render_archive, render_cards, ROOM_LABELS, city_slug
 from latest_property_runtime import render_latest
 from pricing_binding import starting_rate
+from catalogue_search import SearchInput
+import catalogue_index
+import bulk_workbook
+import inventory_workbook
+import bulk_import_store
+from catalogue_vocabulary import key as catalogue_key
+from sqlalchemy import insert, delete
+from catalogue_readiness import readiness as catalogue_readiness
 from native_layout import ORDER as NATIVE_LAYOUT_ORDER,validate_layout
 from template_sample import template_sample, should_autofill_template, listing2_sample, should_prefill_listing2, listing2_photo, listing2_room_samples
 from editor_preview import render_draft, draft_values
@@ -167,6 +175,9 @@ class Room(Base):
     edit_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     property: Mapped[Property] = relationship(back_populates='rooms')
+
+CATALOGUE_INDEX_TABLES = catalogue_index.install(Base.metadata)
+BULK_IMPORT_TABLES = bulk_import_store.install(Base.metadata)
 
 class Enquiry(Base):
     __tablename__ = 'enquiries'
@@ -529,6 +540,10 @@ class LandmarkInput(BaseModel):
     category: str = Field(default='Other',max_length=100)
     icon: str | None = Field(default=None,max_length=40)
     directions_url: str = Field(default='',max_length=2048,pattern=r"^(?:https://[^\s<>\x22\x27]+)?$")
+    commute_mode: Literal['','walk','cycle','transit'] = ''
+    commute_minutes: int | None = Field(default=None,ge=1,le=600)
+    commute_checked_at: date | None = None
+    commute_source_url: str = Field(default='',max_length=2048,pattern=r"^(?:https://[^\s<>\x22\x27]+)?$")
 class OfferInput(BaseModel):
     title: str = Field(min_length=2,max_length=200)
     description: str = Field(min_length=2,max_length=2500)
@@ -642,6 +657,17 @@ class PropertyInput(BaseModel):
     def validate_page_copy(cls, value):
         return valid_overrides(value)
 
+class BookingOption(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    instalments: int | None = Field(default=None,ge=1,le=6)
+    guarantor: Literal['','no_uk_required','international_accepted','uk_required'] = ''
+    student_types: list[Literal['undergraduate','postgraduate','mature','exchange']] = Field(default_factory=list,max_length=4)
+    sharing: Literal['','female_only','male_only','mixed'] = ''
+    group_booking: bool | None = None
+    @field_validator('student_types')
+    @classmethod
+    def unique_students(cls,value):return list(dict.fromkeys(value))
+
 class TenancyInput(BaseModel):
     weeks: int = Field(ge=0,le=104)
     start: str = Field(default='',max_length=80)
@@ -651,6 +677,7 @@ class TenancyInput(BaseModel):
     academic_year: str = Field(default='',max_length=20)
     availability: str = Field(default='Confirm availability',max_length=100)
     illustrative: bool = False
+    booking_options: list[BookingOption] = Field(default_factory=list,max_length=20)
 
 class RoomInput(BaseModel):
     profile: RoomFacts | None = None
@@ -870,6 +897,40 @@ def _archive_item(p):
     data['bills_included']=f['bills']=='All included' or (not f['bills'] and any(str(v).strip().lower() in ('bills included','all bills included','utility bills included') for v in [*(p.highlights or []),*(p.amenities or [])]))
     return data
 
+def _search_transaction(db):
+    if db.get_bind().dialect.name == 'postgresql':
+        db.connection(execution_options={'isolation_level':'REPEATABLE READ'})
+
+def _search_cards(db,result):
+    # Enrich only the selected page with approved card content. Search owns the
+    # displayed price and room types; draft or unrelated room rates cannot leak.
+    items=result['items']
+    if not items:return []
+    snapshots={p.id:p.published_snapshot for p in db.scalars(select(Property).where(Property.id.in_([v['id'] for v in items])))}
+    cards=[]
+    for item in items:
+        raw=snapshots[item['id']]
+        f=facts(raw.get('content_overrides'))
+        cards.append({**item,'university':', '.join(item['universities']),
+            'room_types':[ROOM_LABELS[v] for v in item['room_types']],
+            'bills_included':item['bills']=='all','highlights':raw.get('highlights') or [],
+            'cashback':{'total':cashback(f) if item['currency']=='GBP' and f.get('currency')=='GBP' else None}})
+    return cards
+
+@app.post('/api/listing-search')
+def public_listing_search(filters:SearchInput,db:Session=Depends(get_db)):
+    _search_transaction(db)
+    result=catalogue_index.search_sql(db,filters)
+    return Response(json.dumps(result,ensure_ascii=False),media_type='application/json',
+                    headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
+
+@app.post('/api/listing-search/cards')
+def public_listing_search_cards(filters:SearchInput,db:Session=Depends(get_db)):
+    _search_transaction(db)
+    result=catalogue_index.search_sql(db,filters)
+    return Response(json.dumps({**result,'cards_html':render_cards(_search_cards(db,result))},ensure_ascii=False),
+                    media_type='application/json',headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
+
 @app.get('/api/listing-catalogue')
 def public_listing_catalogue(db:Session=Depends(get_db)):
     records=[]
@@ -882,18 +943,32 @@ def public_listing_catalogue(db:Session=Depends(get_db)):
 @app.get('/listings',response_class=HTMLResponse)
 @app.get('/listings/{slug}',response_class=HTMLResponse)
 def public_archive(slug:str|None=None,db:Session=Depends(get_db)):
-    records=_catalogue_rows(db)
+    _search_transaction(db)
+    p=catalogue_index.prop
+    valid=p.join(Property.__table__,(Property.id==p.c.property_id)&(Property.published_version==p.c.version))
+    conditions=(Property.published.is_(True),Property.archived.is_(False))
+    cities=db.scalars(select(p.c.city).select_from(valid).where(*conditions).distinct().order_by(p.c.city)).all()
     city_map={}
-    for p in records:
-        key=city_slug(p.city)
-        if key:city_map.setdefault(key,p.city)
+    for label in cities:
+        k=city_slug(label)
+        if k:city_map.setdefault(k,label)
     city=city_map.get(slug) if slug else None
     if slug and not city:return _redirect_or_404(db,'/listings/'+slug)
-    selected=[p for p in records if not slug or city_slug(p.city)==slug]
-    indexable=any(not p.noindex for p in selected)
-    html=render_archive([_archive_item(p) for p in selected],sorted(city_map.items(),key=lambda item:item[1].lower()),PUBLIC_SITE_URL,city,indexable)
+    eligible=select(Property.id).select_from(valid).where(*conditions,
+        Property.published_snapshot['noindex'].as_boolean().is_not(True))
+    if city:eligible=eligible.where(p.c.city==city)
+    indexable=db.scalar(eligible.limit(1)) is not None
+    result=catalogue_index.search_sql(db,SearchInput(city=city or ''))
+    html=render_archive(_search_cards(db,result),sorted(city_map.items(),key=lambda item:item[1].lower()),
+        PUBLIC_SITE_URL,city,indexable,search_result=result)
     return HTMLResponse(html,headers={'Cache-Control':'no-cache','X-Robots-Tag':'index, follow' if indexable else 'noindex, follow',
-        'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'self'"})
+        'Content-Security-Policy':"default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'self'"})
+
+@app.get('/api/admin/properties/{id}/filter-readiness')
+def property_filter_readiness(id:int,_:User=Depends(require_admin),db:Session=Depends(get_db)):
+    p=db.get(Property,id)
+    if not p or p.archived:raise HTTPException(404,'Property not found')
+    return catalogue_readiness(p)
 
 @app.get('/api/admin/cms/cities')
 def catalogue_cities(_:User=Depends(require_admin),db:Session=Depends(get_db)):
@@ -983,7 +1058,7 @@ def _as_db(model):
     if isinstance(model,PropertyInput):
         data['offers']=[o.model_dump(mode='json',exclude_none=True) for o in model.offers]
         for key in ('policies','payment_policies','faq','landmarks'):
-            data[key]=[o.model_dump(exclude_none=True) for o in getattr(model,key)]
+            data[key]=[o.model_dump(mode='json',exclude_none=True) for o in getattr(model,key)]
     if isinstance(model,RoomInput):data['tenancies']=[t.model_dump(mode='json') for t in model.tenancies]
     return data
 
@@ -1180,6 +1255,207 @@ class BulkListingInput(BaseModel):
     copy_layout_id:int|None=Field(default=None,ge=1)
     preview:bool=True
 
+@app.get('/api/admin/inventory-updates/providers')
+def inventory_providers(user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    i=bulk_import_store.identity
+    return [{'provider_id':v,'properties':n} for v,n in db.execute(select(i.c.provider_id,func.count()).join(Property,Property.id==i.c.property_id).where(Property.archived.is_(False)).group_by(i.c.provider_id).order_by(i.c.provider_id))]
+
+@app.get('/api/admin/inventory-updates/template')
+def inventory_template(provider_id:str='',offset:int=Query(0,ge=0),limit:int=Query(1000,ge=1,le=1000),user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    i=bulk_import_store.identity
+    records=[]
+    if provider_id:
+        provider_id=provider_id.casefold()
+        ids=select(i.c.property_id).join(Property,Property.id==i.c.property_id).where(i.c.provider_id==provider_id,Property.archived.is_(False)).order_by(i.c.external_id).offset(offset).limit(limit).subquery()
+        for ext,p,r in db.execute(select(i.c.external_id,Property,Room).select_from(i).join(Property,Property.id==i.c.property_id).join(Room,Room.property_id==Property.id).where(i.c.provider_id==provider_id,Property.id.in_(select(ids.c.property_id))).order_by(i.c.external_id,Room.id).limit(10001)):
+            records.append(dict(property_id=ext,accom_room_id=r.id,property_version=p.edit_version,room_version=r.edit_version,property_name=p.name,room_name=r.name,current_price=float(r.price) if r.price is not None else None,current_currency=r.currency,current_period=r.price_period,current_availability=r.availability,current_checked=r.rate_checked_at.isoformat() if r.rate_checked_at else None))
+    if len(records)>10000:raise HTTPException(422,'This export contains more than 10,000 rooms. Select a smaller property batch.')
+    return Response(inventory_workbook.template(provider_id,records),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers={'Content-Disposition':'attachment; filename="accom-inventory-update.xlsx"','Cache-Control':'no-store'})
+
+@app.get('/api/admin/inventory-updates')
+def inventory_update_history(user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    t=bulk_import_store.inventory_batch
+    return [dict(row) for row in db.execute(select(t.c.id,t.c.provider_id,t.c.created_at,t.c.property_count,t.c.room_count).order_by(t.c.created_at.desc()).limit(100)).mappings()]
+
+@app.get('/api/admin/inventory-updates/{batch_id}')
+def inventory_update_receipt(batch_id:str,user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    t=bulk_import_store.inventory_batch
+    row=db.execute(select(t).where(t.c.id==batch_id)).mappings().first()
+    if not row:raise HTTPException(404,'Inventory update not found')
+    return {'batch_id':row['id'],'provider_id':row['provider_id'],'rows':row['receipt']}
+
+@app.post('/api/admin/inventory-updates/workbook')
+def inventory_update_workbook(file:UploadFile=File(...),preview:bool=Form(True),validation_digest:str=Form(''),
+    user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    if not preview and user.role!='admin':raise HTTPException(403,'Only administrators can apply inventory updates.')
+    try:raw=file.file.read(bulk_workbook.MAX_BYTES+1)
+    finally:file.file.close()
+    digest=hashlib.sha256(raw).hexdigest()
+    if not preview and validation_digest!=digest:raise HTTPException(409,'Validate this exact workbook before applying.')
+    t=bulk_import_store.inventory_batch;i=bulk_import_store.identity
+    prior=db.execute(select(t).where(t.c.digest==digest)).mappings().first()
+    if prior:return {'applied':True,'duplicate':True,'batch_id':prior['id'],'rows':prior['receipt'],'errors':[],'validation_digest':digest,'property_count':prior['property_count'],'room_count':prior['room_count']}
+    try:provider,updates,errors=inventory_workbook.parse(raw,RoomInput,TenancyInput,BookingOption)
+    except ValueError as e:raise HTTPException(422,str(e))
+    mapping=dict(db.execute(select(i.c.external_id,i.c.property_id).where(i.c.provider_id==provider)).all())
+    pids=sorted({mapping[pid] for pid,_ in updates if mapping.get(pid) is not None})
+    statement=select(Property).where(Property.id.in_(pids)).order_by(Property.id)
+    if not preview:statement=statement.with_for_update()
+    props={p.id:p for p in db.scalars(statement)}
+    ridset={rid for _,rid in updates}
+    statement=select(Room).where(Room.id.in_(ridset)).order_by(Room.id)
+    if not preview:statement=statement.with_for_update()
+    rooms={r.id:r for r in db.scalars(statement)}
+    changes=[];prepared=[]
+    for (pid,rid),entry in updates.items():
+        if not entry['patch'] and entry['action']=='keep':continue
+        def bad(message):
+            if len(errors)<200:errors.append({'sheet':'Rooms','row':entry['row'],'message':message})
+        p=props.get(mapping.get(pid));r=rooms.get(rid)
+        if not p or not r or r.property_id!=p.id:bad('Room does not belong to this provider property.');continue
+        if p.archived or p.is_demo or 'rooms' in (p.static_sections or []):bad('Property is archived, demo or rooms are locked.');continue
+        if p.edit_version!=entry['property_version'] or r.edit_version!=entry['room_version']:bad('Inventory changed; export a fresh workbook.');continue
+        if p.published and p.published_version!=p.edit_version:bad('Resolve existing unpublished changes before updating this property.');continue
+        patch=dict(entry['patch'])
+        if any(k in patch and patch[k]!=getattr(r,k) for k in ('currency','price_period')) and ('price' not in patch or patch['price'] is None or (r.tenancies and entry['action']=='keep')):
+            bad('Changing currency or price period requires an explicit new rate and replacement or clearing of existing tenancies.');continue
+        if entry['action']!='keep':patch['tenancies']=entry['tenancies']
+        before=room_json(r)
+        # Compare normalized typed data, preserving every unrelated editor field.
+        model=RoomInput(**{**before,**patch})
+        normalized=_as_db(model)
+        diff={k:{'before':before.get(k),'after':model.model_dump(mode='json').get(k)} for k in patch if normalized[k]!=getattr(r,k)}
+        if not diff:continue
+        changes.append({'property_id':pid,'id':p.id,'name':p.name,'room_id':rid,'room_name':r.name,'changes':diff,
+            'immediate_withdrawal':patch.get('availability') in ('unavailable','enquire') and r.availability=='available',
+            'requires_publication':p.published})
+        prepared.append((p,r,{k:normalized[k] for k in diff}))
+    count=len({p.id for p,r,v in prepared})
+    result={'applied':False,'rows':changes,'errors':errors,'validation_digest':digest,'property_count':count,'room_count':len(prepared)}
+    if preview or errors or not prepared:return result
+    bid=str(uuid.uuid4())
+    try:
+        # Parent version compare-and-swap also protects SQLite and normal editor writes.
+        for p in {p.id:p for p,r,v in prepared}.values():
+            changed=db.execute(update(Property).where(Property.id==p.id,Property.edit_version==p.edit_version).values(edit_version=p.edit_version+1))
+            if not changed.rowcount:raise HTTPException(409,'Property changed during import. No changes were applied.')
+        for p,r,values in prepared:
+            changed=db.execute(update(Room).where(Room.id==r.id,Room.edit_version==r.edit_version).values(**values,edit_version=r.edit_version+1))
+            if not changed.rowcount:raise HTTPException(409,'Room changed during import. No changes were applied.')
+            log(db,user,'room.inventory.update',str(r.id))
+        db.execute(insert(t).values(id=bid,digest=digest,provider_id=provider,created_at=datetime.now(timezone.utc),
+            created_by=user.id,property_count=count,room_count=len(prepared),receipt=changes))
+        log(db,user,'inventory.update.workbook',bid);db.commit()
+    except IntegrityError:
+        db.rollback();raise HTTPException(409,'Concurrent or duplicate inventory update. Export a fresh workbook.')
+    except HTTPException:
+        db.rollback();raise
+    return {**result,'applied':True,'batch_id':bid}
+
+@app.get('/api/admin/listing-imports/template')
+def listing_import_template(user:User=Depends(require_admin)):
+    return Response(bulk_workbook.template(),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers={'Content-Disposition':'attachment; filename="accom-onboarding.xlsx"','Cache-Control':'no-store'})
+
+@app.get('/api/admin/listing-imports')
+def listing_import_history(user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    t=bulk_import_store.batch
+    rows=db.execute(select(t.c.id,t.c.provider_id,t.c.created_at,t.c.count,t.c.status).order_by(t.c.created_at.desc()).limit(100)).mappings()
+    return [dict(row) for row in rows]
+
+@app.get('/api/admin/listing-imports/{batch_id}')
+def listing_import_receipt(batch_id:str,user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    row=db.execute(select(bulk_import_store.batch).where(bulk_import_store.batch.c.id==batch_id)).mappings().first()
+    if not row:raise HTTPException(404,'Import batch not found')
+    return {'batch_id':row['id'],'provider_id':row['provider_id'],'status':row['status'],'rows':row['receipt'],'count':row['count']}
+
+@app.post('/api/admin/listing-imports/{batch_id}/rollback')
+def rollback_listing_import(batch_id:str,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    batch=bulk_import_store.batch;identity=bulk_import_store.identity
+    receipt=db.execute(select(batch).where(batch.c.id==batch_id).with_for_update()).mappings().first()
+    if not receipt:raise HTTPException(404,'Import batch not found')
+    if receipt['status']=='rolled_back':return {'batch_id':batch_id,'status':'rolled_back','count':receipt['count']}
+    records=receipt['receipt'];ids=[r['id'] for r in records]
+    properties={p.id:p for p in db.scalars(select(Property).where(Property.id.in_(ids)).order_by(Property.id).with_for_update())}
+    if len(properties)!=len(ids):raise HTTPException(409,'Some imported drafts have already been removed. No batch rollback was performed.')
+    for record in records:
+        p=properties[record['id']]
+        if p.published or p.archived or p.published_version is not None or p.edit_version!=record.get('edit_version',1):
+            raise HTTPException(409,'The batch includes published, archived or edited properties. No batch rollback was performed.')
+    # Existing guarded deletion checks student saves and enquiries. Any failure
+    # rolls back the entire transaction, including earlier deletions.
+    for p in properties.values():_delete_unlinked_property(db,p,user)
+    db.execute(delete(identity).where(identity.c.batch_id==batch_id))
+    db.execute(update(batch).where(batch.c.id==batch_id).values(status='rolled_back'))
+    log(db,user,'listing.import.rollback',batch_id);db.commit()
+    return {'batch_id':batch_id,'status':'rolled_back','count':receipt['count']}
+
+@app.post('/api/admin/listing-imports/workbook')
+def listing_import_workbook(file:UploadFile=File(...),preview:bool=Form(True),validation_digest:str=Form(''),
+    copy_layout_id:int|None=Form(None),user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    try:raw=file.file.read(bulk_workbook.MAX_BYTES+1)
+    finally:file.file.close()
+    digest=hashlib.sha256(raw+b'\\0'+str(copy_layout_id or '').encode()).hexdigest()
+    if not preview and validation_digest!=digest:raise HTTPException(409,'Validate this exact workbook and layout before importing.')
+    batch=bulk_import_store.batch;identity=bulk_import_store.identity
+    existing_batch=db.execute(select(batch).where(batch.c.digest==digest)).mappings().first()
+    if existing_batch:
+        return {'count':existing_batch['count'],'rows':existing_batch['receipt'],'errors':[],
+            'created':True,'duplicate':True,'batch_id':existing_batch['id'],'status':existing_batch['status'],'validation_digest':digest}
+    source=db.get(Property,copy_layout_id) if copy_layout_id else None
+    if copy_layout_id and (not source or source.archived):raise HTTPException(404,'Source listing not found')
+    try:provider,prepared,errors=bulk_workbook.prepare(raw,PropertyInput,RoomInput,TenancyInput,BookingOption,slugify)
+    except ValueError as e:raise HTTPException(422,str(e))
+    provider=provider.casefold()
+    existing=db.execute(select(Property.name,Property.city,Property.country,Property.slug)).all()
+    names={(catalogue_key(r.name),catalogue_key(r.city),catalogue_key(r.country)) for r in existing}
+    slugs={r.slug for r in existing}
+    ext=set(db.scalars(select(identity.c.external_id).where(identity.c.provider_id==provider)))
+    identity_keys={}
+    for pid,record in prepared.items():
+        v=record['values'];name=(catalogue_key(v['name']),catalogue_key(v['city']),catalogue_key(v['country']))
+        def bad(message):
+            if len(errors)<200:errors.append({'sheet':'Properties','row':record['row'],'message':message})
+        if pid in ext:bad('Provider property ID already imported.')
+        if name in names:bad('Property name, city and country already exist.')
+        if v['slug'] in slugs:bad('URL slug already exists; use a distinct explicit slug for a different property.')
+        names.add(name);slugs.add(v['slug'])
+        identity_keys[pid]=hashlib.sha256(json.dumps(name,ensure_ascii=False).encode()).hexdigest()
+    rows=[{'external_id':pid,'name':p['values']['name'],'city':p['values']['city'],'slug':p['values']['slug'],
+           'rooms':len(p['rooms']),'tenancies':sum(len(r['tenancies']) for r in p['rooms']),
+           'amenities':len(p['values']['amenities']),'photos':len(p['values']['gallery'])} for pid,p in prepared.items()]
+    response={'count':len(rows),'rows':rows,'errors':errors,'created':False,'validation_digest':digest,
+        'provider_id':provider}
+    if preview or errors:return response
+    config=_cms_defaults(db);bid=str(uuid.uuid4())
+    try:
+        db.execute(insert(batch).values(id=bid,digest=digest,provider_id=provider,created_at=datetime.now(timezone.utc),
+            created_by=user.id,count=len(rows),status='created',receipt=[]))
+        for row,(pid,record) in zip(rows,prepared.items()):
+            values=_as_db(PropertyInput(**record['values']))
+            copy={**config['shared_copy'],'listing.clean_start':'1'}
+            if source:copy.update({k:v for k,v in (source.content_overrides or {}).items() if k in SHARED_COPY_KEYS})
+            values['content_overrides']={**copy,**values['content_overrides']}
+            values.update(visual_styles=dict(source.visual_styles or {}) if source else {},
+                section_order=list(source.section_order or NATIVE_LAYOUT_ORDER) if source else list(config['section_order']),
+                static_sections=[],published=False,is_demo=False,noindex=True)
+            p=Property(**values);db.add(p);db.flush()
+            for record_room in record['rooms']:
+                room_model=RoomInput(**{**record_room['values'],'tenancies':record_room['tenancies']})
+                room_values=_as_db(room_model)
+                imported_room=Room(property_id=p.id,**room_values);db.add(imported_room)
+                if room_model.profile:
+                    db.flush();p.content_overrides=store_room_facts(p.content_overrides,imported_room.id,room_model.profile)
+            db.execute(insert(identity).values(provider_id=provider,external_id=pid,property_id=p.id,batch_id=bid,identity_key=identity_keys[pid]))
+            log(db,user,'property.draft.create',str(p.id))
+            row['id']=p.id;row['edit_version']=p.edit_version
+        db.execute(update(batch).where(batch.c.id==bid).values(receipt=rows))
+        log(db,user,'listing.import.workbook',bid);db.commit()
+    except IntegrityError:
+        db.rollback();raise HTTPException(409,'A duplicate or concurrent import was detected. Validate again; no drafts were created.')
+    return {**response,'created':True,'batch_id':bid,'status':'created'}
+
 @app.post('/api/admin/properties/bulk-draft')
 def bulk_property_drafts(data:BulkListingInput,user:User=Depends(require_admin),db:Session=Depends(get_db)):
     """Validate an entire batch before writing; no existing listing is modified."""
@@ -1349,6 +1625,7 @@ def publish_property(id:int,user:User=Depends(require_manager),db:Session=Depend
     _require_publish_ready(p,db)
     p.published=True;p.edit_version+=1;p.verified_at=datetime.now(timezone.utc)
     p.published_snapshot=capture_property_snapshot(p);p.published_version=p.edit_version
+    db.flush();catalogue_index.sync(db,p)
     log(db,user,'property.publish',str(id));db.commit();return prop_json(p,True,staff=True)
 
 @app.post('/api/admin/properties/{id}/archive')
@@ -1357,6 +1634,7 @@ def archive_property(id:int,user:User=Depends(require_manager),db:Session=Depend
     if not p:raise HTTPException(404,'Page not found')
     p.archived=True;p.published=False;p.edit_version+=1
     p.published_snapshot=None;p.published_version=None
+    catalogue_index.clear(db,p.id)
     log(db,user,'property.archive',str(id));db.commit();return prop_json(p,True,staff=True)
 
 @app.post('/api/admin/properties/{id}/restore')
@@ -1366,6 +1644,7 @@ def restore_property(id:int,user:User=Depends(require_manager),db:Session=Depend
     if not p.archived:raise HTTPException(409,'Only archived properties can be restored')
     p.archived=False;p.published=False;p.edit_version+=1
     p.published_snapshot=None;p.published_version=None
+    catalogue_index.clear(db,p.id)
     log(db,user,'property.restore',str(id));db.commit();return prop_json(p,True,staff=True)
 
 _RESET_EVENT='cms.listing_draft_reset.20261129'
@@ -1379,6 +1658,8 @@ def _delete_unlinked_property(db,p,user):
     # Delete dependent rows before the parent, including production FK constraints.
     binding=db.get(SharedBinding,p.id)
     if binding:db.delete(binding);db.flush()
+    catalogue_index.clear(db,p.id)
+    db.execute(update(bulk_import_store.identity).where(bulk_import_store.identity.c.property_id==p.id).values(property_id=None))
     log(db,user,'property.delete',str(p.id))
     db.delete(p)
     db.flush()
