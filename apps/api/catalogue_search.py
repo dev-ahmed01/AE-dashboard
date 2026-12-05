@@ -41,7 +41,7 @@ class SearchInput(BaseModel):
     guarantor: Literal['no_uk_required','international_accepted','uk_required'] | None = None
     student_type: Literal['undergraduate','postgraduate','mature','exchange'] | None = None
     sharing: Literal['female_only','male_only','mixed'] | None = None
-    locality: str = Field(default='',max_length=240)
+    locality: str = Field(default='',max_length=250)
     guests: bool | None = None
     commute_destination: str = Field(default='',max_length=340)
     commute_mode: Literal['walk','cycle','transit'] | None = None
