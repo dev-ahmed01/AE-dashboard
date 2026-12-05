@@ -106,3 +106,24 @@ def test_distinct_property_facets_pagination_and_validation(client):
 def test_duration_bands_never_classify_long_stays_as_52_weeks():
     assert [duration_band(n) for n in (11,12,25,26,39,40,44,45,52,53)]==[
         'under_12','12_25','12_25','26_39','26_39','40_44','40_44','45_52','45_52','over_52']
+
+
+def test_fixture_scale_distinct_counts_and_bounded_page():
+    # Exercises the pure reference engine, not a PostgreSQL performance benchmark.
+    from catalogue_search import search
+    from decimal import Decimal
+    candidate={'room_id':1,'room_type':'studio','size':Decimal(24),'flat_residents':None,
+               'occupancy':{'individual'},'features':set(),'currency':'GBP','period':'week',
+               'rate':Decimal(250),'start':date(date.today().year+1,9,1),'duration':'45_52'}
+    records=[dict(id=i,name=f'Residence {i:04}',slug=f'residence-{i}',city='Kingston',
+                  country='United Kingdom',address='Example street',postcode='',
+                  universities={'kingston university':'Kingston University'},amenities={'gym'},
+                  bills='all',pets=None,rating=None,gallery=[],candidates=[candidate]*10)
+             for i in range(1,1001)]
+    result=search(records,SearchInput(room_type='Studio',budget=300,move_in_month=9,page=42,page_size=24))
+    assert result['total']==1000
+    assert result['total_pages']==42
+    assert len(result['items'])==16
+    assert result['items'][0]['id']==985
+    assert result['facets']['room_type']=={'studio':1000}
+    assert result['facets']['amenities']=={'gym':1000}
