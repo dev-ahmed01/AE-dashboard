@@ -5,13 +5,13 @@ from collections import defaultdict
 from openpyxl import Workbook, load_workbook
 from pydantic import ValidationError
 from catalogue_vocabulary import key, room_type
-from property_facts import PropertyFacts
+from property_facts import PropertyFacts, RoomFacts
 import json
 
 SCHEMAS={
  'Provider':('provider_id','default_country','default_currency','default_price_period'),
  'Properties':('property_id','name','city','country','address','postcode','university','description','locality','bills','pets','guests','slug'),
- 'Rooms':('property_id','room_id','name','room_type','price','currency','price_period','availability','rate_checked_at','available_from','size_sqm','source_url'),
+ 'Rooms':('property_id','room_id','name','room_type','price','currency','price_period','availability','rate_checked_at','available_from','size_sqm','source_url','bathroom','kitchen','cluster_size','max_occupancy','dual_occupancy','accessibility_features'),
  'Tenancies':('property_id','room_id','tenancy_id','weeks','start','end','weekly','monthly','academic_year','availability'),
  'Booking options':('property_id','room_id','tenancy_id','instalments','guarantor','student_types','sharing','group_booking'),
  'Amenities':('property_id','name'),
@@ -35,6 +35,7 @@ def template():
         'Properties: one row per accommodation; property_id, name and city required.',
         'Rooms, Tenancies, Booking options: link by exact parent IDs. IDs are case-sensitive.',
         'Room type: En suite / Non en suite / Studio / Flat. Room availability: available / enquire / unavailable.',
+        'Room facts: cluster_size and max_occupancy are integer counts; dual_occupancy is Yes/No; accessibility_features are exact semicolon-separated labels.',
         'Tenancy availability: Available only when confirmed. Dates: YYYY-MM-DD. Never enter fabricated rates or dates.',
         'Booking options: one row per confirmed combination. Student types: undergraduate;postgraduate;mature;exchange.',
         'Guarantor: no_uk_required / international_accepted / uk_required. Sharing: female_only / male_only / mixed.',
@@ -119,6 +120,8 @@ def prepare(data,PropertyInput,RoomInput,TenancyInput,BookingOption,slugify):
             for k in ('name','city','country','address','postcode','university','description','slug'):
                 if k in v:string(v[k])
             if len(v.get('city',''))<2:raise ValueError('City is required.')
+            for field,limit in (('country',90),('postcode',30),('university',180),('address',500),('slug',220)):
+                if len(v.get(field,''))>limit:raise ValueError(field+' exceeds allowed length.')
             v['slug']=slugify(v.get('slug') or v.get('name','')+' '+v['city'])[:220]
             if not v['slug']:raise ValueError('Invalid slug.')
             v['content_overrides']={'property.facts':PropertyFacts(**f).model_dump_json(exclude_defaults=True),'listing.clean_start':'1'}
@@ -134,6 +137,12 @@ def prepare(data,PropertyInput,RoomInput,TenancyInput,BookingOption,slugify):
             if not typ:raise ValueError('Unknown room type.')
             v['room_type']={'en_suite':'En suite','non_en_suite':'Shared','studio':'Studio','flat':'Apartment'}[typ]
             v.setdefault('currency',currency);v.setdefault('price_period',period)
+            profile={k:v.pop(k) for k in ('cluster_size','max_occupancy','dual_occupancy','accessibility_features') if k in v}
+            for k in ('cluster_size','max_occupancy'):
+                if k in profile:profile[k]=str(profile[k])
+            if 'accessibility_features' in profile:profile['accessibility_features']=json.dumps([x.strip() for x in string(profile['accessibility_features']).split(';') if x.strip()])
+            if profile:v['profile']=RoomFacts(**profile)
+            if len(v.get('bathroom',''))>70 or len(v.get('kitchen',''))>70:raise ValueError('Bathroom or kitchen label too long.')
             model=RoomInput(**v)
             if model.price is not None and model.price>1000000:raise ValueError('Rate exceeds allowed range.')
             if model.size_sqm is not None and model.size_sqm>10000:raise ValueError('Room size exceeds allowed range.')
@@ -150,7 +159,11 @@ def prepare(data,PropertyInput,RoomInput,TenancyInput,BookingOption,slugify):
             for field in ('start','end'):
                 value=getattr(model,field)
                 if value:date.fromisoformat(value)
-            if model.start and model.end and date.fromisoformat(model.end)<=date.fromisoformat(model.start):raise ValueError('Move-out must follow move-in.')
+            if model.start and model.end:
+                days=(date.fromisoformat(model.end)-date.fromisoformat(model.start)).days
+                if days<=0:raise ValueError('Move-out must follow move-in.')
+                if model.weeks and days!=model.weeks*7:raise ValueError('Tenancy weeks do not match move-in and move-out dates.')
+            if any(rate is not None and rate>1000000 for rate in (model.weekly,model.monthly)):raise ValueError('Rate exceeds allowed range.')
             if len(rooms[(pid,rid)]['tenancies'])>=12:raise ValueError('Maximum 12 tenancies per room.')
             tenancies[(pid,rid,tid)]=model.model_dump(mode='json')
             rooms[(pid,rid)]['tenancies'].append(tenancies[(pid,rid,tid)])
@@ -177,7 +190,9 @@ def prepare(data,PropertyInput,RoomInput,TenancyInput,BookingOption,slugify):
                     kind=v.pop('kind',None)
                     if kind not in ('rules','payments'):raise ValueError('Policy kind must be rules or payments.')
                     field='policies' if kind=='rules' else 'payment_policies';value=v
-                else:value=v
+                else:
+                    if sheet=='Gallery' and not str(v.get('url','')).startswith('https://'):raise ValueError('Use an approved HTTPS image URL.')
+                    value=v
                 if len(dest[field])>=100:raise ValueError('Maximum 100 entries per property and section.')
                 # Reuse the exact existing editor validators; errors point to this row.
                 test=PropertyInput(**{**dest,field:[*dest[field],value]})
