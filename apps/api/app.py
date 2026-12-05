@@ -647,6 +647,17 @@ class PropertyInput(BaseModel):
     def validate_page_copy(cls, value):
         return valid_overrides(value)
 
+class BookingOption(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    instalments: int | None = Field(default=None,ge=1,le=6)
+    guarantor: Literal['','no_uk_required','international_accepted','uk_required'] = ''
+    student_types: list[Literal['undergraduate','postgraduate','mature','exchange']] = Field(default_factory=list,max_length=4)
+    sharing: Literal['','female_only','male_only','mixed'] = ''
+    group_booking: bool | None = None
+    @field_validator('student_types')
+    @classmethod
+    def unique_students(cls,value):return list(dict.fromkeys(value))
+
 class TenancyInput(BaseModel):
     weeks: int = Field(ge=0,le=104)
     start: str = Field(default='',max_length=80)
@@ -656,6 +667,7 @@ class TenancyInput(BaseModel):
     academic_year: str = Field(default='',max_length=20)
     availability: str = Field(default='Confirm availability',max_length=100)
     illustrative: bool = False
+    booking_options: list[BookingOption] = Field(default_factory=list,max_length=20)
 
 class RoomInput(BaseModel):
     profile: RoomFacts | None = None
