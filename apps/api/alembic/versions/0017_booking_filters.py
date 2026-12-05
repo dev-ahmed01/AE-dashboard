@@ -13,7 +13,7 @@ depends_on=None
 def upgrade():
     bind=op.get_bind()
     definitions={
-        'catalogue_property_index':[sa.Column('guests',sa.Boolean),sa.Column('locality',sa.String(240)),sa.Column('locality_key',sa.String(240))],
+        'catalogue_property_index':[sa.Column('guests',sa.Boolean),sa.Column('locality',sa.String(250)),sa.Column('locality_key',sa.String(250))],
         'catalogue_candidate_index':[sa.Column('group_booking',sa.Boolean,nullable=False,server_default=sa.false()),
             sa.Column('instalments',sa.Integer),sa.Column('guarantor',sa.String(40)),
             sa.Column('student_type',sa.String(30)),sa.Column('sharing',sa.String(30))]}
