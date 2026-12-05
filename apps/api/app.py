@@ -48,6 +48,7 @@ from pricing_binding import starting_rate
 from catalogue_search import SearchInput
 import catalogue_index
 import bulk_workbook
+import inventory_workbook
 import bulk_import_store
 from catalogue_vocabulary import key as catalogue_key
 from sqlalchemy import insert, delete
@@ -1253,6 +1254,100 @@ class BulkListingInput(BaseModel):
     csv_text:str=Field(min_length=1,max_length=200000)
     copy_layout_id:int|None=Field(default=None,ge=1)
     preview:bool=True
+
+@app.get('/api/admin/inventory-updates/providers')
+def inventory_providers(user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    i=bulk_import_store.identity
+    return [{'provider_id':v,'properties':n} for v,n in db.execute(select(i.c.provider_id,func.count()).join(Property,Property.id==i.c.property_id).where(Property.archived.is_(False)).group_by(i.c.provider_id).order_by(i.c.provider_id))]
+
+@app.get('/api/admin/inventory-updates/template')
+def inventory_template(provider_id:str='',offset:int=Query(0,ge=0),user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    i=bulk_import_store.identity
+    records=[]
+    if provider_id:
+        provider_id=provider_id.casefold()
+        ids=select(i.c.property_id).join(Property,Property.id==i.c.property_id).where(i.c.provider_id==provider_id,Property.archived.is_(False)).order_by(i.c.external_id).offset(offset).limit(1000).subquery()
+        for ext,p,r in db.execute(select(i.c.external_id,Property,Room).join(Property,Property.id==i.c.property_id).join(Room,Room.property_id==Property.id).where(i.c.provider_id==provider_id,Property.id.in_(select(ids.c.property_id))).order_by(i.c.external_id,Room.id).limit(30000)):
+            records.append(dict(property_id=ext,accom_room_id=r.id,property_version=p.edit_version,room_version=r.edit_version))
+    return Response(inventory_workbook.template(provider_id,records),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers={'Content-Disposition':'attachment; filename="accom-inventory-update.xlsx"','Cache-Control':'no-store'})
+
+@app.get('/api/admin/inventory-updates')
+def inventory_update_history(user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    t=bulk_import_store.inventory_batch
+    return [dict(row) for row in db.execute(select(t.c.id,t.c.provider_id,t.c.created_at,t.c.property_count,t.c.room_count).order_by(t.c.created_at.desc()).limit(100)).mappings()]
+
+@app.get('/api/admin/inventory-updates/{batch_id}')
+def inventory_update_receipt(batch_id:str,user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    t=bulk_import_store.inventory_batch
+    row=db.execute(select(t).where(t.c.id==batch_id)).mappings().first()
+    if not row:raise HTTPException(404,'Inventory update not found')
+    return {'batch_id':row['id'],'provider_id':row['provider_id'],'rows':row['receipt']}
+
+@app.post('/api/admin/inventory-updates/workbook')
+def inventory_update_workbook(file:UploadFile=File(...),preview:bool=Form(True),validation_digest:str=Form(''),
+    user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    if not preview and user.role!='admin':raise HTTPException(403,'Only administrators can apply inventory updates.')
+    try:raw=file.file.read(bulk_workbook.MAX_BYTES+1)
+    finally:file.file.close()
+    digest=hashlib.sha256(raw).hexdigest()
+    if not preview and validation_digest!=digest:raise HTTPException(409,'Validate this exact workbook before applying.')
+    t=bulk_import_store.inventory_batch;i=bulk_import_store.identity
+    prior=db.execute(select(t).where(t.c.digest==digest)).mappings().first()
+    if prior:return {'applied':True,'duplicate':True,'batch_id':prior['id'],'rows':prior['receipt'],'errors':[],'validation_digest':digest,'property_count':prior['property_count'],'room_count':prior['room_count']}
+    try:provider,updates,errors=inventory_workbook.parse(raw,RoomInput,TenancyInput,BookingOption)
+    except ValueError as e:raise HTTPException(422,str(e))
+    mapping=dict(db.execute(select(i.c.external_id,i.c.property_id).where(i.c.provider_id==provider)).all())
+    pids=sorted({mapping[pid] for pid,_ in updates if mapping.get(pid) is not None})
+    statement=select(Property).where(Property.id.in_(pids)).order_by(Property.id)
+    if not preview:statement=statement.with_for_update()
+    props={p.id:p for p in db.scalars(statement)}
+    ridset={rid for _,rid in updates}
+    statement=select(Room).where(Room.id.in_(ridset)).order_by(Room.id)
+    if not preview:statement=statement.with_for_update()
+    rooms={r.id:r for r in db.scalars(statement)}
+    changes=[];prepared=[]
+    for (pid,rid),entry in updates.items():
+        def bad(message):
+            if len(errors)<200:errors.append({'sheet':'Rooms','row':entry['row'],'message':message})
+        p=props.get(mapping.get(pid));r=rooms.get(rid)
+        if not p or not r or r.property_id!=p.id:bad('Room does not belong to this provider property.');continue
+        if p.archived or p.is_demo or 'rooms' in (p.static_sections or []):bad('Property is archived, demo or rooms are locked.');continue
+        if p.edit_version!=entry['property_version'] or r.edit_version!=entry['room_version']:bad('Inventory changed; export a fresh workbook.');continue
+        if p.published and p.published_version!=p.edit_version:bad('Resolve existing unpublished changes before updating this property.');continue
+        patch=dict(entry['patch'])
+        if entry['action']!='keep':patch['tenancies']=entry['tenancies']
+        before=room_json(r)
+        # Compare normalized typed data, preserving every unrelated editor field.
+        model=RoomInput(**{**before,**patch})
+        normalized=_as_db(model)
+        diff={k:{'before':before.get(k),'after':model.model_dump(mode='json').get(k)} for k in patch if normalized[k]!=getattr(r,k)}
+        if not diff:continue
+        changes.append({'property_id':pid,'id':p.id,'name':p.name,'room_id':rid,'room_name':r.name,'changes':diff,
+            'immediate_withdrawal':patch.get('availability') in ('unavailable','enquire') and r.availability=='available',
+            'requires_publication':p.published})
+        prepared.append((p,r,{k:normalized[k] for k in diff}))
+    count=len({p.id for p,r,v in prepared})
+    result={'applied':False,'rows':changes,'errors':errors,'validation_digest':digest,'property_count':count,'room_count':len(prepared)}
+    if preview or errors or not prepared:return result
+    bid=str(uuid.uuid4())
+    try:
+        # Parent version compare-and-swap also protects SQLite and normal editor writes.
+        for p in {p.id:p for p,r,v in prepared}.values():
+            changed=db.execute(update(Property).where(Property.id==p.id,Property.edit_version==p.edit_version).values(edit_version=p.edit_version+1))
+            if not changed.rowcount:raise HTTPException(409,'Property changed during import. No changes were applied.')
+        for p,r,values in prepared:
+            changed=db.execute(update(Room).where(Room.id==r.id,Room.edit_version==r.edit_version).values(**values,edit_version=r.edit_version+1))
+            if not changed.rowcount:raise HTTPException(409,'Room changed during import. No changes were applied.')
+            log(db,user,'room.inventory.update',str(r.id))
+        db.execute(insert(t).values(id=bid,digest=digest,provider_id=provider,created_at=datetime.now(timezone.utc),
+            created_by=user.id,property_count=count,room_count=len(prepared),receipt=changes))
+        log(db,user,'inventory.update.workbook',bid);db.commit()
+    except IntegrityError:
+        db.rollback();raise HTTPException(409,'Concurrent or duplicate inventory update. Export a fresh workbook.')
+    except HTTPException:
+        db.rollback();raise
+    return {**result,'applied':True,'batch_id':bid}
 
 @app.get('/api/admin/listing-imports/template')
 def listing_import_template(user:User=Depends(require_admin)):
