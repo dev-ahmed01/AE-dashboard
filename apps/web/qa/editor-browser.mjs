@@ -589,6 +589,7 @@ try {
   await editor.waitFor({state:'hidden',timeout:20000});
   await page.getByRole('tab',{name:'Add Property'}).click();
   await page.getByRole('button',{name:'Bulk create',exact:true}).click();
+  await page.getByRole('button',{name:'Simple CSV',exact:true}).click();
   await page.getByRole('textbox',{name:'CSV data'}).fill('name,city\\nBulk QA North,Birmingham\\nBulk QA South,London'.replaceAll('\\n','\n'));
   await page.getByRole('button',{name:'Validate CSV'}).click();
   await page.getByText('2 valid listings',{exact:true}).waitFor({state:'visible'});
