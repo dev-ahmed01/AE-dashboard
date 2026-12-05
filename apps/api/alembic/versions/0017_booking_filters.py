@@ -3,7 +3,7 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.orm import Session, selectinload
 from app import Property
-from catalogue_index import sync
+from catalogue_index import sync, route
 
 revision='0017_booking_filters'
 down_revision='0016_catalogue_index'
@@ -24,12 +24,14 @@ def upgrade():
     for table,name,column in [('catalogue_property_index','ix_catalogue_property_index_locality_key','locality_key'),
                               ('catalogue_candidate_index','ix_catalogue_candidate_index_instalments','instalments')]:
         if name not in {i['name'] for i in sa.inspect(bind).get_indexes(table)}:op.create_index(name,table,[column])
+    route.create(bind=bind,checkfirst=True)
     with Session(bind=bind,join_transaction_mode='rollback_only') as db:
         for p in db.scalars(sa.select(Property).where(Property.published.is_(True),Property.archived.is_(False)).options(selectinload(Property.rooms))):
             sync(db,p)
         db.flush()
 
 def downgrade():
+    route.drop(bind=op.get_bind(),checkfirst=True)
     # Derived data only; no approved property facts are destroyed.
     for table,name in [('catalogue_property_index','ix_catalogue_property_index_locality_key'),('catalogue_candidate_index','ix_catalogue_candidate_index_instalments')]:
         op.drop_index(name,table_name=table)
