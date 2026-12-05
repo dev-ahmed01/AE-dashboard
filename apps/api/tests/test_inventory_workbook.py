@@ -53,12 +53,12 @@ def test_update_preview_apply_publication_and_duplicate(client):
 
 def test_withdrawal_is_immediate_and_conflicts_atomic(client):
     a=sign_in(client);batch,w=setup_inventory(client,a)
-    ws=w['Rooms'];ws['H2']='unavailable';ws['C3']=999
+    ws=w['Rooms'];ws['H2']='unavailable';ws['H3']='enquire';ws['C3']=999
     invalid=send(client,a,w).json()
     assert invalid['errors']
     assert not send(client,a,w,False,invalid['validation_digest']).json()['applied']
     assert client.post('/api/listing-search',json={'budget':250}).json()['total']==2
-    ws['C3']=ws['C2'].value
+    ws['C3']=ws['C2'].value;ws['H3']=None
     raw=raw_bytes(w)
     preview=send_bytes(client,a,raw).json()
     assert not preview['errors'],preview
