@@ -17,9 +17,15 @@ def readiness(p):
         'duration':any(c['duration'] for c in cs),
         'roomSize':any(c['size'] is not None for c in cs),
         'flatSize':any(c['flat_residents'] is not None for c in cs),
-        'occupancy':any(c['occupancy'] for c in cs),
+        'occupancy':any(c['occupancy'] or c.get('group') for c in cs),
+        'payment':any(c.get('instalments') is not None for c in cs),
+        'guarantor':any(c.get('guarantor') for c in cs),
+        'studentTypes':any(c.get('student_type') for c in cs),
+        'sharing':any(c.get('sharing') for c in cs),
+        'locality':bool(data['locality']),
+        'commute':bool(data['commutes']),
         'accessibility':any(c['features'] & {'step_free','wheelchair_accessible','adapted_bathroom'} for c in cs),
-        'houseRules':data['pets'] is not None,
+        'houseRules':data['pets'] is not None or data['guests'] is not None,
         'sort':bool(any(c['rate'] is not None for c in cs) or data['rating'] is not None),
     }
     rows=[]
