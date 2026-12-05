@@ -103,6 +103,7 @@ def _attribute_exists(kind,value):
 def _relations(s,today):
     p,c,lp,lr=prop.c,candidate.c,live_property.c,live_room.c
     conditions=[lp.published.is_(True),lp.archived.is_(False),lp.published_version==p.version]
+    if s.property_ids is not None:conditions.append(p.property_id.in_(s.property_ids))
     if s.city:conditions.append(p.city_key==key(s.city))
     if s.university:conditions.append(_attribute_exists('university',key(s.university)))
     if s.q:conditions.append(p.search_text.contains(key(s.q),autoescape=True))
