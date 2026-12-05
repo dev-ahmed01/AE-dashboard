@@ -32,8 +32,8 @@ def install(metadata):
         sa.Column('bills',sa.String(12),index=True),
         sa.Column('pets',sa.Boolean),
         sa.Column('guests',sa.Boolean),
-        sa.Column('locality',sa.String(240)),
-        sa.Column('locality_key',sa.String(240),index=True),
+        sa.Column('locality',sa.String(250)),
+        sa.Column('locality_key',sa.String(250),index=True),
         sa.Column('rating',sa.Numeric(3,1)),
         sa.Column('gallery',sa.JSON,nullable=False))
     candidate = sa.Table('catalogue_candidate_index',metadata,
