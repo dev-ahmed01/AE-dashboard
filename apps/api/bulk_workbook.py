@@ -53,7 +53,9 @@ def template():
         for col in ws.columns:ws.column_dimensions[col[0].column_letter].width=23
     out=io.BytesIO();w.save(out);return out.getvalue()
 
-def read(data):
+def read(data,schemas=None,required=None):
+    schemas=SCHEMAS if schemas is None else schemas
+    required={'Provider','Properties'} if required is None else required
     if not data or len(data)>MAX_BYTES:raise WorkbookError('Workbook must be 8 MB or smaller.')
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -64,9 +66,9 @@ def read(data):
     except WorkbookError:raise
     except Exception as e:raise WorkbookError('Invalid XLSX workbook.') from e
     try:
-        if set(w.sheetnames)-set(SCHEMAS)-{'Instructions'} or not {'Provider','Properties'}<=set(w.sheetnames):raise WorkbookError('Use the supplied workbook sheets.')
-        out={name:[] for name in SCHEMAS};total=0
-        for name,columns in SCHEMAS.items():
+        if set(w.sheetnames)-set(schemas)-{'Instructions'} or not required<=set(w.sheetnames):raise WorkbookError('Use the supplied workbook sheets.')
+        out={name:[] for name in schemas};total=0
+        for name,columns in schemas.items():
             if name not in w.sheetnames:continue
             ws=w[name]
             if ws.max_row and ws.max_row>MAX_ROWS+1:raise WorkbookError(name+': too many rows.')
