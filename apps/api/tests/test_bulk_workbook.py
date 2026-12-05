@@ -13,7 +13,7 @@ def workbook(count=1,broken=False):
     for i in range(count):
         pid=f'p-{i}'
         w['Properties'].append([pid,f'Workbook residence {i}','Kingston',None,'15 Test Street','KT1','Kingston University','A furnished student residence with dedicated study space.','Town Centre','All included','No','Yes'])
-        w['Rooms'].append([pid,'r-1','Classic studio','Studio',250,None,None,'available',date.today().isoformat(),None,20,'https://example.com/rates'])
+        w['Rooms'].append([pid,'r-1','Classic studio','Studio',250,None,None,'available',date.today().isoformat(),None,20,'https://example.com/rates','Private','Private',4,1,'No','Wheelchair accessible'])
         w['Tenancies'].append([pid,'r-1','t-1',51,start.isoformat(),(start+timedelta(weeks=51)).isoformat(),250,None,None,'Available'])
         w['Booking options'].append([pid,'r-1','t-1',4,'uk_required','postgraduate','mixed',True])
         w['Amenities'].append([pid,'Gym'])
@@ -44,7 +44,8 @@ def test_workbook_import_is_atomic_idempotent_and_uses_published_filters(client)
     p=client.get('/api/admin/properties',headers=a).json()[0]
     assert p['rooms'][0]['tenancies'][0]['booking_options'][0]['instalments']==4
     assert client.post(f'/api/admin/properties/{pid}/publish',headers=a).status_code==200
-    assert client.post('/api/listing-search',json={'instalments':4,'guarantor':'uk_required','amenities':['Gym']}).json()['total']==1
+    assert client.post('/api/listing-search',json={'instalments':4,'guarantor':'uk_required','amenities':['Gym'],'accessibility':['Wheelchair accessible']}).json()['total']==1
+    assert client.post('/api/admin/listing-imports/'+data['batch_id']+'/rollback',headers=a).status_code==409
     assert client.get('/api/admin/listing-imports',headers=a).json()[0]['count']==1
     assert client.get('/api/admin/listing-imports/'+data['batch_id'],headers=a).json()['rows'][0]['id']==pid
 
@@ -62,3 +63,25 @@ def test_1000_property_workbook_validates_all_links():
     assert provider=='provider-a' and len(records)==1000 and not errors,errors[:5]
     assert sum(len(p['rooms']) for p in records.values())==1000
     assert records['p-999']['rooms'][0]['tenancies'][0]['booking_options'][0]['instalments']==4
+
+
+def test_untouched_batch_rollback_removes_drafts_and_preserves_receipt(client):
+    a=sign_in(client);raw=workbook(2)
+    preview=upload(client,a,raw).json()
+    result=upload(client,a,raw,False,preview['validation_digest']).json()
+    assert result['created'],result
+    path='/api/admin/listing-imports/'+result['batch_id']
+    rollback=client.post(path+'/rollback',headers=a)
+    assert rollback.status_code==200,rollback.text
+    assert client.get('/api/admin/properties',headers=a).json()==[]
+    assert client.get(path,headers=a).json()['status']=='rolled_back'
+    assert upload(client,a,raw).json()['status']=='rolled_back'
+
+def test_formula_rejected_before_creation(client):
+    a=sign_in(client)
+    w=load_workbook(io.BytesIO(workbook()))
+    w['Properties']['B2']='=1+1'
+    out=io.BytesIO();w.save(out)
+    result=upload(client,a,out.getvalue())
+    assert result.status_code==422 and 'formulas' in result.json()['detail']
+    assert client.get('/api/admin/properties',headers=a).json()==[]
