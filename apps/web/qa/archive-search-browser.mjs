@@ -10,10 +10,12 @@ const headers={Authorization:'Bearer '+token};
 async function create(name,price,room_type){
  const draft=await api.post('/api/admin/properties',{headers,data:{name,city:'Archive QA City',address:'10 Example Road',country:'United Kingdom',
  description:'A fully furnished student residence with dedicated study and social spaces.',gallery:[{url:'https://images.example.com/approved.jpg',alt:'Residence'}],
- amenities:['Gym'],university:'Archive QA University',content_overrides:{'property.facts':JSON.stringify({bills:'All included'})}}});
+ landmarks:[{name:'Archive QA Campus',category:'Universities & colleges',detail:'12 minutes',commute_mode:'walk',commute_minutes:12,commute_checked_at:new Date().toISOString().slice(0,10),commute_source_url:'https://example.com/route'}],amenities:['Gym'],university:'Archive QA University',content_overrides:{'property.facts':JSON.stringify({bills:'All included',locality:'Town Centre',guests:'Yes'})}}});
  assert(draft.ok(),await draft.text());const p=await draft.json();
+ const start=new Date(Date.UTC(new Date().getUTCFullYear()+1,8,1)),end=new Date(start.getTime()+51*7*86400000);
+ const tenancies=room_type==='Studio'?[{weeks:51,start:start.toISOString().slice(0,10),end:end.toISOString().slice(0,10),weekly:price,availability:'Available',illustrative:false,booking_options:[{instalments:4,guarantor:'uk_required',student_types:['postgraduate'],sharing:'mixed',group_booking:true}]}]:[];
  const room=await api.post('/api/admin/properties/'+p.id+'/rooms',{headers,data:{name:room_type,room_type,price,currency:'GBP',price_period:'week',
- availability:'available',rate_checked_at:new Date().toISOString().slice(0,10),parent_edit_version:p.edit_version}});
+ tenancies,availability:'available',rate_checked_at:new Date().toISOString().slice(0,10),parent_edit_version:p.edit_version}});
  assert(room.ok(),await room.text());
  const pub=await api.post('/api/admin/properties/'+p.id+'/publish',{headers});
  assert(pub.ok(),await pub.text());return p;
@@ -42,6 +44,20 @@ try{
   await page.locator('#searchAmenities').selectOption('gym');
   await update(()=>page.locator('#searchApply').click());
   assert.equal(await page.locator('#cards .property').count(),2);
+  await page.locator('#searchMore').click();
+  await page.locator('#searchInstalments').selectOption('4');
+  await page.locator('#searchGuarantor').selectOption('no_uk_required');
+  await update(()=>page.locator('#searchApply').click());
+  assert.equal(await page.locator('#cards .property').count(),0);
+  await page.locator('#searchMore').click();
+  await page.locator('#searchGuarantor').selectOption('uk_required');
+  await page.locator('#searchCommuteDestination').selectOption('Archive QA City · Archive QA Campus');
+  await page.locator('#searchCommuteMode').selectOption('walk');
+  await page.locator('#searchCommuteMinutes').selectOption('15');
+  await update(()=>page.locator('#searchApply').click());
+  assert.equal(await page.locator('#cards .property').count(),1);
+  assert.equal(await page.locator('#cards .property h3').innerText(),'Archive QA Studio');
+  await update(()=>page.locator('#reset').click());
   await page.locator('#cards .property').first().locator('[data-save]').click();
   await update(()=>page.locator('#savedOnly').click());
   assert.equal(await page.locator('#cards .property').count(),1);
