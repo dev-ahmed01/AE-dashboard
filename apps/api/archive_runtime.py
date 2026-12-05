@@ -119,15 +119,24 @@ def _search_controls(soup, result, city):
     select(fields,'searchDuration','Tenancy duration',[('under_12','Under 12 weeks'),('12_25','12–25 weeks'),('26_39','26–39 weeks'),('40_44','40–44 weeks'),('45_52','45–52 weeks'),('over_52','Over 52 weeks')])
     select(fields,'searchSize','Minimum room size',[(v,str(v)+' m²') for v in (10,15,20,25,30)])
     select(fields,'searchResidents','Maximum residents sharing flat',[(v,str(v)) for v in (2,4,6,8)])
-    select(fields,'searchOccupancy','Occupancy',[('individual','Individual'),('couples','Couples')])
+    select(fields,'searchOccupancy','Occupancy',[('individual','Individual'),('couples','Couples'),('group','Group bookings')])
     select(fields,'searchAccessibility','Accessibility',[(v,AMENITY_ALIASES[v][0]) for v in sorted(counts['accessibility']) if v in AMENITY_ALIASES],True)
     select(fields,'searchPets','Pets permitted',[('true','Yes'),('false','No')])
     select(fields,'searchYear','Move-in year',[(v,str(v)) for v in range(date.today().year,date.today().year+4)])
-    _node(soup,dialog,'p','Only confirmed information is used. Some booking filters are not yet available.',**{'class':'ae-filter-note'})
+    select(fields,'searchInstalments','Payment instalments',[(v,str(v)) for v in range(1,7)])
+    select(fields,'searchGuarantor','Guarantor',[('no_uk_required','No UK guarantor required'),('international_accepted','International guarantor accepted'),('uk_required','UK guarantor required')])
+    select(fields,'searchStudentType','Student type',[(v,v.title()) for v in ('undergraduate','postgraduate','mature','exchange')])
+    select(fields,'searchSharing','Sharing preferences',[('female_only','Female-only'),('male_only','Male-only'),('mixed','Mixed flats')])
+    select(fields,'searchLocality','Locality',[(v,v) for v in counts['locality']])
+    select(fields,'searchGuests','Guests permitted',[('true','Yes'),('false','No')])
+    select(fields,'searchCommuteDestination','Commute destination',[(v,v) for v in counts['commute_destination']])
+    select(fields,'searchCommuteMode','Commute mode',[('walk','Walking'),('cycle','Cycling'),('transit','Public transport')])
+    select(fields,'searchCommuteMinutes','Maximum commute',[(v,str(v)+' minutes') for v in (10,15,20,30,45,60)])
+    _node(soup,dialog,'p','Only confirmed information is used. Select a destination, mode and time together for commute.',**{'class':'ae-filter-note'})
     actions=_node(soup,dialog,'div',None,**{'class':'ae-index-actions'})
     _node(soup,actions,'button','Cancel',type='button',id='searchCancel',**{'class':'outline'})
     _node(soup,actions,'button','Apply filters',type='button',id='searchApply',**{'class':'btn'})
-    for id,kind in (('searchUniversity','university'),('searchAmenities','amenities'),('searchAccessibility','accessibility'),('searchMonth','move_in_month'),('searchDuration','duration'),('searchOccupancy','occupancy'),('searchPets','pets')):
+    for id,kind in (('searchUniversity','university'),('searchAmenities','amenities'),('searchAccessibility','accessibility'),('searchMonth','move_in_month'),('searchDuration','duration'),('searchOccupancy','occupancy'),('searchPets','pets'),('searchInstalments','instalments'),('searchGuarantor','guarantor'),('searchStudentType','student_type'),('searchSharing','sharing'),('searchLocality','locality'),('searchGuests','guests'),('searchCommuteDestination','commute_destination')):
         for option in soup.select('#'+id+' option'):
             v=option.get('value','')
             if v:
