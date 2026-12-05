@@ -36,7 +36,13 @@ class SearchInput(BaseModel):
     duration: Literal['under_12','12_25','26_39','40_44','45_52','over_52'] | None = None
     min_room_size: Decimal | None = Field(default=None, ge=0, le=10000)
     max_flat_residents: int | None = Field(default=None, ge=1, le=100)
-    occupancy: Literal['individual','couples'] | None = None
+    occupancy: Literal['individual','couples','group'] | None = None
+    instalments: int | None = Field(default=None,ge=1,le=6)
+    guarantor: Literal['no_uk_required','international_accepted','uk_required'] | None = None
+    student_type: Literal['undergraduate','postgraduate','mature','exchange'] | None = None
+    sharing: Literal['female_only','male_only','mixed'] | None = None
+    locality: str = Field(default='',max_length=240)
+    guests: bool | None = None
     accessibility: list[str] = Field(default_factory=list, max_length=10)
     pets: bool | None = None
     sort: Literal['default','low','high','rated'] = 'default'
@@ -123,7 +129,7 @@ def _candidates(room, profile, today, index_mode=False):
     if not plans:
         start = _date(room.available_from)
         return [dict(common, tenancy_index=None, start=start if start and (index_mode or start >= today) else None,
-                     end=None, duration=None, rate=base_rate)]
+                     end=None, duration=None, rate=base_rate, instalments=None, guarantor=None, student_type=None, sharing=None, group=False)]
     result = []
     for i, plan in enumerate(plans):
         if not isinstance(plan, dict) or plan.get('illustrative') or key(plan.get('availability')) != 'available':
@@ -139,7 +145,14 @@ def _candidates(room, profile, today, index_mode=False):
             continue
         amount = plan.get('weekly' if room.price_period == 'week' else 'monthly')
         rate = (base_rate if amount is None else _amount(amount)) if fresh or index_mode else None
-        result.append(dict(common, tenancy_index=i, start=start, end=end, duration=duration_band(weeks), rate=rate))
+        # Each booking option is an independent combination, never a cross-product
+        # of instalments/guarantor/sharing across different payment options.
+        for option in plan.get('booking_options') or [{}]:
+            for student in option.get('student_types') or [None]:
+                result.append(dict(common, tenancy_index=i, start=start, end=end,
+                    duration=duration_band(weeks), rate=rate, instalments=option.get('instalments'),
+                    guarantor=option.get('guarantor') or None, student_type=student,
+                    sharing=option.get('sharing') or None, group=option.get('group_booking') is True))
     return result
 
 def project(p, today=None, index_mode=False):
@@ -171,7 +184,8 @@ def project(p, today=None, index_mode=False):
     return dict(id=p.id, name=p.name, slug=p.slug, city=p.city, country=p.country,
                 address=p.address, postcode=p.postcode, universities=universities,
                 amenities=amenities, bills={'All included':'all','Some included':'some','Not included':'none'}.get(f['bills']),
-                pets={'Yes':True,'No':False}.get(f['pets']), rating=rating,
+                pets={'Yes':True,'No':False}.get(f['pets']), guests={'Yes':True,'No':False}.get(f['guests']),
+                locality=(p.city+' · '+f['locality'].strip()) if f['locality'].strip() else None, rating=rating,
                 gallery=(p.gallery or [])[:8], candidates=candidates)
 
 def _room_match(c, s):
@@ -181,8 +195,13 @@ def _room_match(c, s):
         return False
     if s.max_flat_residents is not None and (c['flat_residents'] is None or c['flat_residents'] > s.max_flat_residents):
         return False
-    if s.occupancy and s.occupancy not in c['occupancy']:
+    if s.occupancy == 'group' and not c.get('group'):
         return False
+    if s.occupancy in ('individual','couples') and s.occupancy not in c['occupancy']:
+        return False
+    for field in ('instalments','guarantor','student_type','sharing'):
+        value=getattr(s,field)
+        if value is not None and c.get(field)!=value:return False
     if not (set(s.accessibility) | (set(s.amenities) & ROOM_AMENITIES)) <= c['features']:
         return False
     start = c['start']
@@ -199,12 +218,13 @@ def _room_match(c, s):
 def _room_requested(s):
     return any((s.room_type, s.min_room_size is not None, s.max_flat_residents is not None,
                 s.occupancy, s.accessibility, set(s.amenities) & ROOM_AMENITIES,
-                s.move_in_month, s.move_in_year, s.duration, s.budget is not None))
+                s.move_in_month, s.move_in_year, s.duration, s.budget is not None,
+                s.instalments is not None,s.guarantor,s.student_type,s.sharing))
 
 def search(projected, s):
     """Page distinct properties and count distinct current-result facets."""
     results = []
-    counters = {k:Counter() for k in ('city','university','room_type','amenities','bills','move_in_month','duration','accessibility','occupancy','pets')}
+    counters = {k:Counter() for k in ('city','university','room_type','amenities','bills','move_in_month','duration','accessibility','occupancy','pets','instalments','guarantor','student_type','sharing','locality','guests')}
     for p in projected:
         if s.property_ids is not None and p['id'] not in s.property_ids:
             continue
@@ -218,6 +238,8 @@ def search(projected, s):
             continue
         if s.pets is not None and p['pets'] is not s.pets:
             continue
+        if s.guests is not None and p.get('guests') is not s.guests:continue
+        if s.locality and key(p.get('locality'))!=key(s.locality):continue
         if not (set(s.amenities)-ROOM_AMENITIES) <= p['amenities']:
             continue
         matched = [c for c in p['candidates'] if _room_match(c,s)]
@@ -238,7 +260,11 @@ def search(projected, s):
             bills={p['bills']} if p['bills'] else set(),
             move_in_month={str(c['start'].month) for c in matched if c['start']},
             duration={c['duration'] for c in matched if c['duration']},
-            accessibility=room_features & ACCESSIBILITY,occupancy={v for c in matched for v in c['occupancy']},
+            accessibility=room_features & ACCESSIBILITY,occupancy={v for c in matched for v in c['occupancy']} | ({'group'} if any(c.get('group') for c in matched) else set()),
+            instalments={str(c['instalments']) for c in matched if c.get('instalments') is not None},
+            guarantor={c['guarantor'] for c in matched if c.get('guarantor')},student_type={c['student_type'] for c in matched if c.get('student_type')},
+            sharing={c['sharing'] for c in matched if c.get('sharing')},locality={p['locality']} if p.get('locality') else set(),
+            guests={str(p['guests']).lower()} if p.get('guests') is not None else set(),
             pets={str(p['pets']).lower()} if p['pets'] is not None else set()).items():
             counters[k].update(values)
     results.sort(key=lambda r:(key(r['name']),r['id']))
