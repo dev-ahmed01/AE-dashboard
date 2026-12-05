@@ -36,7 +36,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field, field_validator, ConfigDict
 from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, create_engine, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker, selectinload
 from sqlalchemy.pool import StaticPool
 from original_runtime import render_property
 from page_content import describe, valid_overrides, SECTIONS, FIELD_BY_KEY, valid_styles
@@ -45,6 +45,7 @@ from custom_canvas import valid_blocks
 from archive_runtime import render_archive, city_slug
 from latest_property_runtime import render_latest
 from pricing_binding import starting_rate
+from catalogue_search import SearchInput, project as project_search, search as search_catalogue
 from native_layout import ORDER as NATIVE_LAYOUT_ORDER,validate_layout
 from template_sample import template_sample, should_autofill_template, listing2_sample, should_prefill_listing2, listing2_photo, listing2_room_samples
 from editor_preview import render_draft, draft_values
@@ -869,6 +870,16 @@ def _archive_item(p):
     data['highlights']=list(p.highlights or [])
     data['bills_included']=f['bills']=='All included' or (not f['bills'] and any(str(v).strip().lower() in ('bills included','all bills included','utility bills included') for v in [*(p.highlights or []),*(p.amenities or [])]))
     return data
+
+@app.post('/api/listing-search')
+def public_listing_search(filters:SearchInput,db:Session=Depends(get_db)):
+    # Read approved snapshots only. selectinload avoids a room query per property.
+    rows=db.scalars(select(Property).where(Property.published.is_(True),Property.archived.is_(False))
+                    .options(selectinload(Property.rooms))).all()
+    approved=(published_property(p) for p in rows if isinstance(p.published_snapshot,dict))
+    result=search_catalogue((project_search(p) for p in approved if not p.is_demo),filters)
+    return Response(json.dumps(result,ensure_ascii=False),media_type='application/json',
+                    headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
 
 @app.get('/api/listing-catalogue')
 def public_listing_catalogue(db:Session=Depends(get_db)):
