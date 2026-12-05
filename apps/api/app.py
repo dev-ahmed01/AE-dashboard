@@ -47,6 +47,10 @@ from latest_property_runtime import render_latest
 from pricing_binding import starting_rate
 from catalogue_search import SearchInput
 import catalogue_index
+import bulk_workbook
+import bulk_import_store
+from catalogue_vocabulary import key as catalogue_key
+from sqlalchemy import insert, delete
 from catalogue_readiness import readiness as catalogue_readiness
 from native_layout import ORDER as NATIVE_LAYOUT_ORDER,validate_layout
 from template_sample import template_sample, should_autofill_template, listing2_sample, should_prefill_listing2, listing2_photo, listing2_room_samples
@@ -172,6 +176,7 @@ class Room(Base):
     property: Mapped[Property] = relationship(back_populates='rooms')
 
 CATALOGUE_INDEX_TABLES = catalogue_index.install(Base.metadata)
+BULK_IMPORT_TABLES = bulk_import_store.install(Base.metadata)
 
 class Enquiry(Base):
     __tablename__ = 'enquiries'
@@ -1249,6 +1254,86 @@ class BulkListingInput(BaseModel):
     copy_layout_id:int|None=Field(default=None,ge=1)
     preview:bool=True
 
+@app.get('/api/admin/listing-imports/template')
+def listing_import_template(user:User=Depends(require_admin)):
+    return Response(bulk_workbook.template(),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers={'Content-Disposition':'attachment; filename="accom-onboarding.xlsx"','Cache-Control':'no-store'})
+
+@app.get('/api/admin/listing-imports')
+def listing_import_history(user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    t=bulk_import_store.batch
+    rows=db.execute(select(t.c.id,t.c.provider_id,t.c.created_at,t.c.count,t.c.status).order_by(t.c.created_at.desc()).limit(100)).mappings()
+    return [dict(row) for row in rows]
+
+@app.get('/api/admin/listing-imports/{batch_id}')
+def listing_import_receipt(batch_id:str,user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    row=db.execute(select(bulk_import_store.batch).where(bulk_import_store.batch.c.id==batch_id)).mappings().first()
+    if not row:raise HTTPException(404,'Import batch not found')
+    return {'batch_id':row['id'],'provider_id':row['provider_id'],'status':row['status'],'rows':row['receipt'],'count':row['count']}
+
+@app.post('/api/admin/listing-imports/workbook')
+async def listing_import_workbook(file:UploadFile=File(...),preview:bool=Form(True),validation_digest:str=Form(''),
+    copy_layout_id:int|None=Form(None),user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    raw=await file.read(bulk_workbook.MAX_BYTES+1)
+    await file.close()
+    digest=hashlib.sha256(raw+b'\\0'+str(copy_layout_id or '').encode()).hexdigest()
+    if not preview and validation_digest!=digest:raise HTTPException(409,'Validate this exact workbook and layout before importing.')
+    batch=bulk_import_store.batch;identity=bulk_import_store.identity
+    existing_batch=db.execute(select(batch).where(batch.c.digest==digest)).mappings().first()
+    if existing_batch:
+        return {'count':existing_batch['count'],'rows':existing_batch['receipt'],'errors':[],
+            'created':True,'duplicate':True,'batch_id':existing_batch['id'],'status':existing_batch['status'],'validation_digest':digest}
+    source=db.get(Property,copy_layout_id) if copy_layout_id else None
+    if copy_layout_id and (not source or source.archived):raise HTTPException(404,'Source listing not found')
+    try:provider,prepared,errors=bulk_workbook.prepare(raw,PropertyInput,RoomInput,TenancyInput,BookingOption,slugify)
+    except ValueError as e:raise HTTPException(422,str(e))
+    provider=provider.casefold()
+    existing=db.execute(select(Property.name,Property.city,Property.country,Property.slug)).all()
+    names={(catalogue_key(r.name),catalogue_key(r.city),catalogue_key(r.country)) for r in existing}
+    slugs={r.slug for r in existing}
+    ext=set(db.scalars(select(identity.c.external_id).where(identity.c.provider_id==provider)))
+    identity_keys={}
+    for pid,record in prepared.items():
+        v=record['values'];name=(catalogue_key(v['name']),catalogue_key(v['city']),catalogue_key(v['country']))
+        def bad(message):
+            if len(errors)<200:errors.append({'sheet':'Properties','row':record['row'],'message':message})
+        if pid in ext:bad('Provider property ID already imported.')
+        if name in names:bad('Property name, city and country already exist.')
+        if v['slug'] in slugs:bad('URL slug already exists; use a distinct explicit slug for a different property.')
+        names.add(name);slugs.add(v['slug'])
+        identity_keys[pid]=hashlib.sha256(json.dumps(name,ensure_ascii=False).encode()).hexdigest()
+    rows=[{'external_id':pid,'name':p['values']['name'],'city':p['values']['city'],'slug':p['values']['slug'],
+           'rooms':len(p['rooms']),'tenancies':sum(len(r['tenancies']) for r in p['rooms']),
+           'amenities':len(p['values']['amenities']),'photos':len(p['values']['gallery'])} for pid,p in prepared.items()]
+    response={'count':len(rows),'rows':rows,'errors':errors,'created':False,'validation_digest':digest,
+        'provider_id':provider}
+    if preview or errors:return response
+    config=_cms_defaults(db);bid=str(uuid.uuid4())
+    try:
+        db.execute(insert(batch).values(id=bid,digest=digest,provider_id=provider,created_at=datetime.now(timezone.utc),
+            created_by=user.id,count=len(rows),status='created',receipt=[]))
+        for row,(pid,record) in zip(rows,prepared.items()):
+            values=_as_db(PropertyInput(**record['values']))
+            copy={**config['shared_copy'],'listing.clean_start':'1'}
+            if source:copy.update({k:v for k,v in (source.content_overrides or {}).items() if k in SHARED_COPY_KEYS})
+            values['content_overrides']={**copy,**values['content_overrides']}
+            values.update(visual_styles=dict(source.visual_styles or {}) if source else {},
+                section_order=list(source.section_order or NATIVE_LAYOUT_ORDER) if source else list(config['section_order']),
+                static_sections=[],published=False,is_demo=False,noindex=True)
+            p=Property(**values);db.add(p);db.flush()
+            for record_room in record['rooms']:
+                room_model=RoomInput(**{**record_room['values'],'tenancies':record_room['tenancies']})
+                room_values=_as_db(room_model)
+                db.add(Room(property_id=p.id,**room_values))
+            db.execute(insert(identity).values(provider_id=provider,external_id=pid,property_id=p.id,batch_id=bid,identity_key=identity_keys[pid]))
+            log(db,user,'property.draft.create',str(p.id))
+            row['id']=p.id
+        db.execute(update(batch).where(batch.c.id==bid).values(receipt=rows))
+        log(db,user,'listing.import.workbook',bid);db.commit()
+    except IntegrityError:
+        db.rollback();raise HTTPException(409,'A duplicate or concurrent import was detected. Validate again; no drafts were created.')
+    return {**response,'created':True,'batch_id':bid,'status':'created'}
+
 @app.post('/api/admin/properties/bulk-draft')
 def bulk_property_drafts(data:BulkListingInput,user:User=Depends(require_admin),db:Session=Depends(get_db)):
     """Validate an entire batch before writing; no existing listing is modified."""
@@ -1452,6 +1537,7 @@ def _delete_unlinked_property(db,p,user):
     binding=db.get(SharedBinding,p.id)
     if binding:db.delete(binding);db.flush()
     catalogue_index.clear(db,p.id)
+    db.execute(update(bulk_import_store.identity).where(bulk_import_store.identity.c.property_id==p.id).values(property_id=None))
     log(db,user,'property.delete',str(p.id))
     db.delete(p)
     db.flush()
