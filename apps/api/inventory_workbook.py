@@ -8,6 +8,7 @@ import bulk_workbook
 
 SCHEMAS={
  'Provider':('provider_id',),
+ 'Current inventory':('property_id','accom_room_id','property_name','room_name','current_price','current_currency','current_period','current_availability','current_checked'),
  'Rooms':('property_id','accom_room_id','property_version','room_version','price','currency','price_period','availability','rate_checked_at','available_from','source_url','tenancy_action'),
  'Tenancies':('property_id','accom_room_id','tenancy_id','weeks','start','end','weekly','monthly','academic_year','availability'),
  'Booking options':('property_id','accom_room_id','tenancy_id','instalments','guarantor','student_types','sharing','group_booking'),
@@ -25,7 +26,7 @@ def template(provider='',records=()):
         'Omitted rooms and properties remain unchanged. No new rooms or properties are created by this workbook.',
         'Dates YYYY-MM-DD. Use confirmed values and evidence URLs. No formulas, macros or external links.',
         'Admin applies updates after preview. Existing draft changes and stale edit versions block the entire batch.',
-        'Export includes room IDs for reference; enter only changed fields. Maximum 1,000 properties and 30,000 data rows.'
+        'Current inventory is read-only reference data. Edit only the Rooms, Tenancies and Booking options sheets. Maximum 1,000 properties and 30,000 data rows.'
     ):guide.append([line])
     guide.column_dimensions['A'].width=115
     for name,columns in SCHEMAS.items():
@@ -35,6 +36,7 @@ def template(provider='',records=()):
     if provider:w['Provider'].append([provider])
     for record in records:
         w['Rooms'].append([record.get(k) for k in SCHEMAS['Rooms']])
+        w['Current inventory'].append([record.get(k) for k in SCHEMAS['Current inventory']])
     # Text is literal, including values beginning with spreadsheet formula markers.
     for ws in w:
         for row in ws.iter_rows():
