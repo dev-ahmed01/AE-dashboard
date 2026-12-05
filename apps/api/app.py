@@ -36,7 +36,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field, field_validator, ConfigDict
 from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, create_engine, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker, selectinload
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 from sqlalchemy.pool import StaticPool
 from original_runtime import render_property
 from page_content import describe, valid_overrides, SECTIONS, FIELD_BY_KEY, valid_styles
@@ -45,7 +45,8 @@ from custom_canvas import valid_blocks
 from archive_runtime import render_archive, city_slug
 from latest_property_runtime import render_latest
 from pricing_binding import starting_rate
-from catalogue_search import SearchInput, project as project_search, search as search_catalogue
+from catalogue_search import SearchInput
+import catalogue_index
 from native_layout import ORDER as NATIVE_LAYOUT_ORDER,validate_layout
 from template_sample import template_sample, should_autofill_template, listing2_sample, should_prefill_listing2, listing2_photo, listing2_room_samples
 from editor_preview import render_draft, draft_values
@@ -168,6 +169,8 @@ class Room(Base):
     edit_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     property: Mapped[Property] = relationship(back_populates='rooms')
+
+CATALOGUE_INDEX_TABLES = catalogue_index.install(Base.metadata)
 
 class Enquiry(Base):
     __tablename__ = 'enquiries'
@@ -873,11 +876,10 @@ def _archive_item(p):
 
 @app.post('/api/listing-search')
 def public_listing_search(filters:SearchInput,db:Session=Depends(get_db)):
-    # Read approved snapshots only. selectinload avoids a room query per property.
-    rows=db.scalars(select(Property).where(Property.published.is_(True),Property.archived.is_(False))
-                    .options(selectinload(Property.rooms))).all()
-    approved=(published_property(p) for p in rows if isinstance(p.published_snapshot,dict))
-    result=search_catalogue((project_search(p) for p in approved if not p.is_demo),filters)
+    # One consistent read snapshot for page, totals and facet queries.
+    if db.get_bind().dialect.name == 'postgresql':
+        db.connection(execution_options={'isolation_level':'REPEATABLE READ'})
+    result=catalogue_index.search_sql(db,filters)
     return Response(json.dumps(result,ensure_ascii=False),media_type='application/json',
                     headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
 
@@ -1360,6 +1362,7 @@ def publish_property(id:int,user:User=Depends(require_manager),db:Session=Depend
     _require_publish_ready(p,db)
     p.published=True;p.edit_version+=1;p.verified_at=datetime.now(timezone.utc)
     p.published_snapshot=capture_property_snapshot(p);p.published_version=p.edit_version
+    db.flush();catalogue_index.sync(db,p)
     log(db,user,'property.publish',str(id));db.commit();return prop_json(p,True,staff=True)
 
 @app.post('/api/admin/properties/{id}/archive')
@@ -1368,6 +1371,7 @@ def archive_property(id:int,user:User=Depends(require_manager),db:Session=Depend
     if not p:raise HTTPException(404,'Page not found')
     p.archived=True;p.published=False;p.edit_version+=1
     p.published_snapshot=None;p.published_version=None
+    catalogue_index.clear(db,p.id)
     log(db,user,'property.archive',str(id));db.commit();return prop_json(p,True,staff=True)
 
 @app.post('/api/admin/properties/{id}/restore')
@@ -1377,6 +1381,7 @@ def restore_property(id:int,user:User=Depends(require_manager),db:Session=Depend
     if not p.archived:raise HTTPException(409,'Only archived properties can be restored')
     p.archived=False;p.published=False;p.edit_version+=1
     p.published_snapshot=None;p.published_version=None
+    catalogue_index.clear(db,p.id)
     log(db,user,'property.restore',str(id));db.commit();return prop_json(p,True,staff=True)
 
 _RESET_EVENT='cms.listing_draft_reset.20261129'
@@ -1390,6 +1395,7 @@ def _delete_unlinked_property(db,p,user):
     # Delete dependent rows before the parent, including production FK constraints.
     binding=db.get(SharedBinding,p.id)
     if binding:db.delete(binding);db.flush()
+    catalogue_index.clear(db,p.id)
     log(db,user,'property.delete',str(p.id))
     db.delete(p)
     db.flush()
