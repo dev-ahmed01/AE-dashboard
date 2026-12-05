@@ -13,7 +13,7 @@ def test_indexed_archive_controls_cards_and_readiness(client):
     readiness=client.get(path+'/filter-readiness',headers=a).json()
     assert readiness['publication']=='draft'
     assert readiness['unmapped_amenities']==['Custom amenity']
-    assert next(f for f in readiness['filters'] if f['key']=='payment')['status']=='needs_structured_field'
+    assert next(f for f in readiness['filters'] if f['key']=='payment')['status']=='not_confirmed'
     assert client.post('/api/listing-search/cards',json={}).json()['total']==0
     assert client.post(path+'/publish',headers=a).status_code==200
     page=client.get('/listings')
