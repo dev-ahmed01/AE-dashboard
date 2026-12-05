@@ -600,6 +600,14 @@ try {
   await page.getByRole('button',{name:'Validate workbook',exact:true}).click();
   await page.getByText('Provider requires exactly one row.',{exact:true}).waitFor({timeout:20000});
   assert(await page.getByRole('button',{name:'Create drafts',exact:true}).isDisabled());
+  await page.getByRole('button',{name:'Update inventory',exact:true}).click();
+  const inventoryWorkspace=page.getByRole('region',{name:'Offline inventory updates'});
+  await inventoryWorkspace.getByRole('heading',{name:'Update existing inventory'}).waitFor();
+  assert(await inventoryWorkspace.getByRole('button',{name:'Apply updates',exact:true}).isDisabled());
+  assert(await inventoryWorkspace.getByRole('button',{name:'Validate updates',exact:true}).isDisabled());
+  await inventoryWorkspace.getByRole('button',{name:'Update history',exact:true}).click();
+  await inventoryWorkspace.getByRole('columnheader',{name:'Provider',exact:true}).waitFor();
+  await page.screenshot({path:'qa/evidence/inventory-update-workspace.png'});
   await page.getByRole('button',{name:'Simple CSV',exact:true}).click();
   await page.getByRole('textbox',{name:'CSV data'}).fill('name,city\\nBulk QA North,Birmingham\\nBulk QA South,London'.replaceAll('\\n','\n'));
   await page.getByRole('button',{name:'Validate CSV'}).click();
