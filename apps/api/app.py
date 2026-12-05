@@ -1267,8 +1267,8 @@ def inventory_template(provider_id:str='',offset:int=Query(0,ge=0),user:User=Dep
     if provider_id:
         provider_id=provider_id.casefold()
         ids=select(i.c.property_id).join(Property,Property.id==i.c.property_id).where(i.c.provider_id==provider_id,Property.archived.is_(False)).order_by(i.c.external_id).offset(offset).limit(1000).subquery()
-        for ext,p,r in db.execute(select(i.c.external_id,Property,Room).join(Property,Property.id==i.c.property_id).join(Room,Room.property_id==Property.id).where(i.c.provider_id==provider_id,Property.id.in_(select(ids.c.property_id))).order_by(i.c.external_id,Room.id).limit(30000)):
-            records.append(dict(property_id=ext,accom_room_id=r.id,property_version=p.edit_version,room_version=r.edit_version))
+        for ext,p,r in db.execute(select(i.c.external_id,Property,Room).select_from(i).join(Property,Property.id==i.c.property_id).join(Room,Room.property_id==Property.id).where(i.c.provider_id==provider_id,Property.id.in_(select(ids.c.property_id))).order_by(i.c.external_id,Room.id).limit(30000)):
+            records.append(dict(property_id=ext,accom_room_id=r.id,property_version=p.edit_version,room_version=r.edit_version,property_name=p.name,room_name=r.name,current_price=float(r.price) if r.price is not None else None,current_currency=r.currency,current_period=r.price_period,current_availability=r.availability,current_checked=r.rate_checked_at.isoformat() if r.rate_checked_at else None))
     return Response(inventory_workbook.template(provider_id,records),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         headers={'Content-Disposition':'attachment; filename="accom-inventory-update.xlsx"','Cache-Control':'no-store'})
 
@@ -1316,6 +1316,8 @@ def inventory_update_workbook(file:UploadFile=File(...),preview:bool=Form(True),
         if p.edit_version!=entry['property_version'] or r.edit_version!=entry['room_version']:bad('Inventory changed; export a fresh workbook.');continue
         if p.published and p.published_version!=p.edit_version:bad('Resolve existing unpublished changes before updating this property.');continue
         patch=dict(entry['patch'])
+        if any(k in patch and patch[k]!=getattr(r,k) for k in ('currency','price_period')) and ('price' not in patch or patch['price'] is None or (r.tenancies and entry['action']=='keep')):
+            bad('Changing currency or price period requires an explicit new rate and replacement or clearing of existing tenancies.');continue
         if entry['action']!='keep':patch['tenancies']=entry['tenancies']
         before=room_json(r)
         # Compare normalized typed data, preserving every unrelated editor field.
