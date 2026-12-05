@@ -11,7 +11,7 @@ from catalogue_search import project, _room_requested, ROOM_AMENITIES, ACCESSIBI
 from catalogue_vocabulary import key
 
 FEATURES = tuple(sorted(ROOM_AMENITIES))
-FACETS = ('city','university','room_type','amenities','bills','move_in_month','duration','accessibility','occupancy','pets')
+FACETS = ('city','university','room_type','amenities','bills','move_in_month','duration','accessibility','occupancy','pets','instalments','guarantor','student_type','sharing','locality','guests')
 
 def install(metadata):
     global prop, candidate, facet, live_property, live_room
@@ -31,6 +31,9 @@ def install(metadata):
         sa.Column('search_text',sa.Text,nullable=False),
         sa.Column('bills',sa.String(12),index=True),
         sa.Column('pets',sa.Boolean),
+        sa.Column('guests',sa.Boolean),
+        sa.Column('locality',sa.String(240)),
+        sa.Column('locality_key',sa.String(240),index=True),
         sa.Column('rating',sa.Numeric(3,1)),
         sa.Column('gallery',sa.JSON,nullable=False))
     candidate = sa.Table('catalogue_candidate_index',metadata,
@@ -43,6 +46,11 @@ def install(metadata):
         sa.Column('flat_residents',sa.Integer),
         sa.Column('individual',sa.Boolean,nullable=False),
         sa.Column('couples',sa.Boolean,nullable=False),
+        sa.Column('group_booking',sa.Boolean,nullable=False,server_default=sa.false()),
+        sa.Column('instalments',sa.Integer,index=True),
+        sa.Column('guarantor',sa.String(40)),
+        sa.Column('student_type',sa.String(30)),
+        sa.Column('sharing',sa.String(30)),
         *(sa.Column(f,sa.Boolean,nullable=False) for f in FEATURES),
         sa.Column('currency',sa.String(3),nullable=False),
         sa.Column('period',sa.String(12),nullable=False),
@@ -83,15 +91,15 @@ def sync(db, p):
         city=record['city'],city_key=key(record['city']),country=record['country'] or '',
         address=record['address'] or '',postcode=record['postcode'] or '',
         search_text=key(' '.join(str(v or '') for v in (record['name'],record['city'],record['address'],record['postcode'],*record['universities'].values()))),
-        bills=record['bills'],pets=record['pets'],rating=record['rating'],gallery=record['gallery']))
+        bills=record['bills'],pets=record['pets'],guests=record['guests'],locality=record['locality'],locality_key=key(record['locality']) or None,rating=record['rating'],gallery=record['gallery']))
     attributes=[dict(property_id=p.id,kind='university',value=k,label=v) for k,v in record['universities'].items()]
     attributes.extend(dict(property_id=p.id,kind='amenities',value=v,label=v) for v in sorted(record['amenities']))
     if attributes:
         db.execute(sa.insert(facet),attributes)
     rows=[]
     for c in record['candidates']:
-        rows.append(dict(property_id=p.id,**{k:c[k] for k in ('room_id','tenancy_index','room_type','size','flat_residents','currency','period','rate','checked','start','end','duration')},
-            individual='individual' in c['occupancy'],couples='couples' in c['occupancy'],
+        rows.append(dict(property_id=p.id,**{k:c[k] for k in ('room_id','tenancy_index','room_type','size','flat_residents','currency','period','rate','checked','start','end','duration','instalments','guarantor','student_type','sharing')},
+            individual='individual' in c['occupancy'],couples='couples' in c['occupancy'],group_booking=c['group'],
             **{f:f in c['features'] for f in FEATURES}))
     if rows:
         db.execute(sa.insert(candidate),rows)
@@ -109,6 +117,8 @@ def _relations(s,today):
     if s.q:conditions.append(p.search_text.contains(key(s.q),autoescape=True))
     if s.bills:conditions.append(p.bills==s.bills)
     if s.pets is not None:conditions.append(p.pets.is_(s.pets))
+    if s.guests is not None:conditions.append(p.guests.is_(s.guests))
+    if s.locality:conditions.append(p.locality_key==key(s.locality))
     for a in set(s.amenities)-ROOM_AMENITIES:
         conditions.append(_attribute_exists('amenities',a))
     eligible=sa.select(p.property_id).select_from(prop.join(live_property,lp.id==p.property_id)).where(*conditions).cte('eligible_properties')
@@ -120,14 +130,17 @@ def _relations(s,today):
     if s.room_type:filters.append(c.room_type==s.room_type)
     if s.min_room_size is not None:filters.append(c.size>=s.min_room_size)
     if s.max_flat_residents is not None:filters.append(c.flat_residents<=s.max_flat_residents)
-    if s.occupancy:filters.append(c[s.occupancy].is_(True))
+    if s.occupancy:filters.append(c['group_booking' if s.occupancy=='group' else s.occupancy].is_(True))
+    for field in ('instalments','guarantor','student_type','sharing'):
+        value=getattr(s,field)
+        if value is not None:filters.append(c[field]==value)
     for a in set(s.accessibility)|(set(s.amenities)&ROOM_AMENITIES):
         filters.append(c[a].is_(True))
     if s.move_in_month is not None:filters.append(sa.extract('month',start)==s.move_in_month)
     if s.move_in_year is not None:filters.append(sa.extract('year',start)==s.move_in_year)
     if s.duration:filters.append(c.duration==s.duration)
     if s.budget is not None:filters.extend([fresh,c.rate<=s.budget])
-    matched=sa.select(c.property_id,c.room_id,c.room_type,c.duration,c.individual,c.couples,
+    matched=sa.select(c.property_id,c.room_id,c.room_type,c.duration,c.individual,c.couples,c.group_booking,c.instalments,c.guarantor,c.student_type,c.sharing,
         *(c[f] for f in FEATURES),start.label('start'),rate.label('rate')).select_from(
         candidate.join(eligible,eligible.c.property_id==c.property_id).join(live_room,sa.and_(lr.id==c.room_id,lr.property_id==c.property_id))
         ).where(*filters).cte('matched_candidates')
@@ -145,12 +158,16 @@ def _counts(db,matched,qualified):
         return statement.where(where) if where is not None else statement
     parts=[rows('city',p.city,q.property_id,properties,p.city!=''),
         rows('bills',p.bills,q.property_id,properties),
+        rows('locality',p.locality,q.property_id,properties),
+        rows('guests',sa.case((p.guests.is_(True),'true'),(p.guests.is_(False),'false'),else_=None),q.property_id,properties),
+        *(rows(v,m[v],m.property_id,matched) for v in ('instalments','guarantor','student_type','sharing')),
         rows('pets',sa.case((p.pets.is_(True),'true'),(p.pets.is_(False),'false'),else_=None),q.property_id,properties),
         rows('university',f.label,q.property_id,attrs,f.kind=='university'),
         rows('amenities',f.value,q.property_id,attrs,f.kind=='amenities'),
         rows('room_type',m.room_type,m.property_id,matched),
         rows('duration',m.duration,m.property_id,matched),
         rows('move_in_month',sa.cast(sa.extract('month',m.start),sa.Integer),m.property_id,matched)]
+    parts.append(rows('occupancy',sa.literal('group'),m.property_id,matched,m.group_booking.is_(True)))
     for v in ('individual','couples'):
         parts.append(rows('occupancy',sa.literal(v),m.property_id,matched,m[v].is_(True)))
     for v in FEATURES:
