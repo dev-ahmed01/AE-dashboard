@@ -534,6 +534,10 @@ class LandmarkInput(BaseModel):
     category: str = Field(default='Other',max_length=100)
     icon: str | None = Field(default=None,max_length=40)
     directions_url: str = Field(default='',max_length=2048,pattern=r"^(?:https://[^\s<>\x22\x27]+)?$")
+    commute_mode: Literal['','walk','cycle','transit'] = ''
+    commute_minutes: int | None = Field(default=None,ge=1,le=600)
+    commute_checked_at: date | None = None
+    commute_source_url: str = Field(default='',max_length=2048,pattern=r"^(?:https://[^\s<>\x22\x27]+)?$")
 class OfferInput(BaseModel):
     title: str = Field(min_length=2,max_length=200)
     description: str = Field(min_length=2,max_length=2500)
@@ -1048,7 +1052,7 @@ def _as_db(model):
     if isinstance(model,PropertyInput):
         data['offers']=[o.model_dump(mode='json',exclude_none=True) for o in model.offers]
         for key in ('policies','payment_policies','faq','landmarks'):
-            data[key]=[o.model_dump(exclude_none=True) for o in getattr(model,key)]
+            data[key]=[o.model_dump(mode='json',exclude_none=True) for o in getattr(model,key)]
     if isinstance(model,RoomInput):data['tenancies']=[t.model_dump(mode='json') for t in model.tenancies]
     return data
 
