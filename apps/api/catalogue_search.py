@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 import json
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from catalogue_vocabulary import key, room_type, amenity_id, normalize_amenities
 from property_facts import facts, room_facts
 
@@ -43,11 +43,20 @@ class SearchInput(BaseModel):
     sharing: Literal['female_only','male_only','mixed'] | None = None
     locality: str = Field(default='',max_length=240)
     guests: bool | None = None
+    commute_destination: str = Field(default='',max_length=340)
+    commute_mode: Literal['walk','cycle','transit'] | None = None
+    commute_max_minutes: int | None = Field(default=None,ge=1,le=600)
     accessibility: list[str] = Field(default_factory=list, max_length=10)
     pets: bool | None = None
     sort: Literal['default','low','high','rated'] = 'default'
     page: int = Field(default=1, ge=1, le=100000)
     page_size: int = Field(default=24, ge=1, le=100)
+
+    @model_validator(mode='after')
+    def complete_commute(self):
+        if any((self.commute_destination,self.commute_mode,self.commute_max_minutes)) and not all((self.commute_destination.strip(),self.commute_mode,self.commute_max_minutes)):
+            raise ValueError('Commute requires destination, mode and maximum minutes')
+        return self
 
     @field_validator('room_type')
     @classmethod
@@ -175,6 +184,16 @@ def project(p, today=None, index_mode=False):
             label = item.get('name')
             if key(label):
                 universities.setdefault(key(label), label.strip())
+    commutes=[]
+    for item in p.landmarks or []:
+        if not isinstance(item,dict) or not key(item.get('name')):continue
+        mode=item.get('commute_mode')
+        minutes=_positive_int(item.get('commute_minutes'))
+        checked=_date(item.get('commute_checked_at'))
+        source=item.get('commute_source_url') or ''
+        if mode not in ('walk','cycle','transit') or not minutes or minutes>600 or not checked or not source.startswith('https://'):continue
+        if not index_mode and not today-timedelta(days=180)<=checked<=today:continue
+        commutes.append(dict(destination=p.city+' · '+item['name'].strip(),mode=mode,minutes=minutes,checked=checked,source=source))
     candidates = []
     for r in p.rooms:
         candidates.extend(_candidates(r, room_facts(p.content_overrides,r.id), today, index_mode=index_mode))
@@ -186,7 +205,7 @@ def project(p, today=None, index_mode=False):
                 amenities=amenities, bills={'All included':'all','Some included':'some','Not included':'none'}.get(f['bills']),
                 pets={'Yes':True,'No':False}.get(f['pets']), guests={'Yes':True,'No':False}.get(f['guests']),
                 locality=(p.city+' · '+f['locality'].strip()) if f['locality'].strip() else None, rating=rating,
-                gallery=(p.gallery or [])[:8], candidates=candidates)
+                gallery=(p.gallery or [])[:8], candidates=candidates,commutes=commutes)
 
 def _room_match(c, s):
     if s.room_type and c['room_type'] != s.room_type:
@@ -224,7 +243,7 @@ def _room_requested(s):
 def search(projected, s):
     """Page distinct properties and count distinct current-result facets."""
     results = []
-    counters = {k:Counter() for k in ('city','university','room_type','amenities','bills','move_in_month','duration','accessibility','occupancy','pets','instalments','guarantor','student_type','sharing','locality','guests')}
+    counters = {k:Counter() for k in ('city','university','room_type','amenities','bills','move_in_month','duration','accessibility','occupancy','pets','instalments','guarantor','student_type','sharing','locality','guests','commute_destination')}
     for p in projected:
         if s.property_ids is not None and p['id'] not in s.property_ids:
             continue
@@ -240,6 +259,7 @@ def search(projected, s):
             continue
         if s.guests is not None and p.get('guests') is not s.guests:continue
         if s.locality and key(p.get('locality'))!=key(s.locality):continue
+        if s.commute_destination and not any(key(v['destination'])==key(s.commute_destination) and v['mode']==s.commute_mode and v['minutes']<=s.commute_max_minutes for v in p.get('commutes',[])):continue
         if not (set(s.amenities)-ROOM_AMENITIES) <= p['amenities']:
             continue
         matched = [c for c in p['candidates'] if _room_match(c,s)]
@@ -265,6 +285,7 @@ def search(projected, s):
             guarantor={c['guarantor'] for c in matched if c.get('guarantor')},student_type={c['student_type'] for c in matched if c.get('student_type')},
             sharing={c['sharing'] for c in matched if c.get('sharing')},locality={p['locality']} if p.get('locality') else set(),
             guests={str(p['guests']).lower()} if p.get('guests') is not None else set(),
+            commute_destination={v['destination'] for v in p.get('commutes',[])},
             pets={str(p['pets']).lower()} if p['pets'] is not None else set()).items():
             counters[k].update(values)
     results.sort(key=lambda r:(key(r['name']),r['id']))
