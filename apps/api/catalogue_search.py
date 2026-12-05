@@ -22,6 +22,7 @@ DURATIONS = ('under_12', '12_25', '26_39', '40_44', '45_52', 'over_52')
 class SearchInput(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
     q: str = Field(default='', max_length=200)
+    property_ids: list[int] | None = Field(default=None, max_length=500)
     city: str = Field(default='', max_length=120)
     university: str = Field(default='', max_length=200)
     room_type: str | None = None
@@ -205,6 +206,8 @@ def search(projected, s):
     results = []
     counters = {k:Counter() for k in ('city','university','room_type','amenities','bills','move_in_month','duration','accessibility','occupancy','pets')}
     for p in projected:
+        if s.property_ids is not None and p['id'] not in s.property_ids:
+            continue
         if s.city and key(p['city']) != key(s.city):
             continue
         if s.university and key(s.university) not in p['universities']:
