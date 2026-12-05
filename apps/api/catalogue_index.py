@@ -11,10 +11,10 @@ from catalogue_search import project, _room_requested, ROOM_AMENITIES, ACCESSIBI
 from catalogue_vocabulary import key
 
 FEATURES = tuple(sorted(ROOM_AMENITIES))
-FACETS = ('city','university','room_type','amenities','bills','move_in_month','duration','accessibility','occupancy','pets','instalments','guarantor','student_type','sharing','locality','guests')
+FACETS = ('city','university','room_type','amenities','bills','move_in_month','duration','accessibility','occupancy','pets','instalments','guarantor','student_type','sharing','locality','guests','commute_destination')
 
 def install(metadata):
-    global prop, candidate, facet, live_property, live_room
+    global prop, candidate, facet, route, live_property, live_room
     live_property = metadata.tables['properties']
     live_room = metadata.tables['rooms']
     prop = sa.Table('catalogue_property_index', metadata,
@@ -67,10 +67,19 @@ def install(metadata):
         sa.Column('value',sa.String(240),primary_key=True),
         sa.Column('label',sa.String(240),nullable=False),
         sa.Index('ix_catalogue_facet_lookup','kind','value','property_id'))
-    return (prop,candidate,facet)
+    route=sa.Table('catalogue_commute_index',metadata,
+        sa.Column('id',sa.Integer,primary_key=True),
+        sa.Column('property_id',sa.Integer,sa.ForeignKey('catalogue_property_index.property_id',ondelete='CASCADE'),nullable=False,index=True),
+        sa.Column('destination',sa.String(340),nullable=False),
+        sa.Column('destination_key',sa.String(340),nullable=False),
+        sa.Column('mode',sa.String(12),nullable=False),
+        sa.Column('minutes',sa.Integer,nullable=False),
+        sa.Column('checked',sa.Date,nullable=False),
+        sa.Index('ix_catalogue_commute_lookup','destination_key','mode','minutes'))
+    return (prop,candidate,facet,route)
 
 def clear(db, property_id):
-    for table in (facet,candidate,prop):
+    for table in (route,facet,candidate,prop):
         db.execute(sa.delete(table).where(table.c.property_id==property_id))
 
 def sync(db, p):
@@ -96,6 +105,8 @@ def sync(db, p):
     attributes.extend(dict(property_id=p.id,kind='amenities',value=v,label=v) for v in sorted(record['amenities']))
     if attributes:
         db.execute(sa.insert(facet),attributes)
+    if record['commutes']:
+        db.execute(sa.insert(route),[dict(property_id=p.id,destination=v['destination'],destination_key=key(v['destination']),mode=v['mode'],minutes=v['minutes'],checked=v['checked']) for v in record['commutes']])
     rows=[]
     for c in record['candidates']:
         rows.append(dict(property_id=p.id,**{k:c[k] for k in ('room_id','tenancy_index','room_type','size','flat_residents','currency','period','rate','checked','start','end','duration','instalments','guarantor','student_type','sharing')},
@@ -119,6 +130,7 @@ def _relations(s,today):
     if s.pets is not None:conditions.append(p.pets.is_(s.pets))
     if s.guests is not None:conditions.append(p.guests.is_(s.guests))
     if s.locality:conditions.append(p.locality_key==key(s.locality))
+    if s.commute_destination:conditions.append(sa.exists(sa.select(1).select_from(route).where(route.c.property_id==p.property_id,route.c.destination_key==key(s.commute_destination),route.c.mode==s.commute_mode,route.c.minutes<=s.commute_max_minutes,route.c.checked>=today-timedelta(days=180),route.c.checked<=today)))
     for a in set(s.amenities)-ROOM_AMENITIES:
         conditions.append(_attribute_exists('amenities',a))
     eligible=sa.select(p.property_id).select_from(prop.join(live_property,lp.id==p.property_id)).where(*conditions).cte('eligible_properties')
@@ -149,16 +161,18 @@ def _relations(s,today):
         eligible.join(prices,eligible.c.property_id==prices.c.property_id,isouter=not _room_requested(s))).cte('qualified_properties')
     return matched,qualified
 
-def _counts(db,matched,qualified):
+def _counts(db,matched,qualified,today):
     m,q,p,f=matched.c,qualified.c,prop.c,facet.c
     properties=qualified.join(prop,p.property_id==q.property_id)
     attrs=qualified.join(facet,f.property_id==q.property_id)
+    routes=qualified.join(route,route.c.property_id==q.property_id)
     def rows(kind,value,pid,source,where=None):
         statement=sa.select(sa.literal(kind).label('kind'),sa.cast(value,sa.String).label('value'),pid.label('pid')).select_from(source).where(value.is_not(None))
         return statement.where(where) if where is not None else statement
     parts=[rows('city',p.city,q.property_id,properties,p.city!=''),
         rows('bills',p.bills,q.property_id,properties),
         rows('locality',p.locality,q.property_id,properties),
+        rows('commute_destination',route.c.destination,q.property_id,routes,sa.and_(route.c.checked>=today-timedelta(days=180),route.c.checked<=today)),
         rows('guests',sa.case((p.guests.is_(True),'true'),(p.guests.is_(False),'false'),else_=None),q.property_id,properties),
         *(rows(v,m[v],m.property_id,matched) for v in ('instalments','guarantor','student_type','sharing')),
         rows('pets',sa.case((p.pets.is_(True),'true'),(p.pets.is_(False),'false'),else_=None),q.property_id,properties),
@@ -213,4 +227,4 @@ def search_sql(db,s,today=None):
             currency=s.currency,price_period=s.period,rating=float(r['rating']) if r['rating'] is not None else None,
             matching_room_ids=sorted(rooms[i])))
     return dict(items=items,total=total,page=s.page,page_size=s.page_size,total_pages=(total+s.page_size-1)//s.page_size,
-        facets=_counts(db,matched,qualified),facet_semantics='current_matching_properties')
+        facets=_counts(db,matched,qualified,today),facet_semantics='current_matching_properties')
