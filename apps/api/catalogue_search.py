@@ -101,12 +101,12 @@ def duration_band(weeks):
         return None
     return DURATIONS[0 if weeks < 12 else 1 if weeks <= 25 else 2 if weeks <= 39 else 3 if weeks <= 44 else 4 if weeks <= 52 else 5]
 
-def _candidates(room, profile, today):
+def _candidates(room, profile, today, index_mode=False):
     if not room.active or room.availability != 'available':
         return []
     checked = _date(room.rate_checked_at)
     fresh = checked is not None and today-timedelta(days=30) <= checked <= today
-    base_rate = _amount(room.price) if fresh else None
+    base_rate = _amount(room.price) if fresh or index_mode else None
     room_features = set(normalize_amenities(_list(profile.get('accessibility_features')))['ids']) & ACCESSIBILITY
     if key(room.bathroom) == 'private' or profile.get('bathroom_arrangement') in ('Private ensuite','Private separate bathroom'):
         room_features.add('private_bathrooms')
@@ -117,12 +117,12 @@ def _candidates(room, profile, today):
         occupancy.add('couples')
     common = dict(room_id=room.id, room_type=room_type(room.room_type), size=_amount(room.size_sqm),
                   flat_residents=_positive_int(profile.get('cluster_size')), occupancy=occupancy,
-                  features=room_features, currency=room.currency, period=room.price_period)
+                  features=room_features, currency=room.currency, period=room.price_period, checked=checked)
     plans = room.tenancies or []
     if not plans:
         start = _date(room.available_from)
-        return [dict(common, tenancy_index=None, start=start if start and start >= today else None,
-                     duration=None, rate=base_rate)]
+        return [dict(common, tenancy_index=None, start=start if start and (index_mode or start >= today) else None,
+                     end=None, duration=None, rate=base_rate)]
     result = []
     for i, plan in enumerate(plans):
         if not isinstance(plan, dict) or plan.get('illustrative') or key(plan.get('availability')) != 'available':
@@ -130,18 +130,18 @@ def _candidates(room, profile, today):
         start, end = _date(plan.get('start')), _date(plan.get('end'))
         if (plan.get('start') and start is None) or (plan.get('end') and end is None):
             continue
-        if (start and start < today) or (end and end <= today) or (start and end and end <= start):
+        if (not index_mode and ((start and start < today) or (end and end <= today))) or (start and end and end <= start):
             continue
         weeks = _positive_int(plan.get('weeks'))
         if start and end and weeks and (end-start).days != weeks*7:
             # Contradictory dates must not qualify for date/duration filters.
             continue
         amount = plan.get('weekly' if room.price_period == 'week' else 'monthly')
-        rate = (base_rate if amount is None else _amount(amount)) if fresh else None
-        result.append(dict(common, tenancy_index=i, start=start, duration=duration_band(weeks), rate=rate))
+        rate = (base_rate if amount is None else _amount(amount)) if fresh or index_mode else None
+        result.append(dict(common, tenancy_index=i, start=start, end=end, duration=duration_band(weeks), rate=rate))
     return result
 
-def project(p, today=None):
+def project(p, today=None, index_mode=False):
     """Input is an approved published_property snapshot, not a mutable ORM draft."""
     today = today or date.today()
     f = facts(p.content_overrides)
@@ -163,7 +163,7 @@ def project(p, today=None):
                 universities.setdefault(key(label), label.strip())
     candidates = []
     for r in p.rooms:
-        candidates.extend(_candidates(r, room_facts(p.content_overrides,r.id), today))
+        candidates.extend(_candidates(r, room_facts(p.content_overrides,r.id), today, index_mode=index_mode))
     rating = _amount(p.review_score) if p.review_source_url else None
     if rating is not None and rating > 5:
         rating = None
