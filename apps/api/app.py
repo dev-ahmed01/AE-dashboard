@@ -42,7 +42,7 @@ from original_runtime import render_property
 from page_content import describe, valid_overrides, SECTIONS, FIELD_BY_KEY, valid_styles
 from property_facts import RoomFacts, facts, room_facts, store_room_facts, cashback, validate_facts
 from custom_canvas import valid_blocks
-from archive_runtime import render_archive, city_slug
+from archive_runtime import render_archive, render_cards, ROOM_LABELS, city_slug
 from latest_property_runtime import render_latest
 from pricing_binding import starting_rate
 from catalogue_search import SearchInput
@@ -874,14 +874,39 @@ def _archive_item(p):
     data['bills_included']=f['bills']=='All included' or (not f['bills'] and any(str(v).strip().lower() in ('bills included','all bills included','utility bills included') for v in [*(p.highlights or []),*(p.amenities or [])]))
     return data
 
-@app.post('/api/listing-search')
-def public_listing_search(filters:SearchInput,db:Session=Depends(get_db)):
-    # One consistent read snapshot for page, totals and facet queries.
+def _search_transaction(db):
     if db.get_bind().dialect.name == 'postgresql':
         db.connection(execution_options={'isolation_level':'REPEATABLE READ'})
+
+def _search_cards(db,result):
+    # Enrich only the selected page with approved card content. Search owns the
+    # displayed price and room types; draft or unrelated room rates cannot leak.
+    items=result['items']
+    if not items:return []
+    snapshots={p.id:p.published_snapshot for p in db.scalars(select(Property).where(Property.id.in_([v['id'] for v in items])))}
+    cards=[]
+    for item in items:
+        raw=snapshots[item['id']]
+        f=facts(raw.get('content_overrides'))
+        cards.append({**item,'university':', '.join(item['universities']),
+            'room_types':[ROOM_LABELS[v] for v in item['room_types']],
+            'bills_included':item['bills']=='all','highlights':raw.get('highlights') or [],
+            'cashback':{'total':cashback(f) if item['currency']=='GBP' and f.get('currency')=='GBP' else None}})
+    return cards
+
+@app.post('/api/listing-search')
+def public_listing_search(filters:SearchInput,db:Session=Depends(get_db)):
+    _search_transaction(db)
     result=catalogue_index.search_sql(db,filters)
     return Response(json.dumps(result,ensure_ascii=False),media_type='application/json',
                     headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
+
+@app.post('/api/listing-search/cards')
+def public_listing_search_cards(filters:SearchInput,db:Session=Depends(get_db)):
+    _search_transaction(db)
+    result=catalogue_index.search_sql(db,filters)
+    return Response(json.dumps({**result,'cards_html':render_cards(_search_cards(db,result))},ensure_ascii=False),
+                    media_type='application/json',headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
 
 @app.get('/api/listing-catalogue')
 def public_listing_catalogue(db:Session=Depends(get_db)):
@@ -895,18 +920,26 @@ def public_listing_catalogue(db:Session=Depends(get_db)):
 @app.get('/listings',response_class=HTMLResponse)
 @app.get('/listings/{slug}',response_class=HTMLResponse)
 def public_archive(slug:str|None=None,db:Session=Depends(get_db)):
-    records=_catalogue_rows(db)
+    _search_transaction(db)
+    p=catalogue_index.prop
+    valid=p.join(Property.__table__,(Property.id==p.c.property_id)&(Property.published_version==p.c.version))
+    conditions=(Property.published.is_(True),Property.archived.is_(False))
+    cities=db.scalars(select(p.c.city).select_from(valid).where(*conditions).distinct().order_by(p.c.city)).all()
     city_map={}
-    for p in records:
-        key=city_slug(p.city)
-        if key:city_map.setdefault(key,p.city)
+    for label in cities:
+        k=city_slug(label)
+        if k:city_map.setdefault(k,label)
     city=city_map.get(slug) if slug else None
     if slug and not city:return _redirect_or_404(db,'/listings/'+slug)
-    selected=[p for p in records if not slug or city_slug(p.city)==slug]
-    indexable=any(not p.noindex for p in selected)
-    html=render_archive([_archive_item(p) for p in selected],sorted(city_map.items(),key=lambda item:item[1].lower()),PUBLIC_SITE_URL,city,indexable)
+    eligible=select(Property.id).select_from(valid).where(*conditions,
+        Property.published_snapshot['noindex'].as_boolean().is_not(True))
+    if city:eligible=eligible.where(p.c.city==city)
+    indexable=db.scalar(eligible.limit(1)) is not None
+    result=catalogue_index.search_sql(db,SearchInput(city=city or ''))
+    html=render_archive(_search_cards(db,result),sorted(city_map.items(),key=lambda item:item[1].lower()),
+        PUBLIC_SITE_URL,city,indexable,search_result=result)
     return HTMLResponse(html,headers={'Cache-Control':'no-cache','X-Robots-Tag':'index, follow' if indexable else 'noindex, follow',
-        'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'self'"})
+        'Content-Security-Policy':"default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'self'"})
 
 @app.get('/api/admin/cms/cities')
 def catalogue_cities(_:User=Depends(require_admin),db:Session=Depends(get_db)):
