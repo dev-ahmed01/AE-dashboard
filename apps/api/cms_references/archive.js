@@ -8,7 +8,7 @@ let saved=new Set();try{saved=new Set(JSON.parse(localStorage.getItem(storage)||
 let onlySaved=false,page=Number(container.dataset.page)||1,total=Number(container.dataset.total)||0,pages=Number(container.dataset.pages)||0;
 let request=null,sequence=0,timerSearch=null,applied={},beforeDialog={};
 const store=()=>{try{localStorage.setItem(storage,JSON.stringify([...saved]))}catch{}};
-const advancedIds=['searchAmenities','searchDuration','searchSize','searchResidents','searchOccupancy','searchAccessibility','searchPets','searchYear'];
+const advancedIds=['searchAmenities','searchDuration','searchSize','searchResidents','searchOccupancy','searchAccessibility','searchPets','searchYear','searchInstalments','searchGuarantor','searchStudentType','searchSharing','searchLocality','searchGuests','searchCommuteDestination','searchCommuteMode','searchCommuteMinutes'];
 const multi=id=>[...$(id).selectedOptions].map(o=>o.value);
 const readAdvanced=()=>Object.fromEntries(advancedIds.map(id=>[id,$(id).multiple?multi(id):$(id).value]));
 function restoreAdvanced(values){for(const id of advancedIds){const el=$(id),v=values[id];if(el.multiple){for(const o of el.options)o.selected=(v||[]).includes(o.value)}else el.value=v||''}}
@@ -22,6 +22,10 @@ function filters(){
  for(const [id,key] of [['searchAmenities','amenities'],['searchAccessibility','accessibility'],['searchDuration','duration'],['searchOccupancy','occupancy']])if(applied[id]?.length)result[key]=applied[id];
  for(const [id,key] of [['searchSize','min_room_size'],['searchResidents','max_flat_residents'],['searchYear','move_in_year']])if(applied[id])result[key]=Number(applied[id]);
  if(applied.searchPets)result.pets=applied.searchPets==='true';
+ if(applied.searchGuests)result.guests=applied.searchGuests==='true';
+ if(applied.searchInstalments)result.instalments=Number(applied.searchInstalments);
+ for(const [id,k] of [['searchGuarantor','guarantor'],['searchStudentType','student_type'],['searchSharing','sharing'],['searchLocality','locality']])if(applied[id])result[k]=applied[id];
+ if(applied.searchCommuteDestination){result.commute_destination=applied.searchCommuteDestination;result.commute_mode=applied.searchCommuteMode;result.commute_max_minutes=Number(applied.searchCommuteMinutes)}
  if(onlySaved)result.property_ids=[...saved].map(Number);
  return result;
 }
@@ -34,7 +38,7 @@ function syncState(){
  $('searchPrevious').disabled=page<=1;$('searchNext').disabled=page>=pages;
 }
 function updateCounts(facets){
- for(const [id,kind] of [['searchUniversity','university'],['searchAmenities','amenities'],['searchAccessibility','accessibility'],['searchMonth','move_in_month'],['searchDuration','duration'],['searchOccupancy','occupancy'],['searchPets','pets']]){
+ for(const [id,kind] of [['searchUniversity','university'],['searchAmenities','amenities'],['searchAccessibility','accessibility'],['searchMonth','move_in_month'],['searchDuration','duration'],['searchOccupancy','occupancy'],['searchPets','pets'],['searchInstalments','instalments'],['searchGuarantor','guarantor'],['searchStudentType','student_type'],['searchSharing','sharing'],['searchLocality','locality'],['searchGuests','guests'],['searchCommuteDestination','commute_destination']]){
   for(const o of $(id).options){if(!o.value)continue;if(!o.dataset.label)o.dataset.label=o.textContent;o.textContent=o.dataset.label+' ('+(facets[kind]?.[o.value]||0)+')'}
  }
 }
@@ -65,7 +69,8 @@ for(const id of ['searchUniversity','searchBudget','searchMonth'])$(id).addEvent
 $('searchMore').onclick=()=>{beforeDialog=readAdvanced();$('searchFilters').showModal()};
 $('searchCancel').onclick=()=>{restoreAdvanced(beforeDialog);$('searchFilters').close()};
 $('searchFilters').addEventListener('cancel',()=>restoreAdvanced(beforeDialog));
-$('searchApply').onclick=()=>{applied=readAdvanced();$('searchFilters').close();sync()};
+$('searchApply').onclick=()=>{const next=readAdvanced(),commute=[next.searchCommuteDestination,next.searchCommuteMode,next.searchCommuteMinutes];if(commute.some(Boolean)&&!commute.every(Boolean)){const missing=['searchCommuteDestination','searchCommuteMode','searchCommuteMinutes'][commute.findIndex(v=>!v)];$(missing).setCustomValidity('Select destination, mode and maximum time together.');$(missing).reportValidity();return}applied=next;$('searchFilters').close();sync()};
+for(const id of ['searchCommuteDestination','searchCommuteMode','searchCommuteMinutes'])$(id).addEventListener('change',()=>{for(const field of ['searchCommuteDestination','searchCommuteMode','searchCommuteMinutes'])$(field).setCustomValidity('')});
 $('searchPrevious').onclick=()=>{if(page>1){page--;load(false)}};
 $('searchNext').onclick=()=>{if(page<pages){page++;load(false)}};
 $('savedOnly').onclick=()=>{onlySaved=!onlySaved;sync()};
