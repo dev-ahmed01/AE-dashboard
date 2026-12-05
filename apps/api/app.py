@@ -1271,11 +1271,32 @@ def listing_import_receipt(batch_id:str,user:User=Depends(require_admin),db:Sess
     if not row:raise HTTPException(404,'Import batch not found')
     return {'batch_id':row['id'],'provider_id':row['provider_id'],'status':row['status'],'rows':row['receipt'],'count':row['count']}
 
+@app.post('/api/admin/listing-imports/{batch_id}/rollback')
+def rollback_listing_import(batch_id:str,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    batch=bulk_import_store.batch;identity=bulk_import_store.identity
+    receipt=db.execute(select(batch).where(batch.c.id==batch_id).with_for_update()).mappings().first()
+    if not receipt:raise HTTPException(404,'Import batch not found')
+    if receipt['status']=='rolled_back':return {'batch_id':batch_id,'status':'rolled_back','count':receipt['count']}
+    records=receipt['receipt'];ids=[r['id'] for r in records]
+    properties={p.id:p for p in db.scalars(select(Property).where(Property.id.in_(ids)).order_by(Property.id).with_for_update())}
+    if len(properties)!=len(ids):raise HTTPException(409,'Some imported drafts have already been removed. No batch rollback was performed.')
+    for record in records:
+        p=properties[record['id']]
+        if p.published or p.archived or p.published_version is not None or p.edit_version!=record.get('edit_version',1):
+            raise HTTPException(409,'The batch includes published, archived or edited properties. No batch rollback was performed.')
+    # Existing guarded deletion checks student saves and enquiries. Any failure
+    # rolls back the entire transaction, including earlier deletions.
+    for p in properties.values():_delete_unlinked_property(db,p,user)
+    db.execute(delete(identity).where(identity.c.batch_id==batch_id))
+    db.execute(update(batch).where(batch.c.id==batch_id).values(status='rolled_back'))
+    log(db,user,'listing.import.rollback',batch_id);db.commit()
+    return {'batch_id':batch_id,'status':'rolled_back','count':receipt['count']}
+
 @app.post('/api/admin/listing-imports/workbook')
-async def listing_import_workbook(file:UploadFile=File(...),preview:bool=Form(True),validation_digest:str=Form(''),
+def listing_import_workbook(file:UploadFile=File(...),preview:bool=Form(True),validation_digest:str=Form(''),
     copy_layout_id:int|None=Form(None),user:User=Depends(require_admin),db:Session=Depends(get_db)):
-    raw=await file.read(bulk_workbook.MAX_BYTES+1)
-    await file.close()
+    try:raw=file.file.read(bulk_workbook.MAX_BYTES+1)
+    finally:file.file.close()
     digest=hashlib.sha256(raw+b'\\0'+str(copy_layout_id or '').encode()).hexdigest()
     if not preview and validation_digest!=digest:raise HTTPException(409,'Validate this exact workbook and layout before importing.')
     batch=bulk_import_store.batch;identity=bulk_import_store.identity
@@ -1324,10 +1345,12 @@ async def listing_import_workbook(file:UploadFile=File(...),preview:bool=Form(Tr
             for record_room in record['rooms']:
                 room_model=RoomInput(**{**record_room['values'],'tenancies':record_room['tenancies']})
                 room_values=_as_db(room_model)
-                db.add(Room(property_id=p.id,**room_values))
+                imported_room=Room(property_id=p.id,**room_values);db.add(imported_room)
+                if room_model.profile:
+                    db.flush();p.content_overrides=store_room_facts(p.content_overrides,imported_room.id,room_model.profile)
             db.execute(insert(identity).values(provider_id=provider,external_id=pid,property_id=p.id,batch_id=bid,identity_key=identity_keys[pid]))
             log(db,user,'property.draft.create',str(p.id))
-            row['id']=p.id
+            row['id']=p.id;row['edit_version']=p.edit_version
         db.execute(update(batch).where(batch.c.id==bid).values(receipt=rows))
         log(db,user,'listing.import.workbook',bid);db.commit()
     except IntegrityError:
