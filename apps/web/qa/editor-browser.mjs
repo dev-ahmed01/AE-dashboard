@@ -589,6 +589,17 @@ try {
   await editor.waitFor({state:'hidden',timeout:20000});
   await page.getByRole('tab',{name:'Add Property'}).click();
   await page.getByRole('button',{name:'Bulk create',exact:true}).click();
+  await page.getByRole('button',{name:'Excel workbook',exact:true}).click();
+  const workbookDownload=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Excel template',exact:true}).click();
+  const emptyWorkbook=await workbookDownload;
+  assert.equal(emptyWorkbook.suggestedFilename(),'accom-onboarding.xlsx');
+  const emptyWorkbookPath=await emptyWorkbook.path();
+  assert(emptyWorkbookPath);
+  await page.getByLabel('Upload workbook').setInputFiles({name:'accom-onboarding.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await (await import('node:fs/promises')).readFile(emptyWorkbookPath)});
+  await page.getByRole('button',{name:'Validate workbook',exact:true}).click();
+  await page.getByText('Provider requires exactly one row.',{exact:true}).waitFor({timeout:20000});
+  assert(await page.getByRole('button',{name:'Create drafts',exact:true}).isDisabled());
   await page.getByRole('button',{name:'Simple CSV',exact:true}).click();
   await page.getByRole('textbox',{name:'CSV data'}).fill('name,city\\nBulk QA North,Birmingham\\nBulk QA South,London'.replaceAll('\\n','\n'));
   await page.getByRole('button',{name:'Validate CSV'}).click();
