@@ -83,6 +83,9 @@ jobs:
       - name: Exercise Category editor in desktop and mobile Chromium
         working-directory: apps/web
         run: node qa/editor-browser.mjs
+      - name: Exercise indexed archive search on desktop and mobile
+        working-directory: apps/web
+        run: node qa/archive-search-browser.mjs
       - name: Collect media storage logs
         if: always()
         run: docker logs accom-browser-storage > /tmp/accom-storage-browser.log 2>&1 || true
