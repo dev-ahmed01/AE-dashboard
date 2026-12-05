@@ -47,6 +47,7 @@ from latest_property_runtime import render_latest
 from pricing_binding import starting_rate
 from catalogue_search import SearchInput
 import catalogue_index
+from catalogue_readiness import readiness as catalogue_readiness
 from native_layout import ORDER as NATIVE_LAYOUT_ORDER,validate_layout
 from template_sample import template_sample, should_autofill_template, listing2_sample, should_prefill_listing2, listing2_photo, listing2_room_samples
 from editor_preview import render_draft, draft_values
@@ -940,6 +941,12 @@ def public_archive(slug:str|None=None,db:Session=Depends(get_db)):
         PUBLIC_SITE_URL,city,indexable,search_result=result)
     return HTMLResponse(html,headers={'Cache-Control':'no-cache','X-Robots-Tag':'index, follow' if indexable else 'noindex, follow',
         'Content-Security-Policy':"default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'self'"})
+
+@app.get('/api/admin/properties/{id}/filter-readiness')
+def property_filter_readiness(id:int,_:User=Depends(require_admin),db:Session=Depends(get_db)):
+    p=db.get(Property,id)
+    if not p or p.archived:raise HTTPException(404,'Property not found')
+    return catalogue_readiness(p)
 
 @app.get('/api/admin/cms/cities')
 def catalogue_cities(_:User=Depends(require_admin),db:Session=Depends(get_db)):
