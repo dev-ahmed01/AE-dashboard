@@ -1,5 +1,6 @@
 """Regressions from the 6 Nov multi-admin audit: test real API contracts."""
 import os
+from datetime import date, timedelta
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -36,7 +37,7 @@ def draft(client,auth,**values):
     return r.json()
 
 def room(client,auth,p,**values):
-    data={'name':'Silver En Suite','room_type':'En suite','price':315,'currency':'GBP','price_period':'week','availability':'available','rate_checked_at':'2026-11-01','parent_edit_version':p['edit_version']}
+    data={'name':'Silver En Suite','room_type':'En suite','price':315,'currency':'GBP','price_period':'week','availability':'available','rate_checked_at':date.today().isoformat(),'parent_edit_version':p['edit_version']}
     data.update(values)
     r=client.post(f"/api/admin/properties/{p['id']}/rooms",json=data,headers=auth)
     assert r.status_code==201,r.text
@@ -302,3 +303,12 @@ def test_admin_delete_editorial_in_both_modules(client):
         assert client.delete(path,params={'edit_version':p['edit_version']},headers=a).status_code==200
         assert all(x['id']!=p['id'] for x in client.get('/api/admin/pages',headers=a).json())
     assert any(x['id']==t['id'] for x in client.get('/api/admin/templates',headers=a).json())
+
+
+def test_stale_rate_is_not_advertised_or_budget_matched(client):
+    a=sign_in(client);p=draft(client,a)
+    room(client,a,p,price=200,rate_checked_at=(date.today()-timedelta(days=31)).isoformat())
+    result=client.post('/api/admin/properties/'+str(p['id'])+'/publish',headers=a)
+    assert result.status_code==200
+    assert result.json()['from_price'] is None
+    assert client.get('/api/properties?max_price=300').json()==[]
