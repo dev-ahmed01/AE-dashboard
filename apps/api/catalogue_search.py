@@ -1,0 +1,251 @@
+"""Reference implementation of approved-inventory faceted search.
+
+All predicates on a room/tenancy must hold on the same candidate. No manual
+property tags, demo fixtures, draft values or guessed eligibility are used.
+This module deliberately has no database writes and can be reused by an indexed
+projection later without changing the public search contract.
+"""
+from collections import Counter
+from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
+import json
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from catalogue_vocabulary import key, room_type, amenity_id, normalize_amenities
+from property_facts import facts, room_facts
+
+ROOM_AMENITIES = {'private_bathrooms', 'step_free', 'wheelchair_accessible', 'adapted_bathroom'}
+ACCESSIBILITY = ROOM_AMENITIES - {'private_bathrooms'}
+UNIVERSITY_CATEGORIES = {'universities & education', 'universities & colleges'}
+DURATIONS = ('under_12', '12_25', '26_39', '40_44', '45_52', 'over_52')
+
+class SearchInput(BaseModel):
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+    q: str = Field(default='', max_length=200)
+    city: str = Field(default='', max_length=120)
+    university: str = Field(default='', max_length=200)
+    room_type: str | None = None
+    budget: Decimal | None = Field(default=None, ge=0, le=1000000)
+    currency: str = Field(default='GBP', pattern=r'^[A-Z]{3}$')
+    period: Literal['week','month'] = 'week'
+    bills: Literal['all','some','none'] | None = None
+    amenities: list[str] = Field(default_factory=list, max_length=50)
+    move_in_month: int | None = Field(default=None, ge=1, le=12)
+    move_in_year: int | None = Field(default=None, ge=2020, le=2100)
+    duration: Literal['under_12','12_25','26_39','40_44','45_52','over_52'] | None = None
+    min_room_size: Decimal | None = Field(default=None, ge=0, le=10000)
+    max_flat_residents: int | None = Field(default=None, ge=1, le=100)
+    occupancy: Literal['individual','couples'] | None = None
+    accessibility: list[str] = Field(default_factory=list, max_length=10)
+    pets: bool | None = None
+    sort: Literal['default','low','high','rated'] = 'default'
+    page: int = Field(default=1, ge=1, le=100000)
+    page_size: int = Field(default=24, ge=1, le=100)
+
+    @field_validator('room_type')
+    @classmethod
+    def normalize_room(cls, value):
+        if value is None:
+            return None
+        normalized = room_type(value)
+        if not normalized:
+            raise ValueError('Unknown room type')
+        return normalized
+
+    @field_validator('amenities','accessibility')
+    @classmethod
+    def normalize_options(cls, values, info):
+        result = set()
+        for value in values:
+            normalized = amenity_id(value)
+            if not normalized or (info.field_name == 'accessibility' and normalized not in ACCESSIBILITY):
+                raise ValueError('Unknown '+info.field_name+' option: '+value)
+            result.add(normalized)
+        return sorted(result)
+
+def _list(value):
+    if isinstance(value, list):
+        return value
+    try:
+        data = json.loads(value or '[]')
+        return data if isinstance(data, list) else []
+    except (ValueError, TypeError):
+        return []
+
+def _date(value):
+    if isinstance(value, date):
+        return value
+    if not isinstance(value, str):
+        return None
+    try:
+        result = date.fromisoformat(value)
+        return result if result.isoformat() == value else None
+    except ValueError:
+        return None
+
+def _amount(value):
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        result = Decimal(str(value))
+        return result if result.is_finite() and result >= 0 else None
+    except (InvalidOperation, ValueError):
+        return None
+
+def _positive_int(value):
+    amount = _amount(value)
+    return int(amount) if amount is not None and amount > 0 and amount == int(amount) else None
+
+def duration_band(weeks):
+    if weeks is None:
+        return None
+    return DURATIONS[0 if weeks < 12 else 1 if weeks <= 25 else 2 if weeks <= 39 else 3 if weeks <= 44 else 4 if weeks <= 52 else 5]
+
+def _candidates(room, profile, today):
+    if not room.active or room.availability != 'available':
+        return []
+    checked = _date(room.rate_checked_at)
+    fresh = checked is not None and today-timedelta(days=30) <= checked <= today
+    base_rate = _amount(room.price) if fresh else None
+    room_features = set(normalize_amenities(_list(profile.get('accessibility_features')))['ids']) & ACCESSIBILITY
+    if key(room.bathroom) == 'private' or profile.get('bathroom_arrangement') in ('Private ensuite','Private separate bathroom'):
+        room_features.add('private_bathrooms')
+    occupancy = set()
+    if _positive_int(profile.get('max_occupancy')) == 1:
+        occupancy.add('individual')
+    if profile.get('dual_occupancy') == 'Yes':
+        occupancy.add('couples')
+    common = dict(room_id=room.id, room_type=room_type(room.room_type), size=_amount(room.size_sqm),
+                  flat_residents=_positive_int(profile.get('cluster_size')), occupancy=occupancy,
+                  features=room_features, currency=room.currency, period=room.price_period)
+    plans = room.tenancies or []
+    if not plans:
+        start = _date(room.available_from)
+        return [dict(common, tenancy_index=None, start=start if start and start >= today else None,
+                     duration=None, rate=base_rate)]
+    result = []
+    for i, plan in enumerate(plans):
+        if not isinstance(plan, dict) or plan.get('illustrative') or key(plan.get('availability')) != 'available':
+            continue
+        start, end = _date(plan.get('start')), _date(plan.get('end'))
+        if (plan.get('start') and start is None) or (plan.get('end') and end is None):
+            continue
+        if (start and start < today) or (end and end <= today) or (start and end and end <= start):
+            continue
+        weeks = _positive_int(plan.get('weeks'))
+        if start and end and weeks and (end-start).days != weeks*7:
+            # Contradictory dates must not qualify for date/duration filters.
+            continue
+        amount = plan.get('weekly' if room.price_period == 'week' else 'monthly')
+        rate = (base_rate if amount is None else _amount(amount)) if fresh else None
+        result.append(dict(common, tenancy_index=i, start=start, duration=duration_band(weeks), rate=rate))
+    return result
+
+def project(p, today=None):
+    """Input is an approved published_property snapshot, not a mutable ORM draft."""
+    today = today or date.today()
+    f = facts(p.content_overrides)
+    amenities = set(normalize_amenities([*(p.amenities or []), *_list(f['other_common']), *_list(f['other_special'])])['ids'])
+    # Financial fields describe costs, not a guarantee of an amenity unless explicit.
+    if f['car_parking'] in ('Paid','Included'):
+        amenities.add('parking')
+    if f['laundry_monthly'] is not None:
+        amenities.add('laundry')
+    # Property-wide claims cannot stand in for a qualifying individual room.
+    amenities -= ROOM_AMENITIES
+    universities = {}
+    if p.university and p.university.strip():
+        universities[key(p.university)] = p.university.strip()
+    for item in p.landmarks or []:
+        if isinstance(item, dict) and key(item.get('category')) in UNIVERSITY_CATEGORIES:
+            label = item.get('name')
+            if key(label):
+                universities.setdefault(key(label), label.strip())
+    candidates = []
+    for r in p.rooms:
+        candidates.extend(_candidates(r, room_facts(p.content_overrides,r.id), today))
+    rating = _amount(p.review_score) if p.review_source_url else None
+    if rating is not None and rating > 5:
+        rating = None
+    return dict(id=p.id, name=p.name, slug=p.slug, city=p.city, country=p.country,
+                address=p.address, postcode=p.postcode, universities=universities,
+                amenities=amenities, bills={'All included':'all','Some included':'some','Not included':'none'}.get(f['bills']),
+                pets={'Yes':True,'No':False}.get(f['pets']), rating=rating,
+                gallery=(p.gallery or [])[:8], candidates=candidates)
+
+def _room_match(c, s):
+    if s.room_type and c['room_type'] != s.room_type:
+        return False
+    if s.min_room_size is not None and (c['size'] is None or c['size'] < s.min_room_size):
+        return False
+    if s.max_flat_residents is not None and (c['flat_residents'] is None or c['flat_residents'] > s.max_flat_residents):
+        return False
+    if s.occupancy and s.occupancy not in c['occupancy']:
+        return False
+    if not (set(s.accessibility) | (set(s.amenities) & ROOM_AMENITIES)) <= c['features']:
+        return False
+    start = c['start']
+    if s.move_in_month is not None and (start is None or start.month != s.move_in_month):
+        return False
+    if s.move_in_year is not None and (start is None or start.year != s.move_in_year):
+        return False
+    if s.duration and c['duration'] != s.duration:
+        return False
+    if s.budget is not None and (c['rate'] is None or c['currency'] != s.currency or c['period'] != s.period or c['rate'] > s.budget):
+        return False
+    return True
+
+def _room_requested(s):
+    return any((s.room_type, s.min_room_size is not None, s.max_flat_residents is not None,
+                s.occupancy, s.accessibility, set(s.amenities) & ROOM_AMENITIES,
+                s.move_in_month, s.move_in_year, s.duration, s.budget is not None))
+
+def search(projected, s):
+    """Page distinct properties and count distinct current-result facets."""
+    results = []
+    counters = {k:Counter() for k in ('city','university','room_type','amenities','bills','move_in_month','duration','accessibility','occupancy','pets')}
+    for p in projected:
+        if s.city and key(p['city']) != key(s.city):
+            continue
+        if s.university and key(s.university) not in p['universities']:
+            continue
+        if s.q and key(s.q) not in key(' '.join(str(v or '') for v in (p['name'],p['city'],p['address'],p['postcode'],*p['universities'].values()))):
+            continue
+        if s.bills and p['bills'] != s.bills:
+            continue
+        if s.pets is not None and p['pets'] is not s.pets:
+            continue
+        if not (set(s.amenities)-ROOM_AMENITIES) <= p['amenities']:
+            continue
+        matched = [c for c in p['candidates'] if _room_match(c,s)]
+        if _room_requested(s) and not matched:
+            continue
+        rates = [c['rate'] for c in matched if c['rate'] is not None and c['currency']==s.currency and c['period']==s.period]
+        price = min(rates) if rates else None
+        types = sorted({c['room_type'] for c in matched if c['room_type']})
+        results.append(dict(id=p['id'],name=p['name'],slug=p['slug'],city=p['city'],country=p['country'],
+                            address=p['address'],postcode=p['postcode'],universities=sorted(p['universities'].values()),
+                            gallery=p['gallery'], room_types=types,bills=p['bills'],
+                            from_price=float(price) if price is not None else None,currency=s.currency,price_period=s.period,
+                            rating=float(p['rating']) if p['rating'] is not None else None,
+                            matching_room_ids=sorted({c['room_id'] for c in matched})))
+        room_features = {f for c in matched for f in c['features']}
+        for k, values in dict(city={p['city']} if p['city'] else set(),university=set(p['universities'].values()),
+            room_type=set(types),amenities=p['amenities']|room_features,
+            bills={p['bills']} if p['bills'] else set(),
+            move_in_month={str(c['start'].month) for c in matched if c['start']},
+            duration={c['duration'] for c in matched if c['duration']},
+            accessibility=room_features & ACCESSIBILITY,occupancy={v for c in matched for v in c['occupancy']},
+            pets={str(p['pets']).lower()} if p['pets'] is not None else set()).items():
+            counters[k].update(values)
+    results.sort(key=lambda r:(key(r['name']),r['id']))
+    if s.sort in ('low','high'):
+        results.sort(key=lambda r:(r['from_price'] is None, (r['from_price'] or 0)*(1 if s.sort=='low' else -1)))
+    elif s.sort == 'rated':
+        results.sort(key=lambda r:(r['rating'] is None,-(r['rating'] or 0)))
+    total = len(results)
+    offset = (s.page-1)*s.page_size
+    return dict(items=results[offset:offset+s.page_size],total=total,page=s.page,page_size=s.page_size,
+                total_pages=(total+s.page_size-1)//s.page_size,
+                facets={k:dict(sorted(v.items())) for k,v in counters.items()},
+                facet_semantics='current_matching_properties')
