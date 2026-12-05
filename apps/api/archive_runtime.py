@@ -1,6 +1,7 @@
 """Database-backed public listing archive, retaining the approved Skill Salazar shell."""
 from pathlib import Path
 from functools import lru_cache
+from datetime import date
 from urllib.parse import quote
 import re
 from bs4 import BeautifulSoup
@@ -94,6 +95,8 @@ def _search_controls(soup, result, city):
     # Reuse the approved shell, controls, card and dialog visual styles.
     for button in soup.select('#sortMenu [data-value]'):
         if button['data-value'] in ('az','za'):button.decompose()
+    soup.select_one('#sortMenu [data-value="default"] span').string='Name A–Z'
+    soup.select_one('#sortValue').string='Name A–Z'
     sort_menu=soup.select_one('#sortMenu')
     button=_node(soup,sort_menu,'button',None,type='button',role='option',tabindex='-1',**{'aria-selected':'false','data-value':'rated'})
     _node(soup,button,'span','Top rated')
@@ -119,11 +122,17 @@ def _search_controls(soup, result, city):
     select(fields,'searchOccupancy','Occupancy',[('individual','Individual'),('couples','Couples')])
     select(fields,'searchAccessibility','Accessibility',[(v,AMENITY_ALIASES[v][0]) for v in sorted(counts['accessibility']) if v in AMENITY_ALIASES],True)
     select(fields,'searchPets','Pets permitted',[('true','Yes'),('false','No')])
-    select(fields,'searchYear','Move-in year',[(v,str(v)) for v in range(__import__('datetime').date.today().year,__import__('datetime').date.today().year+4)])
+    select(fields,'searchYear','Move-in year',[(v,str(v)) for v in range(date.today().year,date.today().year+4)])
     _node(soup,dialog,'p','Only confirmed information is used. Some booking filters are not yet available.',**{'class':'ae-filter-note'})
     actions=_node(soup,dialog,'div',None,**{'class':'ae-index-actions'})
     _node(soup,actions,'button','Cancel',type='button',id='searchCancel',**{'class':'outline'})
     _node(soup,actions,'button','Apply filters',type='button',id='searchApply',**{'class':'btn'})
+    for id,kind in (('searchUniversity','university'),('searchAmenities','amenities'),('searchAccessibility','accessibility'),('searchMonth','move_in_month'),('searchDuration','duration'),('searchOccupancy','occupancy'),('searchPets','pets')):
+        for option in soup.select('#'+id+' option'):
+            v=option.get('value','')
+            if v:
+                option['data-label']=option.get_text()
+                option.string=option['data-label']+' ('+str(counts[kind].get(v,0))+')'
     status=_node(soup,soup.select_one('.result-toolbar'),'span','',id='searchStatus',role='status')
     status['aria-live']='polite'
     cards=soup.select_one('#cards')
