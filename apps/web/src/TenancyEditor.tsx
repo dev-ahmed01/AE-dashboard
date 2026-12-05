@@ -1,7 +1,9 @@
 import React from 'react'
 import {ArrowUp,ArrowDown,Copy,Trash2,Plus} from 'lucide-react'
 
-export type Tenancy={weeks:number;start:string;end:string;weekly:number|null;monthly?:number|null;academic_year?:string;availability:string;illustrative:boolean}
+export type BookingOption={instalments:number|null;guarantor:string;student_types:string[];sharing:string;group_booking:boolean|null}
+const emptyBooking=():BookingOption=>({instalments:null,guarantor:'',student_types:[],sharing:'',group_booking:null})
+export type Tenancy={weeks:number;start:string;end:string;weekly:number|null;monthly?:number|null;academic_year?:string;availability:string;illustrative:boolean;booking_options?:BookingOption[]}
 
 export default function TenancyEditor({value,onChange,roomPrice=null,currency='GBP',period='week'}:{value:Tenancy[];onChange:(next:Tenancy[])=>void;roomPrice?:number|null;currency?:string;period?:string}){
  const items=value||[]
@@ -23,6 +25,21 @@ export default function TenancyEditor({value,onChange,roomPrice=null,currency='G
     <label>Move-in date<input aria-label="Move-in date" type={!t.start||/^\d{4}-\d{2}-\d{2}$/.test(t.start)?'date':'text'} value={t.start} onChange={e=>set(i,{start:e.target.value})}/></label>
     <label>Move-out date<input aria-label="Move-out date" type={!t.end||/^\d{4}-\d{2}-\d{2}$/.test(t.end)?'date':'text'} value={t.end} min={/^\d{4}-\d{2}-\d{2}$/.test(t.start)?t.start:undefined} onChange={e=>set(i,{end:e.target.value})}/></label>
    </div>
+   <section className="accom-edit-card" aria-label={'Booking options for tenancy '+(i+1)}>
+    <header className="accom-edit-card-heading"><strong>Payment & booking options</strong><button type="button" className="outline ae-add-plus" aria-label={'Add booking option '+(i+1)} disabled={(t.booking_options||[]).length>=20} onClick={()=>set(i,{booking_options:[...(t.booking_options||[]),emptyBooking()]})}><Plus size={16}/></button></header>
+    <div className="accom-edit-card-body"><p>Enter only confirmed combinations. Leave unconfirmed details blank.</p>
+    {(t.booking_options||[]).map((option,j)=>{
+      const change=(patch:Partial<BookingOption>)=>set(i,{booking_options:(t.booking_options||[]).map((v,k)=>k===j?{...v,...patch}:v)})
+      return <fieldset className="tenancy-edit-card" key={j}><legend>Booking option {j+1}</legend>
+      <button type="button" className="outline tiny" aria-label={'Remove booking option '+(j+1)} onClick={()=>set(i,{booking_options:(t.booking_options||[]).filter((_,k)=>k!==j)})}><Trash2 size={14}/></button>
+      <div className="form-grid">
+      <label>Payment instalments<select value={option.instalments??''} onChange={e=>change({instalments:e.target.value?Number(e.target.value):null})}><option value="">Not confirmed</option>{[1,2,3,4,5,6].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
+      <label>Guarantor<select value={option.guarantor} onChange={e=>change({guarantor:e.target.value})}><option value="">Not confirmed</option><option value="no_uk_required">No UK guarantor required</option><option value="international_accepted">International guarantor accepted</option><option value="uk_required">UK guarantor required</option></select></label>
+      <label>Sharing preference<select value={option.sharing} onChange={e=>change({sharing:e.target.value})}><option value="">Not confirmed</option><option value="female_only">Female-only</option><option value="male_only">Male-only</option><option value="mixed">Mixed flats</option></select></label>
+      <label>Group bookings<select value={option.group_booking==null?'':String(option.group_booking)} onChange={e=>change({group_booking:e.target.value===''?null:e.target.value==='true'})}><option value="">Not confirmed</option><option value="true">Accepted</option><option value="false">Not accepted</option></select></label>
+      </div><fieldset><legend>Eligible student types</legend>{['undergraduate','postgraduate','mature','exchange'].map(v=><label className="checkline" key={v}><input type="checkbox" checked={option.student_types.includes(v)} onChange={e=>change({student_types:e.target.checked?[...option.student_types,v]:option.student_types.filter(x=>x!==v)})}/>{v.charAt(0).toUpperCase()+v.slice(1)}</label>)}</fieldset></fieldset>
+    })}</div>
+   </section>
    <label>Availability details<input value={t.availability||''}
      onChange={e=>set(i,{availability:e.target.value})}/></label>
    <label className="checkline" style={{display:'flex',alignItems:'center',gap:8}}><input type="checkbox" style={{width:16,height:16,minHeight:0,minWidth:0,margin:0,accentColor:'#df2024'}} checked={!!t.illustrative}
