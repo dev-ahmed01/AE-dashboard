@@ -104,7 +104,9 @@ try{
         await item.click();assert.equal(await item.getAttribute('aria-expanded'),'true');
         await item.click();
         assert.equal(await page.locator('.sd-announcement-questions .sd-accordion').count(),3);
-        assert.equal(await page.locator('.sd-letter-feature').count(),1);
+        assert.equal(await page.locator('.sd-welcome-letter').count(),1);
+        assert.equal(await page.locator('.sd-letter-feature').count(),0);
+        if(viewport.width===1440){const boxes=await page.locator('.sd-announcement-questions .sd-accordion').evaluateAll(els=>els.map(el=>({x:el.getBoundingClientRect().x,y:el.getBoundingClientRect().y})));assert.ok(boxes[0].x<boxes[1].x&&boxes[1].x<boxes[2].x&&Math.abs(boxes[0].y-boxes[2].y)<2,'Opportunity tiles share a desktop row');}
         assert.ok(await page.locator('.sd-announcement-questions').evaluate(el=>parseFloat(getComputedStyle(el).rowGap)>=8),'Separately spaced announcement questions');
         assert.equal(await page.locator('.sd-editorial-quote').count(),0);
         if(viewport.width===1440){
