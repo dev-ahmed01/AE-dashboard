@@ -131,17 +131,23 @@ try{
         await details.getByText('Up to £500/month',{exact:true}).waitFor();
         if(viewport.width===1440){await details.getByRole('button',{name:'Register interest'}).click();await details.getByRole('button',{name:'Interest registered'}).waitFor();}
         await page.keyboard.press('Escape');await details.waitFor({state:'hidden'});
+        assert.equal(await page.locator('.sd-job-state').count(),0);
+        await page.mouse.move(0,0);
+        for(const name of ['View details','More internships']){const btn=page.getByRole('button',{name,exact:true}).first();await page.waitForFunction(el=>getComputedStyle(el).backgroundColor==='rgb(237, 32, 36)',await btn.elementHandle());assert.equal(await btn.locator('svg.lucide-arrow-right').count(),1);}
         for(const title of ['Active internships','Completed internships'])await page.getByRole('heading',{name:title,exact:true}).waitFor();
       }
       if(slug==='earnings'){
         for(const title of ['Signup Cashback','Booking Cashback','Group Discount','Rebooking Cashback','Internship Stipend'])await page.getByRole('heading',{name:title,exact:true}).waitFor();
         assert.equal(await page.locator('.sd-earning-category').count(),5);
         assert.equal(await page.locator('.sd-payout-link').count(),0);
-        await page.locator('.sd-earnings-brand img').waitFor();
+        await page.locator('.sd-finance-summary').waitFor();
+        await page.getByRole('heading',{name:'Earnings breakdown'}).waitFor();
+        assert.equal(await page.locator('.sd-earnings-brand,.sd-earnings-hero').count(),0);
       }
       if(slug==='bank-details')assert(await page.getByRole('button',{name:'Save bank details'}).isDisabled());
       if(slug==='help'){
         assert.equal(await page.locator('.sd-help-search').count(),0);
+        assert.equal(await page.locator('.sd-page-head h1').evaluate(el=>getComputedStyle(el,'::after').content),'none');
         assert.equal(await page.getByRole('heading',{name:'Frequently asked',exact:true}).count(),0);
         await page.getByRole('searchbox',{name:'Search help'}).fill('cashback');
         await page.locator('.sd-accordion-trigger').filter({hasText:'How do I check my cashback?'}).click();
