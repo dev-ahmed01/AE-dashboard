@@ -63,7 +63,12 @@ try{
   await page.waitForURL(base+'/register');
   await page.getByLabel('Full name',{exact:true}).fill('Browser Student');
   await page.getByLabel('Email address',{exact:true}).fill(studentEmail);
+  assert.equal(await page.getByText('At least 8 characters',{exact:true}).count(),0);
+  await page.locator('input[autocomplete="new-password"]').fill('short');
+  await page.getByText('At least 8 characters',{exact:true}).waitFor();
   await page.locator('input[autocomplete="new-password"]').fill(studentPassword);
+  assert.equal(await page.getByText('At least 8 characters',{exact:true}).count(),0);
+  await page.screenshot({path:'qa/evidence/student-signup-clean.png'});
   await page.getByRole('button',{name:'Create account',exact:true}).click();
   await page.waitForURL(base+'/student',{timeout:20000});
   const account=await page.evaluate(async()=>{const r=await fetch('/api/me',{headers:{Authorization:'Bearer '+sessionStorage.getItem('accom_token')}});return r.json()});
@@ -78,6 +83,32 @@ try{
   await page.locator('.auth-form input[type=password]').fill(studentPassword);
   await page.locator('.auth-form button.primary').click();
   await page.waitForURL(base+'/student',{timeout:20000});
+  const nav=page.getByRole('navigation',{name:'Student dashboard'});
+  await nav.waitFor();
+  const sections=[['Announcement','announcement'],['Profile','profile'],['Booked','booked'],['Internships','internships'],['Sell tenancy','sell-tenancy'],['Earnings','earnings'],['Bank details','bank-details'],['Setting','setting'],['Help','help']];
+  for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+    await page.setViewportSize(viewport);
+    for(const [label,slug] of sections){
+      if(viewport.width<761)await page.getByRole('button',{name:'Open navigation'}).click();
+      await nav.getByRole('button',{name:label,exact:true}).click();
+      await page.waitForURL('**/student#'+slug);
+      await page.getByRole('heading',{name:label,level:1,exact:true}).waitFor();
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,slug+' horizontal overflow');
+      if(slug==='profile'){
+        await page.getByLabel('University',{exact:true}).waitFor();
+        assert.equal(await page.getByText('More details',{exact:true}).count(),0);
+      }
+      if(slug==='internships')await page.getByRole('button',{name:'Register interest'}).first().waitFor();
+      if(slug==='bank-details')assert(await page.getByRole('button',{name:'Save bank details'}).isDisabled());
+      if(slug==='help'){
+        await page.getByRole('searchbox',{name:'Search help'}).fill('cashback');
+        await page.locator('.sd-accordion-trigger').filter({hasText:'How do I check my cashback?'}).click();
+        assert.equal(await page.locator('.sd-accordion-trigger').filter({hasText:'How do I check my cashback?'}).getAttribute('aria-expanded'),'true');
+        await page.getByRole('button',{name:'Clear search'}).click();
+      }
+      await page.screenshot({path:'qa/evidence/student-'+slug+'-'+viewport.width+'.png',fullPage:true,animations:'disabled'});
+    }
+  }
   assert.deepEqual(errors,[]);
   console.log('PASS: public login link → real admin authentication → session reload → sign out → protected route');
 }finally{
