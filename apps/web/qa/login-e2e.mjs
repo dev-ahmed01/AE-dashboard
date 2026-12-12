@@ -95,6 +95,7 @@ try{
       await page.getByRole('heading',{name:label,level:1,exact:true}).waitFor();
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,slug+' horizontal overflow');
       assert.equal(await page.locator('.sd-topline,.sd-sidebar .sd-user').count(),0);
+      assert.ok(['none','normal'].includes(await page.locator('.sd-page-head h1').evaluate(el=>getComputedStyle(el,'::after').content)),slug+' has no decorative heading dot');
       if(slug==='announcement'){
         await page.getByRole('img',{name:'Amaan Mirza'}).waitFor();
         assert.equal(await page.getByRole('heading',{name:'Founder’s note',exact:true}).count(),0);
@@ -103,6 +104,8 @@ try{
         await item.click();assert.equal(await item.getAttribute('aria-expanded'),'true');
         await item.click();
         assert.equal(await page.locator('.sd-announcement-questions .sd-accordion').count(),3);
+        assert.equal(await page.locator('.sd-letter-feature').count(),1);
+        assert.equal(await page.locator('.sd-editorial-quote').count(),0);
         if(viewport.width===1440){
           await page.setViewportSize({width:1280,height:660});
           await page.locator('.sd-announcement-questions').evaluate(el=>Promise.all(el.getAnimations({subtree:true}).map(a=>a.finished.catch(()=>{}))));
@@ -140,14 +143,15 @@ try{
         for(const title of ['Signup Cashback','Booking Cashback','Group Discount','Rebooking Cashback','Internship Stipend'])await page.getByRole('heading',{name:title,exact:true}).waitFor();
         assert.equal(await page.locator('.sd-earning-category').count(),5);
         assert.equal(await page.locator('.sd-payout-link').count(),0);
-        await page.locator('.sd-finance-summary').waitFor();
+        await page.locator('.sd-wallet-top').waitFor();
+        if(viewport.width===1440){const a=await page.locator('.sd-wallet-summary').boundingBox(),b=await page.locator('.sd-wallet-ledger').boundingBox();assert.ok(Math.abs(a.height-b.height)<2,'Aligned financial panels');}
         await page.getByRole('heading',{name:'Earnings breakdown'}).waitFor();
         assert.equal(await page.locator('.sd-earnings-brand,.sd-earnings-hero').count(),0);
       }
       if(slug==='bank-details')assert(await page.getByRole('button',{name:'Save bank details'}).isDisabled());
       if(slug==='help'){
         assert.equal(await page.locator('.sd-help-search').count(),0);
-        assert.equal(await page.locator('.sd-page-head h1').evaluate(el=>getComputedStyle(el,'::after').content),'none');
+
         assert.equal(await page.getByRole('heading',{name:'Frequently asked',exact:true}).count(),0);
         await page.getByRole('searchbox',{name:'Search help'}).fill('cashback');
         await page.locator('.sd-accordion-trigger').filter({hasText:'How do I check my cashback?'}).click();
