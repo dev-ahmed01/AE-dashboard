@@ -21,3 +21,5 @@
 .ac-modal-embedded .ac-modal-register{padding:25px 30px}
 .ac-modal-info{margin:0;padding:10px 13px;background:#f2f7f3;color:#326242;border-radius:12px;font-size:12px}
 @media(max-width:480px){.ac-modal-embedded .ac-modal-register{padding:22px}.ac-modal-register .ac-modal-header h1{font-size:26px}}
+
+.ac-modal-signup small{color:#c51a22}.ac-modal-signup input[aria-invalid=true]{border-color:#e62b31}.ac-modal-page .ac-modal-form{gap:14px}.ac-modal-form label{gap:0}.ac-modal-signup small{margin-top:6px}.ac-modal-signup input,.ac-modal-form input{height:50px}
