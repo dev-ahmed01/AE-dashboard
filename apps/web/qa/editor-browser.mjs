@@ -29,7 +29,7 @@ try {
   await guest.getByRole('button',{name:'Sign up',exact:true}).click();
   await guest.waitForURL('**/register');
   assert(await guest.getByRole('heading',{name:'Create your account',exact:true}).isVisible());
-  await guest.getByRole('button',{name:'Log in or sign up',exact:true}).click();
+  await guest.getByRole('button',{name:'Log in',exact:true}).click();
   await guest.waitForURL('**/login');
   await guest.setViewportSize({width:390,height:844});
   assert(await guest.locator('.auth-form button.primary').isVisible(),'Mobile sign-in is usable');
