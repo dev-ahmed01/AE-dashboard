@@ -39,7 +39,7 @@ try{
   assert.equal(await page.locator('input[type=password]').count(),0,'Public site must never collect credentials');
   await page.locator('.site-nav-login').click();
   await page.waitForURL(base+'/login');
-  await page.getByLabel('Email or username').fill(username);
+  await page.getByLabel('Email or phone number').fill(username);
   await page.locator('.auth-form input[type=password]').fill('deliberately-wrong-qa-password');
   await page.locator('.auth-form button.primary').click();
   await page.getByRole('alert').filter({hasText:'Incorrect credentials'}).waitFor();
