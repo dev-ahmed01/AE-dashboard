@@ -258,3 +258,58 @@
 @media(max-width:1000px){.sd-wallet-summary.sd-wallet-wide{grid-template-columns:1fr}.sd-wallet-wide .sd-finance-statuses{padding:0 22px 19px}.sd-wallet-wide .sd-finance-status:first-child{border:0;padding-left:4px}.sd-letter-spaced .sd-letter-feature{gap:23px;padding:23px}}
 @media(max-width:760px){.sd-announcement.sd-letter-spaced{gap:25px}.sd-letter-spaced .sd-letter-feature{grid-template-columns:1fr;padding:20px;gap:19px}.sd-letter-spaced .sd-letter-author{justify-content:flex-start;align-items:center;flex-direction:row;text-align:left;gap:14px}.sd-letter-spaced .sd-letter-author .sd-founder-avatar{width:62px;height:62px;box-shadow:0 0 0 3px #f4f1ee}.sd-letter-spaced .sd-founder-body .sd-letter-lead{font-size:22px}.sd-letter-spaced .sd-founder-body{gap:12px}.sd-wallet-wide .sd-wallet-top{padding:20px}.sd-wallet-wide .sd-finance-statuses{padding:0 14px 16px}.sd-wallet-wide .sd-finance-status{padding:10px 9px;gap:8px}.sd-wallet-wide .sd-finance-status strong{font-size:19px}.sd-earnings-tile-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.sd-earnings-tile-grid .sd-earnings-tile{min-height:128px;padding:14px}.sd-finance-layout.sd-finance-stacked{gap:24px}}
 @media(prefers-reduced-motion:reduce){.sd-earnings-tile{transition:none!important}}
+
+/* Announcement: editorial welcome on the open canvas, not another dashboard card. */
+.sd-announcement.sd-welcome-editorial{display:grid;grid-template-columns:minmax(0,1fr);gap:32px;max-width:1100px;margin:0}
+.sd-welcome-letter{display:grid;grid-template-columns:minmax(160px,.72fr) minmax(0,2.6fr);align-items:center;gap:clamp(24px,4vw,58px);padding:20px 0 30px;border-bottom:1px solid #dedfe1}
+.sd-welcome-author{display:flex;flex-direction:column;align-items:center;text-align:center;gap:15px;min-width:0}
+.sd-welcome-portrait{position:relative;display:grid;place-items:center;width:150px;height:150px;border-radius:50%;background:#fae9e3;isolation:isolate}
+.sd-welcome-portrait:before{content:'';position:absolute;inset:8px;border:1px solid #e9b9b4;border-radius:50%;z-index:-1;transform:translate(6px,-5px)}
+.sd-welcome-editorial .sd-welcome-portrait .sd-founder-avatar{width:126px;height:126px;box-shadow:none;border:0;padding:0;margin:0;background:transparent;animation:none}
+.sd-welcome-author h2{font-size:23px;letter-spacing:-.035em;font-weight:650}
+.sd-welcome-author p{font-size:12px;margin-top:3px;line-height:1.5}
+.sd-welcome-message{position:relative;min-width:0;display:grid;gap:15px;padding:5px 0 0}
+.sd-welcome-quote{position:absolute;left:-27px;top:-19px;font:600 58px/1 Georgia,serif;color:var(--sd-red);pointer-events:none}
+.sd-welcome-message .sd-welcome-lead{font:550 clamp(23px,2.1vw,32px)/1.23 var(--ac-st-font-heading);letter-spacing:-.035em;color:var(--sd-ink);max-width:41ch}
+.sd-welcome-message p{font-size:13px;line-height:1.75;max-width:78ch;color:#526074}
+.sd-welcome-message .sd-welcome-signoff{font-weight:600;color:var(--sd-ink)}
+.sd-welcome-opportunities>h2{font-size:24px;margin:0 0 18px}
+.sd-welcome-editorial .sd-announcement-questions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:15px;background:none;border:0;overflow:visible}
+.sd-welcome-editorial .sd-announcement-questions .sd-accordion{border:1px solid #e1e3e6;border-radius:16px;background:#fff;box-shadow:none;transition:border-color .22s,box-shadow .22s}
+.sd-welcome-editorial .sd-announcement-questions .sd-accordion-trigger{min-height:100px;padding:20px;display:flex;align-items:center;gap:14px;font:600 17px/1.35 var(--ac-st-font-heading);letter-spacing:-.015em;background:none}
+.sd-welcome-editorial .sd-announcement-questions .sd-accordion-trigger>span:first-child{flex:1}
+.sd-welcome-editorial .sd-announcement-questions .sd-accordion-chevron{width:33px;height:33px;flex:none;border:0;background:#fff0ef;color:#c91c22;border-radius:50%;transition:background .2s,color .2s}
+.sd-welcome-editorial .sd-announcement-questions .sd-accordion:hover{border-color:#e3b7b5;box-shadow:0 5px 20px #15243d08}
+.sd-welcome-editorial .sd-announcement-questions .sd-expanded{border-color:#e7b8b6;background:white}
+.sd-welcome-editorial .sd-expanded .sd-accordion-chevron{background:var(--sd-red);color:#fff}
+.sd-welcome-editorial .sd-announcement-questions .sd-accordion-inner>p{padding:0 20px 13px;font-size:12px;line-height:1.65}
+.sd-welcome-editorial .sd-announcement-questions .sd-text-action{margin:0 20px 20px;font-size:12px}
+@media(min-width:761px) and (max-height:700px){
+ .sd-main:has(.sd-welcome-editorial){padding-top:20px;padding-bottom:12px}
+ .sd-announcement.sd-welcome-editorial{gap:23px}
+ .sd-welcome-letter{padding:12px 0 22px;gap:38px}
+ .sd-welcome-portrait{width:120px;height:120px}
+ .sd-welcome-editorial .sd-welcome-portrait .sd-founder-avatar{width:100px;height:100px}
+ .sd-welcome-author{gap:10px}.sd-welcome-author h2{font-size:20px}
+ .sd-welcome-message{gap:10px}.sd-welcome-message .sd-welcome-lead{font-size:clamp(21px,2vw,26px);line-height:1.22}
+ .sd-welcome-message p{font-size:12px;line-height:1.6}
+ .sd-welcome-opportunities>h2{font-size:21px;margin-bottom:13px}
+ .sd-welcome-editorial .sd-announcement-questions .sd-accordion-trigger{min-height:76px;padding:14px;font-size:15px}
+ .sd-welcome-editorial .sd-announcement-questions .sd-accordion-inner>p{padding:0 14px 9px;font-size:11px}
+ .sd-welcome-editorial .sd-announcement-questions .sd-text-action{margin:0 14px 13px;font-size:11px}
+}
+@media(min-width:761px) and (max-width:1000px){.sd-welcome-letter{grid-template-columns:minmax(110px,.7fr) minmax(0,2.5fr);gap:32px}.sd-welcome-portrait{width:110px;height:110px}.sd-welcome-editorial .sd-welcome-portrait .sd-founder-avatar{width:91px;height:91px}.sd-welcome-editorial .sd-announcement-questions .sd-accordion-trigger{padding:12px;font-size:14px;gap:7px}.sd-welcome-editorial .sd-announcement-questions .sd-accordion-chevron{width:25px;height:25px}}
+@media(max-width:760px){
+ .sd-announcement.sd-welcome-editorial{gap:24px}
+ .sd-welcome-letter{grid-template-columns:1fr;padding:4px 0 24px;gap:24px}
+ .sd-welcome-author{flex-direction:row;justify-content:flex-start;text-align:left;gap:15px}
+ .sd-welcome-portrait{width:76px;height:76px;flex:none}
+ .sd-welcome-editorial .sd-welcome-portrait .sd-founder-avatar{width:62px;height:62px}
+ .sd-welcome-author h2{font-size:21px}
+ .sd-welcome-message{gap:12px;padding:0 0 0 15px;border-left:2px solid var(--sd-red)}
+ .sd-welcome-quote{display:none}
+ .sd-welcome-message .sd-welcome-lead{font-size:25px}
+ .sd-welcome-opportunities>h2{font-size:22px;margin-bottom:14px}
+ .sd-welcome-editorial .sd-announcement-questions{grid-template-columns:1fr;gap:10px}
+ .sd-welcome-editorial .sd-announcement-questions .sd-accordion-trigger{min-height:67px;padding:15px;font-size:17px}
+}
