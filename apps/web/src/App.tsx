@@ -83,6 +83,16 @@ function Auth({go,setUser,registration=false,embedded=false}:{go:(s:string)=>voi
  const [register,setRegister]=useState(registration),[showPassword,setShowPassword]=useState(false)
  const [identifier,setIdentifier]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const parentOrigin='https://skillsalazar.com'
+ useEffect(()=>{
+  if(!embedded)return
+  const card=document.querySelector('.ac-modal-card')
+  if(!card)return
+  const size=()=>window.parent.postMessage({type:'accom-account-height',height:Math.ceil(card.getBoundingClientRect().height)},parentOrigin)
+  const observer=new ResizeObserver(size);observer.observe(card);size()
+  const escape=(event:KeyboardEvent)=>{if(event.key==='Escape')window.parent.postMessage({type:'accom-account-close'},parentOrigin)}
+  window.addEventListener('keydown',escape)
+  return()=>{observer.disconnect();window.removeEventListener('keydown',escape)}
+ },[embedded])
  const switchMode=(next:boolean)=>{setError('');setPassword('');setShowPassword(false);setRegister(next);if(!embedded)go(next?'/register':'/login')}
  const close=()=>{if(embedded){window.parent.postMessage({type:'accom-account-close'},parentOrigin)}else window.location.assign(parentOrigin+'/')}
  const submit=async(e:React.FormEvent)=>{e.preventDefault();if(register||busy)return;setBusy(true);setError('');try{
