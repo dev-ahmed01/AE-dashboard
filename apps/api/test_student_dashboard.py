@@ -5,16 +5,12 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
-from app import (
-    Base, User, StudentProfile, StudentTenancy, StudentInternship,
-    StudentProfileInput, StudentTenancyInput, StudentInternshipInput,
-    require_student, get_student_profile, save_student_profile,
-    submit_student_tenancy, student_tenancies, register_internship_interest,
-    student_internships,
-)
+
 
 @pytest.fixture
 def accounts():
+    # Import only after test collection: existing flow tests set testing configuration before importing app.
+    from app import Base, User, StudentProfile, StudentTenancy, StudentInternship
     engine=create_engine('sqlite://')
     Base.metadata.create_all(engine,tables=[User.__table__,StudentProfile.__table__,StudentTenancy.__table__,StudentInternship.__table__])
     with Session(engine) as db:
@@ -26,12 +22,14 @@ def accounts():
     engine.dispose()
 
 def test_student_gate(accounts):
+    from app import require_student
     _,student,_,staff=accounts
     assert require_student(student) is student
     with pytest.raises(HTTPException) as error:require_student(staff)
     assert error.value.status_code==403
 
 def test_profile_private_and_persistent(accounts):
+    from app import StudentProfileInput, get_student_profile, save_student_profile
     db,first,second,_=accounts
     assert get_student_profile(first,db)['course']==''
     saved=save_student_profile(StudentProfileInput(name='Student Updated',course='Computer Science',university='Example University'),first,db)
@@ -40,6 +38,7 @@ def test_profile_private_and_persistent(accounts):
     assert get_student_profile(second,db)['course']==''
 
 def test_tenancy_is_private_and_date_order_validated(accounts):
+    from app import StudentTenancyInput, submit_student_tenancy, student_tenancies
     db,first,second,_=accounts
     data=StudentTenancyInput(property_name='Example Residence',city='Kingston',room_type='Ensuite',weekly_rent=Decimal('185.00'),move_in=date(2027,1,15),tenancy_end=date(2027,7,30),address='Example Street')
     row=submit_student_tenancy(data,first,db)
@@ -50,6 +49,7 @@ def test_tenancy_is_private_and_date_order_validated(accounts):
     assert error.value.status_code==422
 
 def test_internship_registration_is_private_and_idempotent(accounts):
+    from app import StudentInternshipInput, register_internship_interest, student_internships
     db,first,second,_=accounts
     data=StudentInternshipInput(programme='ambassador')
     row=register_internship_interest(data,first,db)
