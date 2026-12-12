@@ -105,6 +105,7 @@ try{
         await item.click();
         assert.equal(await page.locator('.sd-announcement-questions .sd-accordion').count(),3);
         assert.equal(await page.locator('.sd-letter-feature').count(),1);
+        assert.ok(await page.locator('.sd-announcement-questions').evaluate(el=>parseFloat(getComputedStyle(el).rowGap)>=8),'Separately spaced announcement questions');
         assert.equal(await page.locator('.sd-editorial-quote').count(),0);
         if(viewport.width===1440){
           await page.setViewportSize({width:1280,height:660});
@@ -141,10 +142,10 @@ try{
       }
       if(slug==='earnings'){
         for(const title of ['Signup Cashback','Booking Cashback','Group Discount','Rebooking Cashback','Internship Stipend'])await page.getByRole('heading',{name:title,exact:true}).waitFor();
-        assert.equal(await page.locator('.sd-earning-category').count(),5);
+        assert.equal(await page.locator('.sd-earnings-tile-grid .sd-earning-category').count(),5);
         assert.equal(await page.locator('.sd-payout-link').count(),0);
         await page.locator('.sd-wallet-top').waitFor();
-        if(viewport.width===1440){const a=await page.locator('.sd-wallet-summary').boundingBox(),b=await page.locator('.sd-wallet-ledger').boundingBox();assert.ok(Math.abs(a.height-b.height)<2,'Aligned financial panels');}
+        if(viewport.width===1440){const a=await page.locator('.sd-wallet-wide').boundingBox(),b=await page.locator('.sd-earnings-tile-grid').boundingBox();assert.ok(a.width>a.height*3,'Wide shallow balance card');assert.ok(b.y>=a.y+a.height+15,'Earnings tiles stacked below balance');assert.ok(Math.abs(a.width-b.width)<2,'Shared content width');}
         await page.getByRole('heading',{name:'Earnings breakdown'}).waitFor();
         assert.equal(await page.locator('.sd-earnings-brand,.sd-earnings-hero').count(),0);
       }
