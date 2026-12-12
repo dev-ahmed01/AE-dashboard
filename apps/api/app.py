@@ -125,6 +125,15 @@ class StudentTenancy(Base):
     status: Mapped[str]=mapped_column(String(30),default='submitted')
     created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
 
+class StudentInternship(Base):
+    __tablename__='student_internships'
+    __table_args__=(UniqueConstraint('student_id','programme'),)
+    id: Mapped[int]=mapped_column(primary_key=True)
+    student_id: Mapped[int]=mapped_column(ForeignKey('users.id',ondelete='CASCADE'),index=True)
+    programme: Mapped[str]=mapped_column(String(40))
+    status: Mapped[str]=mapped_column(String(30),default='submitted')
+    created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
+
 class Property(Base):
     __tablename__ = 'properties'
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -1106,6 +1115,52 @@ def submit_student_tenancy(data:StudentTenancyInput,user:User=Depends(require_st
     row=StudentTenancy(student_id=user.id,**data.model_dump())
     db.add(row);db.commit();db.refresh(row)
     return student_tenancy_json(row)
+
+class StudentInternshipInput(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    programme:Literal['ambassador','market_expansion','content_creator']
+
+def student_internship_json(row):
+    return {'id':row.id,'programme':row.programme,'status':row.status,'created_at':row.created_at.isoformat()}
+
+@app.get('/api/me/internships')
+def student_internships(user:User=Depends(require_student),db:Session=Depends(get_db)):
+    return [student_internship_json(row) for row in db.scalars(select(StudentInternship).where(StudentInternship.student_id==user.id).order_by(StudentInternship.id.desc())).all()]
+
+@app.post('/api/me/internships',status_code=201)
+def register_internship_interest(data:StudentInternshipInput,user:User=Depends(require_student),db:Session=Depends(get_db)):
+    row=db.scalar(select(StudentInternship).where(StudentInternship.student_id==user.id,StudentInternship.programme==data.programme))
+    if row:return student_internship_json(row)
+    row=StudentInternship(student_id=user.id,programme=data.programme)
+    db.add(row)
+    try:db.commit()
+    except IntegrityError:
+        db.rollback()
+        row=db.scalar(select(StudentInternship).where(StudentInternship.student_id==user.id,StudentInternship.programme==data.programme))
+        if row is None:raise
+    db.refresh(row)
+    return student_internship_json(row)
+
+@app.get('/api/admin/student-tenancies')
+def review_student_tenancies(_:User=Depends(require_manager),db:Session=Depends(get_db)):
+    return [{**student_tenancy_json(row),'student_id':row.student_id} for row in db.scalars(select(StudentTenancy).order_by(StudentTenancy.id.desc())).all()]
+
+@app.get('/api/admin/student-internships')
+def review_student_internships(_:User=Depends(require_manager),db:Session=Depends(get_db)):
+    return [{**student_internship_json(row),'student_id':row.student_id} for row in db.scalars(select(StudentInternship).order_by(StudentInternship.id.desc())).all()]
+
+class StudentInternshipStatus(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    status:Literal['submitted','active','completed','declined']
+
+@app.patch('/api/admin/student-internships/{id}')
+def update_student_internship(id:int,data:StudentInternshipStatus,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    row=db.get(StudentInternship,id)
+    if not row:raise HTTPException(404,'Internship request not found')
+    row.status=data.status
+    log(db,user,'student_internship_status',str(id))
+    db.commit()
+    return student_internship_json(row)
 
 @app.post('/api/me/saved/{property_id}',status_code=201)
 def save_property(property_id:int,user:User=Depends(require_user),db:Session=Depends(get_db)):
