@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client'
 import App from './App'
 import './styles.css'
 import './admin-workspace.css'
+import './student-design-tokens.css'
 import './account-auth.css'
 // Number inputs must not change value when scrolling the admin workspace.
 // Blur only a focused native number input before its wheel default action; page scrolling stays enabled.
