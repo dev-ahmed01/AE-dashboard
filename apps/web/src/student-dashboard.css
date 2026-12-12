@@ -313,3 +313,33 @@
  .sd-welcome-editorial .sd-announcement-questions{grid-template-columns:1fr;gap:10px}
  .sd-welcome-editorial .sd-announcement-questions .sd-accordion-trigger{min-height:67px;padding:15px;font-size:17px}
 }
+
+/* Final announcement and balance cleanup. A single portrait and vertical disclosures. */
+.sd-wallet-summary.sd-wallet-wide{grid-template-columns:minmax(0,1fr)}
+.sd-wallet-wide .sd-wallet-top{padding:23px 26px}
+.sd-wallet-wide .sd-finance-total{margin-top:11px;gap:5px}
+.sd-welcome-portrait{width:114px;height:114px;border-radius:50%;background:none;overflow:hidden;isolation:auto;border:3px solid white;box-shadow:0 0 0 1px #e1e3e6}
+.sd-welcome-portrait:before{content:none}
+.sd-welcome-portrait img{width:100%;height:100%;display:block;object-fit:cover;object-position:center;border-radius:50%}
+.sd-welcome-editorial .sd-announcement-questions{grid-template-columns:minmax(0,1fr);gap:10px}
+.sd-welcome-editorial .sd-announcement-questions .sd-accordion-trigger{min-height:52px;padding:12px 18px;font-size:15px;text-align:left}
+.sd-welcome-editorial .sd-announcement-questions .sd-accordion-chevron{width:30px;height:30px}
+.sd-welcome-editorial .sd-announcement-questions .sd-accordion-inner>p{padding:0 18px 9px}
+.sd-welcome-editorial .sd-announcement-questions .sd-text-action{margin:0 18px 13px}
+@media(min-width:761px) and (max-height:700px){
+ .sd-announcement.sd-welcome-editorial{gap:18px}
+ .sd-welcome-letter{padding:8px 0 18px;gap:30px}
+ .sd-welcome-portrait{width:86px;height:86px}
+ .sd-welcome-message .sd-welcome-lead{font-size:22px}
+ .sd-welcome-message{gap:8px}
+ .sd-welcome-opportunities>h2{margin-bottom:10px}
+ .sd-welcome-editorial .sd-announcement-questions{gap:8px}
+ .sd-welcome-editorial .sd-announcement-questions .sd-accordion-trigger{min-height:43px;padding:8px 15px;font-size:14px}
+ .sd-welcome-editorial .sd-announcement-questions .sd-accordion-chevron{width:26px;height:26px}
+}
+@media(max-width:760px){
+ .sd-wallet-wide .sd-wallet-top{padding:20px}
+ .sd-welcome-portrait{width:72px;height:72px;flex:none}
+ .sd-welcome-message{border-left:0;padding-left:0}
+ .sd-welcome-editorial .sd-announcement-questions .sd-accordion-trigger{min-height:54px;padding:12px 15px}
+}
