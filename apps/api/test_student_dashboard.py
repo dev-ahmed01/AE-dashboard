@@ -57,3 +57,35 @@ def test_internship_registration_is_private_and_idempotent(accounts):
     assert register_internship_interest(data,first,db)['id']==row['id']
     assert len(student_internships(first,db))==1
     assert student_internships(second,db)==[]
+
+
+def test_signup_without_email_service_cannot_claim_existing_guest_records(monkeypatch):
+    from datetime import datetime,timezone
+    from starlette.requests import Request
+    import app as service
+    monkeypatch.setattr(service,'APP_ENVIRONMENT','production')
+    monkeypatch.setattr(service,'SMTP_HOST','')
+    monkeypatch.setattr(service,'SMTP_FROM','')
+    monkeypatch.setattr(service,'JWT_SECRET','isolated-signup-test-secret-at-least-32-chars')
+    monkeypatch.delenv('DEV_AUTO_VERIFY_EMAIL',raising=False)
+    engine=create_engine('sqlite://')
+    service.Base.metadata.create_all(engine,tables=[service.User.__table__,service.Property.__table__,service.Room.__table__,service.Enquiry.__table__,service.RateEvent.__table__])
+    req=Request({'type':'http','method':'POST','path':'/api/auth/register','headers':[],'client':('127.0.0.1',12345)})
+    with Session(engine) as db:
+        property=service.Property(name='Existing Residence',slug='existing-residence',city='Kingston')
+        db.add(property);db.flush()
+        guest=service.Enquiry(property_id=property.id,name='Existing guest',email='signup@example.com',consent_at=datetime.now(timezone.utc))
+        db.add(guest);db.commit()
+        details=service.Registration(name='New Student',email='signup@example.com',password='strong-isolated-test-password')
+        result=service.register(details,req,db)
+        assert result['token']
+        assert result['user']['role']=='student'
+        assert result['user']['email_verified'] is False
+        assert result['verification_required'] is False
+        assert db.get(service.Enquiry,guest.id).student_id is None
+        login=service.login(service.Credentials(identifier='signup@example.com',password=details.password),req,db)
+        assert login['user']['id']==result['user']['id']
+        assert db.get(service.Enquiry,guest.id).student_id is None
+        with pytest.raises(HTTPException) as error:service.register(details,req,db)
+        assert error.value.status_code==409
+    engine.dispose()
