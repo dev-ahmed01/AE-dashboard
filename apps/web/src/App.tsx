@@ -88,10 +88,14 @@ function Auth({go,setUser,registration=false,embedded=false}:{go:(s:string)=>voi
   const card=document.querySelector('.ac-modal-card')
   if(!card)return
   const size=()=>window.parent.postMessage({type:'accom-account-height',height:Math.ceil(card.getBoundingClientRect().height)},parentOrigin)
-  const observer=new ResizeObserver(size);observer.observe(card);size()
+  let active=true
+  const observer=new ResizeObserver(size)
+  // Measure after font layout, avoiding a second visible opening size.
+  card.getBoundingClientRect()
+  void document.fonts.ready.then(()=>{if(active){observer.observe(card);size()}})
   const escape=(event:KeyboardEvent)=>{if(event.key==='Escape')window.parent.postMessage({type:'accom-account-close'},parentOrigin)}
   window.addEventListener('keydown',escape)
-  return()=>{observer.disconnect();window.removeEventListener('keydown',escape)}
+  return()=>{active=false;observer.disconnect();window.removeEventListener('keydown',escape)}
  },[embedded])
  const switchMode=(next:boolean)=>{setError('');setInfo('');setPassword('');setShowPassword(false);setForgot(false);setRegister(next);if(!embedded)go(next?'/register':'/login')}
  const close=()=>{if(embedded){window.parent.postMessage({type:'accom-account-close'},parentOrigin)}else window.location.assign(parentOrigin+'/')}

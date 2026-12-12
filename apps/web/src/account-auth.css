@@ -23,3 +23,10 @@
 @media(max-width:480px){.ac-modal-embedded .ac-modal-register{padding:22px}.ac-modal-register .ac-modal-header h1{font-size:26px}}
 
 .ac-modal-signup small{color:#c51a22}.ac-modal-signup input[aria-invalid=true]{border-color:#e62b31}.ac-modal-page .ac-modal-form{gap:14px}.ac-modal-form label{gap:0}.ac-modal-signup small{margin-top:6px}.ac-modal-signup input,.ac-modal-form input{height:50px}
+
+/* Let the parent viewport reveal the new signup content as one continuous expansion. */
+html:has(.ac-modal-embedded){scrollbar-width:none}
+html:has(.ac-modal-embedded)::-webkit-scrollbar{display:none}
+.ac-modal-embedded .ac-modal-register .ac-modal-form,.ac-modal-embedded .ac-modal-register .ac-modal-social{animation:ac-account-reveal .32s cubic-bezier(.22,.8,.25,1) both}
+@keyframes ac-account-reveal{from{opacity:.6;transform:translateY(-7px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.ac-modal-embedded .ac-modal-register .ac-modal-form,.ac-modal-embedded .ac-modal-register .ac-modal-social{animation:none}}
