@@ -58,7 +58,7 @@ try{
   await page.waitForURL(base+'/login');
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('accom_token')),null);
   const studentEmail='browser-student-'+Date.now()+'@example.com';
-  const studentPassword='qa-student-password-2026';
+  const studentPassword='Qa8!test';
   await page.getByRole('button',{name:'Sign up',exact:true}).click();
   await page.waitForURL(base+'/register');
   await page.getByLabel('Full name',{exact:true}).fill('Browser Student');

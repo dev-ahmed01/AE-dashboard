@@ -837,7 +837,7 @@ def readiness():
 @app.post('/api/auth/register',status_code=201)
 def register(data:Registration,request:Request,db:Session=Depends(get_db)):
     _throttle(db,request,'register',5,60)
-    if not 12<=len(data.password)<=128:raise HTTPException(422,'Password must contain 12–128 characters')
+    if not 8<=len(data.password)<=128:raise HTTPException(422,'Password must contain 8–128 characters')
     if db.scalar(select(User).where(User.email==data.email.lower())):raise HTTPException(409,'Email already registered')
     username=clean_username(data.username)
     if username and db.scalar(select(User).where(User.username==username)):
@@ -896,9 +896,10 @@ def login(data:Credentials,request:Request,db:Session=Depends(get_db)):
 
 class PasswordChange(BaseModel):
     current_password:str
-    new_password:str=Field(min_length=12,max_length=128)
+    new_password:str=Field(min_length=8,max_length=128)
 @app.post('/api/auth/change-password')
 def change_password(data:PasswordChange,user:User=Depends(require_user),db:Session=Depends(get_db)):
+    if user.role!='student' and len(data.new_password)<12:raise HTTPException(422,'Staff passwords must have at least 12 characters')
     try:ph.verify(user.password_hash,data.current_password)
     except Exception:raise HTTPException(403,'Current password incorrect')
     user.password_hash=ph.hash(data.new_password);user.auth_version+=1
