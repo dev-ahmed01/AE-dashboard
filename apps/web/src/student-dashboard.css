@@ -34,14 +34,14 @@
 
 /* Student polish: quiet Accom canvas, clean editorial layout, compact listings. */
 .sd-shell{background-color:#f8f8f7;background-image:radial-gradient(ellipse at 100% 0%,#fff0dc88 0%,transparent 44%),radial-gradient(#15243d0a .65px,transparent .65px);background-size:100% 100%,18px 18px;background-attachment:fixed}
-.sd-main{position:relative}.sd-page-head{margin-bottom:26px}.sd-page-head h1{display:flex;align-items:center;gap:10px}.sd-page-head h1:after{content:'';width:7px;height:7px;border-radius:50%;background:#ffb900;align-self:flex-end;margin-bottom:7px}
+.sd-main{position:relative}.sd-page-head{margin-bottom:26px}
 .sd-announcement{max-width:none}.sd-founder-letter{display:grid;grid-template-columns:minmax(150px,210px) minmax(0,1fr);gap:28px;padding:30px;align-items:center}.sd-founder-identity{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;border-right:1px solid var(--sd-line);padding-right:24px}.sd-founder-identity .sd-founder-avatar{width:112px;height:112px;padding:4px;background:white;margin-bottom:5px}.sd-founder-identity h2{font-size:21px;letter-spacing:-.025em}.sd-founder-identity p{font-size:11px;line-height:1.5}.sd-founder-body{padding:0;gap:12px}.sd-founder-body p{font-size:13px;line-height:1.8}
 .sd-profile-single{max-width:none;margin:0;padding:30px}.sd-profile-single .sd-form{max-width:none}
 .sd-job-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.sd-job-card{aspect-ratio:auto;min-height:0;padding:17px;gap:10px;border-radius:16px}.sd-job-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-height:52px}.sd-job-heading>div{min-width:0;flex:1}.sd-job-heading h3{font-size:18px;line-height:1.23;letter-spacing:-.025em}.sd-job-heading .sd-job-company{margin:5px 0 0;font-size:10px}.sd-job-logo{width:78px;height:auto;max-height:32px;object-fit:contain;object-position:right top;flex:none;margin-top:3px}.sd-job-rule{margin:0}.sd-job-meta{display:grid;gap:9px;margin:2px 0 0}.sd-job-meta>div{display:grid;grid-template-columns:70px minmax(0,1fr);align-items:baseline;gap:9px;font-size:11px;line-height:1.5}.sd-job-meta dt{color:var(--sd-muted)}.sd-job-meta dd{margin:0;color:var(--sd-ink);font-weight:500;overflow-wrap:anywhere}.sd-job-bottom{justify-content:flex-end;border-top:1px solid var(--sd-line);padding-top:12px;margin-top:3px}.sd-job-bottom .sd-text-action{border:1px solid #e1e3e6;border-radius:999px;padding:8px 12px;color:var(--sd-ink);background:#fff}.sd-job-bottom .sd-text-action:hover{border-color:var(--sd-red);color:var(--sd-red)}.sd-job-state{font-size:10px;color:var(--sd-muted);margin-right:auto}.sd-internship-sections{gap:28px}.sd-internship-sections>.sd-section{margin-top:0!important}
 .sd-job-dialog{box-sizing:border-box;width:min(480px,calc(100% - 32px));max-height:calc(100dvh - 32px);margin:auto;padding:0;border:1px solid var(--sd-line);border-radius:24px;background:white;color:var(--sd-ink);box-shadow:0 22px 75px #15243d22}.sd-job-dialog::backdrop{background:#15243d55;backdrop-filter:blur(4px)}.sd-job-dialog[open]{animation:sd-page-in .23s var(--ac-st-ease)}.sd-job-dialog-inner{display:grid;gap:18px;padding:25px}.sd-job-dialog-head{display:flex;align-items:center;justify-content:space-between}.sd-job-dialog-head img{width:140px;height:auto}.sd-dialog-close{width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:50%;background:#f4f5f6;color:var(--sd-ink);cursor:pointer}.sd-job-dialog .sd-job-meta{background:#f8f8f8;border-radius:12px;padding:15px}.sd-job-dialog .sd-primary{width:100%}
 .sd-earnings-hero{background:#fff;color:var(--sd-ink);border:1px solid var(--sd-line);box-shadow:var(--ac-st-shadow);min-height:166px;padding:26px 30px}.sd-earnings-hero>div:first-child{z-index:1}.sd-earnings-kicker{color:var(--sd-muted)}.sd-earnings-hero strong{color:var(--sd-ink)}.sd-earnings-hero:after{display:none}.sd-earnings-art{width:40%;min-width:190px;height:145px;position:relative;transform:none;background:transparent;border:0;overflow:visible}.sd-brand-orbit{position:absolute;border-radius:999px;border:1px solid #ed20243a;width:210px;height:92px;right:0;transform:rotate(-32deg)}.sd-brand-orbit-two{transform:rotate(32deg);border-color:#ffb90070}.sd-earnings-brand{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;gap:7px;background:#fff;border:1px solid #e7e8e8;box-shadow:0 8px 24px #15243d0a;border-radius:999px;padding:17px 23px;transform:rotate(-7deg)}.sd-earnings-brand img{width:133px;max-width:100%;height:auto}.sd-brand-dot{width:8px;height:8px;flex:none;background:#ffb900;border-radius:50%}
 @media(max-width:1200px){.sd-job-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sd-job-card{min-height:0}}
-@media(max-width:760px){.sd-founder-letter{grid-template-columns:1fr;padding:20px;gap:18px}.sd-founder-identity{border-right:0;border-bottom:1px solid var(--sd-line);padding:0 0 17px;display:grid;grid-template-columns:65px 1fr;text-align:left;gap:3px 12px}.sd-founder-identity .sd-founder-avatar{width:65px;height:65px;grid-row:span 2;margin:0}.sd-founder-identity h2{align-self:end}.sd-founder-identity p{align-self:start}.sd-founder-body{gap:12px}.sd-profile-single{padding:20px}.sd-job-grid{grid-template-columns:1fr}.sd-job-card{min-height:0}.sd-job-heading{min-height:42px}.sd-earnings-hero{padding:19px;min-height:142px;gap:8px}.sd-earnings-art{min-width:100px;width:34%;height:100px}.sd-brand-orbit{width:112px;height:55px}.sd-earnings-brand{padding:10px;gap:4px}.sd-earnings-brand img{width:80px}.sd-brand-dot{width:5px;height:5px}.sd-earnings-kicker{font-size:11px}.sd-page-head h1:after{width:6px;height:6px}.sd-shell{background-attachment:scroll}}
+@media(max-width:760px){.sd-founder-letter{grid-template-columns:1fr;padding:20px;gap:18px}.sd-founder-identity{border-right:0;border-bottom:1px solid var(--sd-line);padding:0 0 17px;display:grid;grid-template-columns:65px 1fr;text-align:left;gap:3px 12px}.sd-founder-identity .sd-founder-avatar{width:65px;height:65px;grid-row:span 2;margin:0}.sd-founder-identity h2{align-self:end}.sd-founder-identity p{align-self:start}.sd-founder-body{gap:12px}.sd-profile-single{padding:20px}.sd-job-grid{grid-template-columns:1fr}.sd-job-card{min-height:0}.sd-job-heading{min-height:42px}.sd-earnings-hero{padding:19px;min-height:142px;gap:8px}.sd-earnings-art{min-width:100px;width:34%;height:100px}.sd-brand-orbit{width:112px;height:55px}.sd-earnings-brand{padding:10px;gap:4px}.sd-earnings-brand img{width:80px}.sd-brand-dot{width:5px;height:5px}.sd-earnings-kicker{font-size:11px}.sd-shell{background-attachment:scroll}}
 @media(prefers-reduced-motion:reduce){.sd-job-dialog[open]{animation:none}}
 
 /* Announcement is a compact, single-screen desktop composition. Do not hide
@@ -71,7 +71,7 @@
 @media(max-width:760px){.sd-announcement-questions{grid-template-columns:1fr}}
 
 /* Editorial announcement and compact financial ledger. */
-.sd-page-head.sd-no-heading-dot h1:after{content:none}
+
 .sd-internship-sections .sd-job-cta{background:var(--sd-red);border:1px solid var(--sd-red);color:#fff;border-radius:var(--ac-st-radius-pill);min-height:39px;padding:8px 15px;gap:9px}
 .sd-internship-sections .sd-job-cta:hover{background:var(--ac-st-brand-hover);border-color:var(--ac-st-brand-hover);color:white}
 .sd-internship-sections .sd-job-cta svg{transition:transform .2s var(--ac-st-ease)}
@@ -126,3 +126,77 @@
 @media(min-width:761px) and (max-height:680px){.sd-editorial .sd-editorial-letter{padding:20px 22px;gap:13px}.sd-editorial .sd-founder-body .sd-editorial-lead{font-size:21px}.sd-editorial .sd-founder-body p{font-size:12px}.sd-editorial-opportunities>h2{font-size:21px;margin-bottom:12px}.sd-editorial .sd-announcement-questions .sd-accordion-trigger{min-height:58px;padding:10px 12px}}
 @media(max-width:1000px){.sd-finance-layout{grid-template-columns:1fr}.sd-announcement.sd-editorial{gap:13px}.sd-editorial .sd-editorial-letter{padding:21px}}
 @media(max-width:760px){.sd-announcement.sd-editorial{grid-template-columns:1fr;gap:18px}.sd-editorial-opportunities{padding:0}.sd-editorial .sd-editorial-letter{padding:22px}.sd-editorial .sd-founder-body .sd-editorial-lead{font-size:24px}.sd-finance-layout{gap:14px}.sd-finance-summary,.sd-finance-ledger{padding:18px}.sd-finance-ledger .sd-finance-row{gap:9px}.sd-finance-row h2{font-size:12px}.sd-finance-row strong{font-size:17px}}
+
+/* Reference-led refinement: Mercury's editorial portrait/story composition,
+   Arc's compact disclosure list, and BoardUI's financial summary/ledger. */
+.sd-announcement.sd-letter-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:25px;max-width:1080px}
+.sd-letter-layout .sd-letter-feature{display:grid;grid-template-columns:minmax(155px,.7fr) minmax(0,2.6fr);align-items:center;gap:30px;padding:0;border-radius:18px;background:#fff;box-shadow:none;min-height:0}
+.sd-letter-author{align-self:stretch;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;padding:24px 18px;background:#f4f0eb;border-right:1px solid #ebe6df;min-width:0}
+.sd-letter-layout .sd-letter-author .sd-founder-avatar{width:108px;height:108px;border:0;padding:0;margin:0;box-shadow:0 0 0 5px #fff;animation:none}
+.sd-letter-author h2{font-size:20px;letter-spacing:-.03em}
+.sd-letter-author p{font-size:11px;color:#686b70;margin-top:4px;line-height:1.5}
+.sd-letter-layout .sd-founder-body{padding:24px 30px 24px 0;gap:11px;align-self:center}
+.sd-letter-layout .sd-founder-body p{font-size:13px;line-height:1.7;animation:none;color:var(--sd-muted)}
+.sd-letter-layout .sd-founder-body .sd-letter-lead{font:500 clamp(19px,1.65vw,25px)/1.36 var(--ac-st-font-heading);letter-spacing:-.02em;color:var(--sd-ink);max-width:46ch}
+.sd-letter-layout .sd-founder-body .sd-letter-signoff{font-size:13px;font-weight:600;color:var(--sd-ink)}
+.sd-letter-opportunities{min-width:0}
+.sd-letter-opportunities>h2{font-size:23px;margin:0 0 13px}
+.sd-letter-layout .sd-announcement-questions{grid-template-columns:1fr;gap:0;border:1px solid var(--sd-line);border-radius:16px;background:#fff;overflow:hidden}
+.sd-letter-layout .sd-announcement-questions .sd-accordion{border:0;border-radius:0;border-bottom:1px solid var(--sd-line);box-shadow:none;background:transparent}
+.sd-letter-layout .sd-announcement-questions .sd-accordion:last-child{border-bottom:0}
+.sd-letter-layout .sd-announcement-questions .sd-accordion-trigger{padding:11px 18px;min-height:47px;line-height:1.5;font-size:13px;font-weight:500}
+.sd-letter-layout .sd-announcement-questions .sd-accordion-trigger:hover{background:#faf9f7}
+.sd-letter-layout .sd-announcement-questions .sd-accordion-chevron{border:0;background:transparent;color:var(--sd-ink);width:25px;height:25px}
+.sd-letter-layout .sd-announcement-questions .sd-expanded{background:#faf9f7}
+.sd-letter-layout .sd-announcement-questions .sd-accordion-inner>p{padding:0 18px 8px;font-size:12px;line-height:1.55}
+.sd-letter-layout .sd-announcement-questions .sd-text-action{margin:0 18px 12px;font-size:12px}
+.sd-finance-layout{align-items:stretch;gap:18px;max-width:1080px;grid-template-columns:minmax(250px,.9fr) minmax(0,1.35fr)}
+.sd-finance-summary.sd-wallet-summary{padding:0;gap:0;grid-template-rows:auto 1fr;box-shadow:none}
+.sd-wallet-top{background:var(--sd-ink);color:white;padding:23px 24px 25px}
+.sd-wallet-top .sd-finance-label{justify-content:space-between;gap:12px;color:#fff;font-size:13px;font-weight:500}
+.sd-wallet-top .sd-finance-label svg{color:#fff;opacity:.8}
+.sd-wallet-top .sd-finance-total{padding:0;border:0;background:none;border-radius:0;margin-top:23px;gap:8px}
+.sd-wallet-top .sd-finance-total>span,.sd-wallet-top .sd-finance-total>small{color:#e0e5ed}
+.sd-wallet-top .sd-finance-total>strong{font-size:clamp(38px,4vw,56px);font-weight:600;color:#fff;letter-spacing:-.035em}
+.sd-wallet-summary .sd-finance-statuses{padding:13px 24px 18px;align-content:stretch}
+.sd-wallet-summary .sd-finance-status{padding:13px 0;align-items:center;font-size:13px}
+.sd-wallet-summary .sd-finance-status:last-child{padding-bottom:5px}
+.sd-wallet-summary .sd-finance-status strong{font:600 18px/1.3 var(--ac-st-font-heading);letter-spacing:-.02em}
+.sd-wallet-summary .sd-finance-indicator{width:8px;height:8px}
+.sd-wallet-ledger{padding:23px 24px;display:flex;flex-direction:column}
+.sd-wallet-ledger .sd-finance-ledger-head{margin-bottom:12px}
+.sd-wallet-ledger .sd-finance-ledger-head h2{font-size:23px}
+.sd-wallet-ledger .sd-finance-column-label{border:0;background:#f5f6f7;border-radius:8px;padding:9px 12px;letter-spacing:.05em;font-size:10px}
+.sd-wallet-ledger .sd-finance-row{flex:1;grid-template-columns:34px minmax(0,1fr) minmax(36px,auto);padding:12px 10px;min-height:53px;gap:12px}
+.sd-wallet-ledger .sd-finance-row:last-child{padding-bottom:12px}
+.sd-wallet-ledger .sd-finance-icon{width:34px;height:34px;background:transparent;color:var(--sd-muted);border:1px solid #e7e8ea;border-radius:10px}
+.sd-wallet-ledger .sd-finance-row:nth-of-type(2) .sd-finance-icon{color:var(--sd-red);background:#fff2f1;border-color:#fce4e2}
+.sd-wallet-ledger .sd-finance-row strong{font-size:20px;font-weight:600}
+.sd-wallet-ledger .sd-finance-row .sd-amount-unavailable{color:#a2a9b2;font-weight:500}
+@media(min-width:761px) and (max-height:680px){
+ .sd-announcement.sd-letter-layout{gap:17px}
+ .sd-letter-layout .sd-letter-author{padding:18px 14px}
+ .sd-letter-layout .sd-letter-author .sd-founder-avatar{width:85px;height:85px}
+ .sd-letter-layout .sd-founder-body{padding:18px 22px 18px 0;gap:8px}
+ .sd-letter-layout .sd-founder-body .sd-letter-lead{font-size:21px}
+ .sd-letter-layout .sd-founder-body p{font-size:12px;line-height:1.55}
+ .sd-letter-opportunities>h2{font-size:21px;margin-bottom:10px}
+ .sd-letter-layout .sd-announcement-questions .sd-accordion-trigger{min-height:42px;padding:8px 15px}
+}
+@media(max-width:1000px){.sd-finance-layout{grid-template-columns:1fr}.sd-letter-layout .sd-letter-feature{gap:20px;grid-template-columns:minmax(130px,.75fr) minmax(0,2fr)}}
+@media(max-width:760px){
+ .sd-announcement.sd-letter-layout{gap:21px}
+ .sd-letter-layout .sd-letter-feature{grid-template-columns:1fr;gap:0}
+ .sd-letter-author{flex-direction:row;justify-content:flex-start;text-align:left;border-right:0;border-bottom:1px solid #ebe6df;padding:18px 20px}
+ .sd-letter-layout .sd-letter-author .sd-founder-avatar{width:57px;height:57px;box-shadow:0 0 0 3px #fff}
+ .sd-letter-author h2{font-size:20px}
+ .sd-letter-layout .sd-founder-body{padding:19px;gap:12px}
+ .sd-letter-layout .sd-founder-body .sd-letter-lead{font-size:22px}
+ .sd-letter-opportunities>h2{font-size:22px}
+ .sd-letter-layout .sd-announcement-questions .sd-accordion-trigger{padding:13px 15px;font-size:12px}
+ .sd-wallet-top{padding:20px}
+ .sd-wallet-summary .sd-finance-statuses{padding-inline:20px}
+ .sd-wallet-ledger{padding:18px 16px}
+ .sd-wallet-ledger .sd-finance-row{padding-inline:3px;gap:8px}
+ .sd-wallet-ledger .sd-finance-row strong{font-size:18px}
+}
