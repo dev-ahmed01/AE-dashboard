@@ -6,3 +6,18 @@
 .ac-modal-embedded{min-height:0;padding:0;background:white;display:block}.ac-modal-embedded .ac-modal-card{width:100%;max-width:none;border:0;border-radius:0;box-shadow:none;padding:30px 32px}
 @media(max-width:480px){.ac-modal-page{padding:16px}.ac-modal-card,.ac-modal-embedded .ac-modal-card{padding:24px}.ac-modal-header h1{font-size:27px}.ac-modal-embedded{padding:0}}
 @media(prefers-reduced-motion:reduce){.ac-modal-page *{transition:none!important}}
+
+/* Compact account creation: avoid a nested scrolling card at ordinary laptop heights. */
+.ac-modal-register .ac-modal-header{margin-bottom:20px}
+.ac-modal-page .ac-modal-signup{gap:12px}
+.ac-modal-signup label{gap:5px}
+.ac-modal-signup input{height:46px}
+.ac-modal-signup small{font:400 11px/1.4 Poppins,Arial,sans-serif;color:#70747a;padding-left:2px}
+.ac-modal-register .ac-modal-switch{margin-top:15px}
+.ac-modal-register .ac-modal-divider{margin:16px 0 13px}
+.ac-modal-register .ac-modal-social{gap:8px}
+.ac-modal-register .ac-modal-social button{height:44px}
+.ac-modal-register .ac-modal-note{margin-top:9px}
+.ac-modal-embedded .ac-modal-register{padding:25px 30px}
+.ac-modal-info{margin:0;padding:10px 13px;background:#f2f7f3;color:#326242;border-radius:12px;font-size:12px}
+@media(max-width:480px){.ac-modal-embedded .ac-modal-register{padding:22px}.ac-modal-register .ac-modal-header h1{font-size:26px}}

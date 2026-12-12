@@ -837,17 +837,23 @@ def readiness():
 @app.post('/api/auth/register',status_code=201)
 def register(data:Registration,request:Request,db:Session=Depends(get_db)):
     _throttle(db,request,'register',5,60)
-    if len(data.password)<12:raise HTTPException(422,'Password must have at least 12 characters')
+    if not 12<=len(data.password)<=128:raise HTTPException(422,'Password must contain 12–128 characters')
     if db.scalar(select(User).where(User.email==data.email.lower())):raise HTTPException(409,'Email already registered')
     username=clean_username(data.username)
     if username and db.scalar(select(User).where(User.username==username)):
         raise HTTPException(409,'Username already taken')
     dev_skip=(APP_ENVIRONMENT!='production' and os.getenv('DEV_AUTO_VERIFY_EMAIL')=='1')
-    if not dev_skip and (not SMTP_HOST or not SMTP_FROM):raise HTTPException(503,'Email verification must be configured before student sign-up')
+    email_available=bool(SMTP_HOST and SMTP_FROM)
     u=User(name=data.name,email=data.email.lower(),username=username,password_hash=ph.hash(data.password),role='student',email_verified=dev_skip)
-    db.add(u);db.flush()
-    if dev_skip:
-        _claim_guest_enquiries(db,u);db.commit();db.refresh(u)
+    db.add(u)
+    try:db.flush()
+    except IntegrityError:
+        db.rollback();raise HTTPException(409,'Email or username already registered')
+    if dev_skip or not email_available:
+        # Without SMTP, create an isolated password-authenticated account only.
+        # Never mark an unverified address as verified or claim prior enquiries.
+        if dev_skip:_claim_guest_enquiries(db,u)
+        db.commit();db.refresh(u)
         return {'token':token(u),'user':user_json(u),'verification_required':False}
     raw=secrets.token_urlsafe(36)
     db.add(EmailVerification(user_id=u.id,token_hash=hashlib.sha256(raw.encode()).hexdigest(),expires_at=datetime.now(timezone.utc)+timedelta(minutes=30)))
@@ -884,7 +890,7 @@ def login(data:Credentials,request:Request,db:Session=Depends(get_db)):
         raise HTTPException(401,'Incorrect credentials')
     try:ph.verify(u.password_hash,data.password)
     except Exception:raise HTTPException(401,'Incorrect credentials')
-    if u.role=='student' and not u.email_verified:raise HTTPException(403,'Verify your email before signing in')
+    if u.role=='student' and not u.email_verified and SMTP_HOST and SMTP_FROM:raise HTTPException(403,'Verify your email before signing in')
     _claim_guest_enquiries(db,u)
     return {'token':token(u),'user':user_json(u)}
 
@@ -1037,7 +1043,7 @@ def create_enquiry(data:EnquiryInput,request:Request,creds:HTTPAuthorizationCred
         try:
             claims=jwt.decode(creds.credentials,JWT_SECRET,algorithms=['HS256'])
             candidate=db.get(User,int(claims['sub']))
-            if candidate and candidate.active and candidate.role=='student':
+            if candidate and candidate.active and candidate.role=='student' and claims.get('av')==candidate.auth_version:
                 if candidate.email!=data.email.lower():raise HTTPException(422,'Use your signed-in email address for portal tracking')
                 student=candidate
         except HTTPException:raise

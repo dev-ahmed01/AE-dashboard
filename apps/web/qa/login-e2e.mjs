@@ -57,6 +57,27 @@ try{
   await page.goto(base+'/admin',{waitUntil:'domcontentloaded'});
   await page.waitForURL(base+'/login');
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('accom_token')),null);
+  const studentEmail='browser-student-'+Date.now()+'@example.com';
+  const studentPassword='qa-student-password-2026';
+  await page.getByRole('button',{name:'Sign up',exact:true}).click();
+  await page.waitForURL(base+'/register');
+  await page.getByLabel('Full name',{exact:true}).fill('Browser Student');
+  await page.getByLabel('Email address',{exact:true}).fill(studentEmail);
+  await page.locator('input[autocomplete="new-password"]').fill(studentPassword);
+  await page.getByRole('button',{name:'Create account',exact:true}).click();
+  await page.waitForURL(base+'/student',{timeout:20000});
+  const account=await page.evaluate(async()=>{const r=await fetch('/api/me',{headers:{Authorization:'Bearer '+sessionStorage.getItem('accom_token')}});return r.json()});
+  assert.equal(account.role,'student');
+  assert.equal(account.email,studentEmail);
+  assert.equal(account.email_verified,false);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForURL(base+'/student');
+  await page.evaluate(()=>sessionStorage.removeItem('accom_token'));
+  await page.goto(base+'/login',{waitUntil:'domcontentloaded'});
+  await page.getByLabel('Email or phone number').fill(studentEmail);
+  await page.locator('.auth-form input[type=password]').fill(studentPassword);
+  await page.locator('.auth-form button.primary').click();
+  await page.waitForURL(base+'/student',{timeout:20000});
   assert.deepEqual(errors,[]);
   console.log('PASS: public login link → real admin authentication → session reload → sign out → protected route');
 }finally{
