@@ -1,0 +1,9 @@
+/* Accom student design system — shared by authentication and account views. */
+:root{
+ --ac-st-brand:#ed2024;--ac-st-brand-hover:#d7191e;--ac-st-ink:#15243d;
+ --ac-st-muted:#667285;--ac-st-line:#e7e8e8;--ac-st-surface:#fff;--ac-st-canvas:#f6f7f9;
+ --ac-st-red-soft:#fff0f0;--ac-st-radius-card:20px;--ac-st-radius-field:12px;--ac-st-radius-pill:999px;
+ --ac-st-space-1:4px;--ac-st-space-2:8px;--ac-st-space-3:12px;--ac-st-space-4:16px;--ac-st-space-5:20px;--ac-st-space-6:24px;--ac-st-space-8:32px;--ac-st-space-10:40px;
+ --ac-st-font-body:Poppins,Arial,sans-serif;--ac-st-font-heading:'Bricolage Grotesque',Arial,sans-serif;
+ --ac-st-ease:cubic-bezier(.2,.75,.25,1);--ac-st-shadow:0 2px 8px #15243d06,0 12px 30px #15243d05;
+}
