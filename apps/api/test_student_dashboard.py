@@ -76,7 +76,7 @@ def test_signup_without_email_service_cannot_claim_existing_guest_records(monkey
         db.add(property);db.flush()
         guest=service.Enquiry(property_id=property.id,name='Existing guest',email='signup@example.com',consent_at=datetime.now(timezone.utc))
         db.add(guest);db.commit()
-        details=service.Registration(name='New Student',email='signup@example.com',password='strong-isolated-test-password')
+        details=service.Registration(name='New Student',email='signup@example.com',password='Qa8!test')
         result=service.register(details,req,db)
         assert result['token']
         assert result['user']['role']=='student'
