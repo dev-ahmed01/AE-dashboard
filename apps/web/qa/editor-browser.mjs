@@ -20,8 +20,8 @@ try {
   await guest.getByRole('button',{name:'Show password',exact:true}).click();
   assert.equal(await guest.locator('.auth-form input[autocomplete="current-password"]').getAttribute('type'),'text');
   await guest.getByRole('button',{name:'Hide password',exact:true}).click();
-  assert.equal(await guest.getByRole('button',{name:'Continue with Google'}).isDisabled(),true);
-  assert.equal(await guest.getByRole('button',{name:'Continue with Apple'}).isDisabled(),true);
+  assert.equal(await guest.getByRole('button',{name:'Continue with Google'}).count(),0);
+  assert.equal(await guest.getByRole('button',{name:'Continue with Apple'}).count(),0);
   await guest.getByRole('button',{name:'Forgot password?'}).click();
   assert(await guest.getByRole('heading',{name:'Reset password'}).isVisible());
   await guest.getByRole('button',{name:'Back to login'}).click();
@@ -29,6 +29,10 @@ try {
   await guest.getByRole('button',{name:'Sign up',exact:true}).click();
   await guest.waitForURL('**/register');
   assert(await guest.getByRole('heading',{name:'Create your account',exact:true}).isVisible());
+  assert.equal(await guest.getByRole('button',{name:'Continue with Google'}).isDisabled(),true);
+  assert.equal(await guest.getByRole('button',{name:'Continue with Apple'}).isDisabled(),true);
+  assert.equal(await guest.getByText('Social sign-in is not available yet.',{exact:true}).count(),0);
+  assert.equal(await guest.locator('input[autocomplete="new-password"]').getAttribute('minlength'),'8');
   await guest.getByRole('button',{name:'Log in',exact:true}).click();
   await guest.waitForURL('**/login');
   await guest.setViewportSize({width:390,height:844});
