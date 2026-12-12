@@ -97,6 +97,7 @@ try{
       assert.equal(await page.locator('.sd-topline,.sd-sidebar .sd-user').count(),0);
       if(slug==='announcement'){
         await page.getByRole('img',{name:'Amaan Mirza'}).waitFor();
+        assert.equal(await page.getByRole('heading',{name:'Founder’s note',exact:true}).count(),0);
         assert.equal(await page.getByRole('img',{name:'Amaan Mirza'}).evaluate(async el=>{await el.decode();return el.naturalWidth>0}),true);
         const item=page.getByRole('button',{name:'Are you 1/1000?'});
         await item.click();assert.equal(await item.getAttribute('aria-expanded'),'true');
@@ -106,17 +107,27 @@ try{
       if(slug==='profile'){
         await page.getByLabel('University',{exact:true}).waitFor();
         assert.equal(await page.getByText('More details',{exact:true}).count(),0);
-        await page.getByRole('progressbar',{name:'Profile completion'}).waitFor();
+        assert.equal(await page.locator('.sd-profile-summary').count(),0);
       }
       if(slug==='internships'){
-        await page.getByRole('button',{name:'Register interest'}).first().waitFor();
+        await page.getByRole('button',{name:'View details'}).first().waitFor();
         assert.equal(await page.locator('#sd-new-internships .sd-job-card').count(),3);
-        if(viewport.width===1440){const r=await page.locator('.sd-job-card').first().boundingBox();assert.ok(Math.abs(r.width-r.height)<3,'Desktop job card is square');}
+        assert.equal(await page.locator('.sd-job-card .sd-job-type,.sd-job-card .sd-programme-symbol').count(),0);
+        assert.equal(await page.locator('.sd-job-card .sd-job-logo').count(),3);
+        if(viewport.width===1440){const r=await page.locator('.sd-job-card').first().boundingBox();assert.ok(r.height<r.width,'Compact desktop job card');}
+        await page.getByRole('button',{name:'View details'}).first().click();
+        const details=page.getByRole('dialog',{name:'Student Ambassador'});
+        await details.waitFor();
+        await details.getByText('Up to £500/month',{exact:true}).waitFor();
+        if(viewport.width===1440){await details.getByRole('button',{name:'Register interest'}).click();await details.getByRole('button',{name:'Interest registered'}).waitFor();}
+        await page.keyboard.press('Escape');await details.waitFor({state:'hidden'});
         for(const title of ['Active internships','Completed internships'])await page.getByRole('heading',{name:title,exact:true}).waitFor();
       }
       if(slug==='earnings'){
         for(const title of ['Signup Cashback','Booking Cashback','Group Discount','Rebooking Cashback','Internship Stipend'])await page.getByRole('heading',{name:title,exact:true}).waitFor();
         assert.equal(await page.locator('.sd-earning-category').count(),5);
+        assert.equal(await page.locator('.sd-payout-link').count(),0);
+        await page.locator('.sd-earnings-brand img').waitFor();
       }
       if(slug==='bank-details')assert(await page.getByRole('button',{name:'Save bank details'}).isDisabled());
       if(slug==='help'){
