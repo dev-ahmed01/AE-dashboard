@@ -101,6 +101,39 @@ class User(Base):
     auth_version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
+
+class StudentProfile(Base):
+    __tablename__='student_profiles'
+    student_id: Mapped[int]=mapped_column(ForeignKey('users.id',ondelete='CASCADE'),primary_key=True)
+    phone: Mapped[str]=mapped_column(String(50),default='')
+    university: Mapped[str]=mapped_column(String(180),default='')
+    course: Mapped[str]=mapped_column(String(180),default='')
+    country: Mapped[str]=mapped_column(String(100),default='')
+
+class StudentTenancy(Base):
+    __tablename__='student_tenancies'
+    id: Mapped[int]=mapped_column(primary_key=True)
+    student_id: Mapped[int]=mapped_column(ForeignKey('users.id',ondelete='CASCADE'),index=True)
+    property_name: Mapped[str]=mapped_column(String(220))
+    city: Mapped[str]=mapped_column(String(120))
+    room_type: Mapped[str]=mapped_column(String(30))
+    weekly_rent: Mapped[Decimal]=mapped_column(Numeric(10,2))
+    move_in: Mapped[date]=mapped_column(Date)
+    tenancy_end: Mapped[date]=mapped_column(Date)
+    address: Mapped[str]=mapped_column(String(350))
+    description: Mapped[str]=mapped_column(Text)
+    status: Mapped[str]=mapped_column(String(30),default='submitted')
+    created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
+
+class StudentInternship(Base):
+    __tablename__='student_internships'
+    __table_args__=(UniqueConstraint('student_id','programme'),)
+    id: Mapped[int]=mapped_column(primary_key=True)
+    student_id: Mapped[int]=mapped_column(ForeignKey('users.id',ondelete='CASCADE'),index=True)
+    programme: Mapped[str]=mapped_column(String(40))
+    status: Mapped[str]=mapped_column(String(30),default='submitted')
+    created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
+
 class Property(Base):
     __tablename__ = 'properties'
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -1026,6 +1059,108 @@ def student_overview(user:User=Depends(require_user),db:Session=Depends(get_db))
         ids=[e.id for e in enquiry_rows]
         cashback=[{'enquiry_id':c.enquiry_id,'amount':float(c.amount) if c.amount is not None else None,'currency':c.currency,'status':c.status} for c in db.scalars(select(Cashback).where(Cashback.enquiry_id.in_(ids))).all()]
     return {'user':user_json(user),'saved':[prop_json(p) for s in saves if (p:=db.get(Property,s.property_id)) and p.published and not p.archived and not published_property(p).is_demo],'enquiries':[{'id':e.id,'property':db.get(Property,e.property_id).name,'status':e.status,'assigned_consultant':db.get(User,e.assigned_to_id).name if e.assigned_to_id and db.get(User,e.assigned_to_id) else None,'created_at':e.created_at.isoformat()} for e in enquiry_rows],'cashback':cashback}
+
+
+def require_student(user:User=Depends(require_user)):
+    if user.role!='student':raise HTTPException(403,'Student account required')
+    return user
+
+class StudentProfileInput(BaseModel):
+    model_config=ConfigDict(str_strip_whitespace=True,extra='forbid')
+    name:str=Field(min_length=2,max_length=150)
+    phone:str=Field(default='',max_length=50)
+    university:str=Field(default='',max_length=180)
+    course:str=Field(default='',max_length=180)
+    country:str=Field(default='',max_length=100)
+
+def student_profile_json(user,profile):
+    return {'name':user.name,'email':user.email,**{key:getattr(profile,key,'') for key in ('phone','university','course','country')}}
+
+@app.get('/api/me/profile')
+def get_student_profile(user:User=Depends(require_student),db:Session=Depends(get_db)):
+    return student_profile_json(user,db.get(StudentProfile,user.id))
+
+@app.patch('/api/me/profile')
+def save_student_profile(data:StudentProfileInput,user:User=Depends(require_student),db:Session=Depends(get_db)):
+    profile=db.get(StudentProfile,user.id)
+    if profile is None:
+        profile=StudentProfile(student_id=user.id)
+        db.add(profile)
+    user.name=data.name
+    for key in ('phone','university','course','country'):setattr(profile,key,getattr(data,key))
+    db.commit()
+    return student_profile_json(user,profile)
+
+class StudentTenancyInput(BaseModel):
+    model_config=ConfigDict(str_strip_whitespace=True,extra='forbid')
+    property_name:str=Field(min_length=2,max_length=220)
+    city:str=Field(min_length=2,max_length=120)
+    room_type:Literal['Ensuite','Non-ensuite','Studio','Flat']
+    weekly_rent:Decimal=Field(gt=0,max_digits=10,decimal_places=2)
+    move_in:date
+    tenancy_end:date
+    address:str=Field(min_length=3,max_length=350)
+    description:str=Field(default='',max_length=2000)
+
+def student_tenancy_json(row):
+    return {'id':row.id,'property_name':row.property_name,'city':row.city,'room_type':row.room_type,'weekly_rent':float(row.weekly_rent),'move_in':row.move_in.isoformat(),'tenancy_end':row.tenancy_end.isoformat(),'address':row.address,'description':row.description,'status':row.status}
+
+@app.get('/api/me/tenancies')
+def student_tenancies(user:User=Depends(require_student),db:Session=Depends(get_db)):
+    return [student_tenancy_json(row) for row in db.scalars(select(StudentTenancy).where(StudentTenancy.student_id==user.id).order_by(StudentTenancy.id.desc())).all()]
+
+@app.post('/api/me/tenancies',status_code=201)
+def submit_student_tenancy(data:StudentTenancyInput,user:User=Depends(require_student),db:Session=Depends(get_db)):
+    if data.tenancy_end<=data.move_in:raise HTTPException(422,'Tenancy end date must be after the move-in date')
+    row=StudentTenancy(student_id=user.id,**data.model_dump())
+    db.add(row);db.commit();db.refresh(row)
+    return student_tenancy_json(row)
+
+class StudentInternshipInput(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    programme:Literal['ambassador','market_expansion','content_creator']
+
+def student_internship_json(row):
+    return {'id':row.id,'programme':row.programme,'status':row.status,'created_at':row.created_at.isoformat()}
+
+@app.get('/api/me/internships')
+def student_internships(user:User=Depends(require_student),db:Session=Depends(get_db)):
+    return [student_internship_json(row) for row in db.scalars(select(StudentInternship).where(StudentInternship.student_id==user.id).order_by(StudentInternship.id.desc())).all()]
+
+@app.post('/api/me/internships',status_code=201)
+def register_internship_interest(data:StudentInternshipInput,user:User=Depends(require_student),db:Session=Depends(get_db)):
+    row=db.scalar(select(StudentInternship).where(StudentInternship.student_id==user.id,StudentInternship.programme==data.programme))
+    if row:return student_internship_json(row)
+    row=StudentInternship(student_id=user.id,programme=data.programme)
+    db.add(row)
+    try:db.commit()
+    except IntegrityError:
+        db.rollback()
+        row=db.scalar(select(StudentInternship).where(StudentInternship.student_id==user.id,StudentInternship.programme==data.programme))
+        if row is None:raise
+    db.refresh(row)
+    return student_internship_json(row)
+
+@app.get('/api/admin/student-tenancies')
+def review_student_tenancies(_:User=Depends(require_manager),db:Session=Depends(get_db)):
+    return [{**student_tenancy_json(row),'student_id':row.student_id} for row in db.scalars(select(StudentTenancy).order_by(StudentTenancy.id.desc())).all()]
+
+@app.get('/api/admin/student-internships')
+def review_student_internships(_:User=Depends(require_manager),db:Session=Depends(get_db)):
+    return [{**student_internship_json(row),'student_id':row.student_id} for row in db.scalars(select(StudentInternship).order_by(StudentInternship.id.desc())).all()]
+
+class StudentInternshipStatus(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    status:Literal['submitted','active','completed','declined']
+
+@app.patch('/api/admin/student-internships/{id}')
+def update_student_internship(id:int,data:StudentInternshipStatus,user:User=Depends(require_manager),db:Session=Depends(get_db)):
+    row=db.get(StudentInternship,id)
+    if not row:raise HTTPException(404,'Internship request not found')
+    row.status=data.status
+    log(db,user,'student_internship_status',str(id))
+    db.commit()
+    return student_internship_json(row)
 
 @app.post('/api/me/saved/{property_id}',status_code=201)
 def save_property(property_id:int,user:User=Depends(require_user),db:Session=Depends(get_db)):
