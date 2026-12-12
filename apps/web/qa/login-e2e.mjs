@@ -132,7 +132,8 @@ try{
         if(viewport.width===1440){await details.getByRole('button',{name:'Register interest'}).click();await details.getByRole('button',{name:'Interest registered'}).waitFor();}
         await page.keyboard.press('Escape');await details.waitFor({state:'hidden'});
         assert.equal(await page.locator('.sd-job-state').count(),0);
-        for(const name of ['View details','More internships']){const btn=page.getByRole('button',{name,exact:true}).first();assert.equal(await btn.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(237, 32, 36)');assert.equal(await btn.locator('svg.lucide-arrow-right').count(),1);}
+        await page.mouse.move(0,0);
+        for(const name of ['View details','More internships']){const btn=page.getByRole('button',{name,exact:true}).first();await page.waitForFunction(el=>getComputedStyle(el).backgroundColor==='rgb(237, 32, 36)',await btn.elementHandle());assert.equal(await btn.locator('svg.lucide-arrow-right').count(),1);}
         for(const title of ['Active internships','Completed internships'])await page.getByRole('heading',{name:title,exact:true}).waitFor();
       }
       if(slug==='earnings'){
