@@ -106,9 +106,10 @@ try{
         assert.equal(await page.locator('.sd-announcement-questions .sd-accordion').count(),3);
         assert.equal(await page.locator('.sd-welcome-letter').count(),1);
         assert.equal(await page.locator('.sd-letter-feature').count(),0);
-        if(viewport.width===1440){const boxes=await page.locator('.sd-announcement-questions .sd-accordion').evaluateAll(els=>els.map(el=>({x:el.getBoundingClientRect().x,y:el.getBoundingClientRect().y})));assert.ok(boxes[0].x<boxes[1].x&&boxes[1].x<boxes[2].x&&Math.abs(boxes[0].y-boxes[2].y)<2,'Opportunity tiles share a desktop row');}
+        if(viewport.width===1440){const boxes=await page.locator('.sd-announcement-questions .sd-accordion').evaluateAll(els=>els.map(el=>({x:el.getBoundingClientRect().x,y:el.getBoundingClientRect().y})));assert.ok(boxes[0].y<boxes[1].y&&boxes[1].y<boxes[2].y&&Math.abs(boxes[0].x-boxes[2].x)<2,'Opportunity questions stack vertically');}
         assert.ok(await page.locator('.sd-announcement-questions').evaluate(el=>parseFloat(getComputedStyle(el).rowGap)>=8),'Separately spaced announcement questions');
-        assert.equal(await page.locator('.sd-editorial-quote').count(),0);
+        assert.equal(await page.locator('.sd-editorial-quote,.sd-welcome-quote').count(),0);
+        assert.equal(await page.getByRole('img',{name:'Amaan Mirza'}).evaluate(el=>getComputedStyle(el).borderRadius),'50%');
         if(viewport.width===1440){
           await page.setViewportSize({width:1280,height:660});
           await page.locator('.sd-announcement-questions').evaluate(el=>Promise.all(el.getAnimations({subtree:true}).map(a=>a.finished.catch(()=>{}))));
@@ -147,6 +148,8 @@ try{
         assert.equal(await page.locator('.sd-earnings-tile-grid .sd-earning-category').count(),5);
         assert.equal(await page.locator('.sd-payout-link').count(),0);
         await page.locator('.sd-wallet-top').waitFor();
+        assert.equal(await page.locator('.sd-finance-statuses,.sd-finance-status').count(),0);
+        for(const label of ['Under review','Approved','Paid'])assert.equal(await page.getByText(label,{exact:true}).count(),0);
         if(viewport.width===1440){const a=await page.locator('.sd-wallet-wide').boundingBox(),b=await page.locator('.sd-earnings-tile-grid').boundingBox();assert.ok(a.width>a.height*3,'Wide shallow balance card');assert.ok(b.y>=a.y+a.height+15,'Earnings tiles stacked below balance');assert.ok(Math.abs(a.width-b.width)<2,'Shared content width');}
         await page.getByRole('heading',{name:'Earnings breakdown'}).waitFor();
         assert.equal(await page.locator('.sd-earnings-brand,.sd-earnings-hero').count(),0);
