@@ -94,13 +94,34 @@ try{
       await page.waitForURL('**/student#'+slug);
       await page.getByRole('heading',{name:label,level:1,exact:true}).waitFor();
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,slug+' horizontal overflow');
+      assert.equal(await page.locator('.sd-topline,.sd-sidebar .sd-user').count(),0);
+      if(slug==='announcement'){
+        await page.getByRole('img',{name:'Amaan Mirza'}).waitFor();
+        assert.equal(await page.getByRole('img',{name:'Amaan Mirza'}).evaluate(async el=>{await el.decode();return el.naturalWidth>0}),true);
+        const item=page.getByRole('button',{name:'Are you 1/1000?'});
+        await item.click();assert.equal(await item.getAttribute('aria-expanded'),'true');
+        await item.click();
+        assert.equal(await page.locator('.sd-announcement-questions .sd-accordion').count(),3);
+      }
       if(slug==='profile'){
         await page.getByLabel('University',{exact:true}).waitFor();
         assert.equal(await page.getByText('More details',{exact:true}).count(),0);
+        await page.getByRole('progressbar',{name:'Profile completion'}).waitFor();
       }
-      if(slug==='internships')await page.getByRole('button',{name:'Register interest'}).first().waitFor();
+      if(slug==='internships'){
+        await page.getByRole('button',{name:'Register interest'}).first().waitFor();
+        assert.equal(await page.locator('#sd-new-internships .sd-job-card').count(),3);
+        if(viewport.width===1440){const r=await page.locator('.sd-job-card').first().boundingBox();assert.ok(Math.abs(r.width-r.height)<3,'Desktop job card is square');}
+        for(const title of ['Active internships','Completed internships'])await page.getByRole('heading',{name:title,exact:true}).waitFor();
+      }
+      if(slug==='earnings'){
+        for(const title of ['Signup Cashback','Booking Cashback','Group Discount','Rebooking Cashback','Internship Stipend'])await page.getByRole('heading',{name:title,exact:true}).waitFor();
+        assert.equal(await page.locator('.sd-earning-category').count(),5);
+      }
       if(slug==='bank-details')assert(await page.getByRole('button',{name:'Save bank details'}).isDisabled());
       if(slug==='help'){
+        assert.equal(await page.locator('.sd-help-search').count(),0);
+        assert.equal(await page.getByRole('heading',{name:'Frequently asked',exact:true}).count(),0);
         await page.getByRole('searchbox',{name:'Search help'}).fill('cashback');
         await page.locator('.sd-accordion-trigger').filter({hasText:'How do I check my cashback?'}).click();
         assert.equal(await page.locator('.sd-accordion-trigger').filter({hasText:'How do I check my cashback?'}).getAttribute('aria-expanded'),'true');
