@@ -1,10 +1,8 @@
-/// <reference types="vite/client" />
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {ArrowRight,ArrowUpRight,Plus,Check,ChevronDown,ChevronLeft,ChevronRight,Compass,Heart,Home,Image as ImageIcon,LayoutDashboard,MapPin,Menu,Search,ShieldCheck,SlidersHorizontal,Sparkles,Users,Wallet,Upload,X} from 'lucide-react'
 import {Archive,Building2,FileText,Globe,LayoutTemplate,LogOut,Eye,EyeOff,Layers,Download,GripVertical,ArrowUp,ArrowDown,Copy,Trash2} from 'lucide-react'
 import RepeatableField from './RepeatableField'
 import StudentDashboard from './StudentDashboard'
-import StudentDashboardPreview from './StudentDashboardPreview'
 import IconPicker,{amenityRows,amenityDefaults,highlightIcon,landmarkIcon,type AmenityRecord} from './listing-icons'
 import AddPageWorkspace from './AddPageWorkspace'
 import BulkListingWorkspace from './BulkListingWorkspace'
@@ -1033,7 +1031,6 @@ useEffect(()=>{
   history.replaceState({},'',destination);
   setPath(destination);
 },[ready,path,user?.role]);
-if(import.meta.env.DEV&&path==='/student-preview')return <StudentDashboardPreview/>;
 if(!ready)return <div className="loading">Opening Accom…</div>;
 const routedPath=path==='/admin'&&(!user||user.role==='student')?'/login':path;
 const inAdmin=routedPath==='/admin';const inStudent=routedPath==='/student'&&user?.role==='student';return <>{!inAdmin&&!inStudent&&<Header go={go} user={user} logout={logout} hideExplore={routedPath==='/login'||routedPath==='/register'}/>}<>{routedPath.startsWith('/property/')?<Listing slug={decodeURIComponent(routedPath.split('/')[2]||'')} go={go} user={user}/>:(routedPath==='/login'||routedPath==='/register')?<Auth key={path} go={go} setUser={setUser} registration={routedPath==='/register'}/>:routedPath==='/student'?<Student go={go} user={user} logout={logout}/>:inAdmin?<Admin go={go} user={user}/>:routedPath==='/legal'?<PublicLegal request={api}/>:routedPath==='/help'?<Support go={go}/>:routedPath==='/verify-email'?<VerifyEmailPage go={go}/>:<Directory go={go} user={user}/>}</>{!inAdmin&&!inStudent&&<footer className="site-footer"><div className="wrap"><Logo/><span>Student accommodation, made simpler.</span><a href="/legal">Legal</a><span>© {new Date().getFullYear()} Accom by Emlen</span></div></footer>}</>}
