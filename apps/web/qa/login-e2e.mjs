@@ -103,6 +103,16 @@ try{
         await item.click();assert.equal(await item.getAttribute('aria-expanded'),'true');
         await item.click();
         assert.equal(await page.locator('.sd-announcement-questions .sd-accordion').count(),3);
+        if(viewport.width===1440){
+          await page.setViewportSize({width:1280,height:660});
+          await page.locator('.sd-announcement-questions').evaluate(el=>Promise.all(el.getAnimations({subtree:true}).map(a=>a.finished.catch(()=>{}))));
+          assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight<=window.innerHeight+1),'Announcement fits laptop viewport with all questions collapsed');
+          await item.click();
+          await page.locator('.sd-announcement-questions').evaluate(el=>Promise.all(el.getAnimations({subtree:true}).map(a=>a.finished.catch(()=>{}))));
+          assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight<=window.innerHeight+1),'Announcement fits laptop viewport with a question expanded');
+          await item.click();
+          await page.setViewportSize(viewport);
+        }
       }
       if(slug==='profile'){
         await page.getByLabel('University',{exact:true}).waitFor();
