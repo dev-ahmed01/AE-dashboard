@@ -1396,6 +1396,7 @@ class BulkListingInput(BaseModel):
     csv_text:str=Field(min_length=1,max_length=200000)
     copy_layout_id:int|None=Field(default=None,ge=1)
     preview:bool=True
+    allow_partial:bool=False
 
 @app.get('/api/admin/inventory-updates/providers')
 def inventory_providers(user:User=Depends(require_admin),db:Session=Depends(get_db)):
@@ -1518,7 +1519,9 @@ def rollback_listing_import(batch_id:str,user:User=Depends(require_manager),db:S
     receipt=db.execute(select(batch).where(batch.c.id==batch_id).with_for_update()).mappings().first()
     if not receipt:raise HTTPException(404,'Import batch not found')
     if receipt['status']=='rolled_back':return {'batch_id':batch_id,'status':'rolled_back','count':receipt['count']}
-    records=receipt['receipt'];ids=[r['id'] for r in records]
+    # A partial import's receipt can include rows that were skipped (no 'id'); only
+    # roll back the properties that were actually created.
+    records=[r for r in receipt['receipt'] if r.get('id') is not None];ids=[r['id'] for r in records]
     properties={p.id:p for p in db.scalars(select(Property).where(Property.id.in_(ids)).order_by(Property.id).with_for_update())}
     if len(properties)!=len(ids):raise HTTPException(409,'Some imported drafts have already been removed. No batch rollback was performed.')
     for record in records:
@@ -1533,12 +1536,30 @@ def rollback_listing_import(batch_id:str,user:User=Depends(require_manager),db:S
     log(db,user,'listing.import.rollback',batch_id);db.commit()
     return {'batch_id':batch_id,'status':'rolled_back','count':receipt['count']}
 
-@app.post('/api/admin/listing-imports/workbook')
-def listing_import_workbook(file:UploadFile=File(...),preview:bool=Form(True),validation_digest:str=Form(''),
-    copy_layout_id:int|None=Form(None),user:User=Depends(require_admin),db:Session=Depends(get_db)):
+@app.post('/api/admin/listing-imports/detect-mapping')
+def listing_import_detect_mapping(file:UploadFile=File(...),user:User=Depends(require_admin)):
+    """Read-only: propose a header->field mapping for a workbook whose headers don't match
+    the template exactly. Never writes anything; the caller confirms/edits the mapping and
+    resubmits it on the real preview/import call."""
     try:raw=file.file.read(bulk_workbook.MAX_BYTES+1)
     finally:file.file.close()
-    digest=hashlib.sha256(raw+b'\\0'+str(copy_layout_id or '').encode()).hexdigest()
+    try:return bulk_workbook.detect_mapping(raw)
+    except ValueError as e:raise HTTPException(422,str(e))
+
+@app.post('/api/admin/listing-imports/workbook')
+def listing_import_workbook(file:UploadFile=File(...),preview:bool=Form(True),validation_digest:str=Form(''),
+    copy_layout_id:int|None=Form(None),mapping:str=Form(''),allow_partial:bool=Form(False),
+    user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    try:raw=file.file.read(bulk_workbook.MAX_BYTES+1)
+    finally:file.file.close()
+    parsed_mapping=None
+    if mapping:
+        try:parsed_mapping=json.loads(mapping)
+        except ValueError:raise HTTPException(422,'Invalid column mapping payload.')
+        if not isinstance(parsed_mapping,dict) or not all(isinstance(v,dict) for v in parsed_mapping.values()):
+            raise HTTPException(422,'Invalid column mapping payload.')
+    mapping_key=json.dumps(parsed_mapping,sort_keys=True) if parsed_mapping else ''
+    digest=hashlib.sha256(raw+b'\\0'+str(copy_layout_id or '').encode()+b'\\0'+mapping_key.encode()).hexdigest()
     if not preview and validation_digest!=digest:raise HTTPException(409,'Validate this exact workbook and layout before importing.')
     batch=bulk_import_store.batch;identity=bulk_import_store.identity
     existing_batch=db.execute(select(batch).where(batch.c.digest==digest)).mappings().first()
@@ -1547,18 +1568,19 @@ def listing_import_workbook(file:UploadFile=File(...),preview:bool=Form(True),va
             'created':True,'duplicate':True,'batch_id':existing_batch['id'],'status':existing_batch['status'],'validation_digest':digest}
     source=db.get(Property,copy_layout_id) if copy_layout_id else None
     if copy_layout_id and (not source or source.archived):raise HTTPException(404,'Source listing not found')
-    try:provider,prepared,errors=bulk_workbook.prepare(raw,PropertyInput,RoomInput,TenancyInput,BookingOption,slugify)
+    try:provider,prepared,errors=bulk_workbook.prepare(raw,PropertyInput,RoomInput,TenancyInput,BookingOption,slugify,mapping=parsed_mapping)
     except ValueError as e:raise HTTPException(422,str(e))
     provider=provider.casefold()
     existing=db.execute(select(Property.name,Property.city,Property.country,Property.slug)).all()
     names={(catalogue_key(r.name),catalogue_key(r.city),catalogue_key(r.country)) for r in existing}
     slugs={r.slug for r in existing}
     ext=set(db.scalars(select(identity.c.external_id).where(identity.c.provider_id==provider)))
-    identity_keys={}
+    identity_keys={};skip_pids=set()
     for pid,record in prepared.items():
         v=record['values'];name=(catalogue_key(v['name']),catalogue_key(v['city']),catalogue_key(v['country']))
         def bad(message):
             if len(errors)<200:errors.append({'sheet':'Properties','row':record['row'],'message':message})
+            skip_pids.add(pid)
         if pid in ext:bad('Provider property ID already imported.')
         if name in names:bad('Property name, city and country already exist.')
         if v['slug'] in slugs:bad('URL slug already exists; use a distinct explicit slug for a different property.')
@@ -1566,15 +1588,21 @@ def listing_import_workbook(file:UploadFile=File(...),preview:bool=Form(True),va
         identity_keys[pid]=hashlib.sha256(json.dumps(name,ensure_ascii=False).encode()).hexdigest()
     rows=[{'external_id':pid,'name':p['values']['name'],'city':p['values']['city'],'slug':p['values']['slug'],
            'rooms':len(p['rooms']),'tenancies':sum(len(r['tenancies']) for r in p['rooms']),
-           'amenities':len(p['values']['amenities']),'photos':len(p['values']['gallery'])} for pid,p in prepared.items()]
-    response={'count':len(rows),'rows':rows,'errors':errors,'created':False,'validation_digest':digest,
+           'amenities':len(p['values']['amenities']),'photos':len(p['values']['gallery']),
+           'skipped':pid in skip_pids} for pid,p in prepared.items()]
+    valid_count=len(rows)-len(skip_pids)
+    response={'count':valid_count,'rows':rows,'errors':errors,'created':False,'validation_digest':digest,
         'provider_id':provider}
-    if preview or errors:return response
+    if preview:return response
+    # Default is strict all-or-nothing (test_invalid_workbook_never_creates_partial_batch).
+    # allow_partial is an explicit opt-in that commits only the rows with no error.
+    if errors and not (allow_partial and valid_count):return response
     config=_cms_defaults(db);bid=str(uuid.uuid4())
     try:
         db.execute(insert(batch).values(id=bid,digest=digest,provider_id=provider,created_at=datetime.now(timezone.utc),
-            created_by=user.id,count=len(rows),status='created',receipt=[]))
+            created_by=user.id,count=valid_count,status='created',receipt=[]))
         for row,(pid,record) in zip(rows,prepared.items()):
+            if pid in skip_pids:continue
             values=_as_db(PropertyInput(**record['values']))
             copy={**config['shared_copy'],'listing.clean_start':'1'}
             if source:copy.update({k:v for k,v in (source.content_overrides or {}).items() if k in SHARED_COPY_KEYS})
@@ -1624,27 +1652,31 @@ def bulk_property_drafts(data:BulkListingInput,user:User=Depends(require_admin),
     used={r.slug for r in existing}
     identities={(r.name.strip().casefold(),r.city.strip().casefold(),r.country.strip().casefold()) for r in existing}
     config=_cms_defaults(db)
-    prepared=[]
+    prepared=[];errors=[]
+    def bad(line,message):
+        if len(errors)<200:errors.append({'sheet':'Properties','row':line,'message':message})
     for line,values in rows:
-        def invalid(message):raise HTTPException(422,f'CSV row {line}: {message}')
-        for key,value in values.items():
-            if len(value)>columns[key]:invalid(key+' is too long')
+        too_long=next((k for k,v in values.items() if len(v)>columns[k]),None)
+        if too_long:bad(line,too_long+' is too long');continue
         name=values['name'];city=values['city'];country=values.get('country') or 'United Kingdom'
-        if len(name)<3 or len(city)<2:invalid('Property name and city are required')
+        if len(name)<3 or len(city)<2:bad(line,'Property name and city are required');continue
         identity=(name.casefold(),city.casefold(),country.casefold())
-        if identity in identities:invalid('This property already exists or is duplicated in this batch')
+        if identity in identities:bad(line,'This property already exists or is duplicated in this batch');continue
         identities.add(identity)
         explicit=values.get('slug','')
         base=slugify(explicit or (name+' '+city))[:220].strip('-')
-        if not base:invalid('Invalid URL slug')
+        if not base:bad(line,'Invalid URL slug');continue
         candidate=base
-        if explicit and candidate in used:invalid('URL slug already exists')
+        if explicit and candidate in used:bad(line,'URL slug already exists');continue
         suffix=2
         while candidate in used:
             candidate=base[:213]+'-'+str(suffix);suffix+=1
         used.add(candidate)
         prepared.append({**{k:v for k,v in values.items() if k not in ('slug','country')},'country':country,'slug':candidate})
-    if data.preview:return {'count':len(prepared),'rows':prepared,'created':False}
+    # Default is strict all-or-nothing, matching the XLSX workbook paths; allow_partial
+    # is an explicit opt-in that commits only the rows with no error.
+    if data.preview or (errors and not (data.allow_partial and prepared)):
+        return {'count':len(prepared),'rows':prepared,'created':False,'errors':errors}
     result=[]
     try:
         for values in prepared:
@@ -1660,7 +1692,7 @@ def bulk_property_drafts(data:BulkListingInput,user:User=Depends(require_admin),
     except IntegrityError:
         db.rollback()
         raise HTTPException(409,'A listing changed during import. Validate the batch again.')
-    return {'count':len(result),'rows':result,'created':True}
+    return {'count':len(result),'rows':result,'created':True,'errors':errors}
 
 @app.post('/api/admin/properties',status_code=201)
 def add_property(data:PropertyInput,user:User=Depends(require_admin),db:Session=Depends(get_db)):

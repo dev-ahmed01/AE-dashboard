@@ -78,14 +78,19 @@ def test_bulk_listing_creation_is_atomic_and_isolated(client):
     assert preview.status_code==200,preview.text
     assert preview.json()['count']==2 and not preview.json()['created']
     assert client.get('/api/admin/properties',headers=auth).json()==[]
+    # CSV now collects every row's errors (like the XLSX paths) instead of stopping at
+    # the first bad row, and the default is still all-or-nothing: nothing is created.
     bad=client.post(url,headers=auth,json={'csv_text':csv_text+'\nBad,,United Kingdom,,','preview':False})
-    assert bad.status_code==422 and 'CSV row 4' in bad.text
+    assert bad.status_code==200,bad.text
+    bad_data=bad.json()
+    assert not bad_data['created'] and bad_data['errors'] and bad_data['errors'][0]['row']==4
     assert client.get('/api/admin/properties',headers=auth).json()==[]
     result=client.post(url,headers=auth,json={'csv_text':csv_text,'preview':False})
     assert result.status_code==200,result.text
     a,b=result.json()['rows']
     assert a['slug']!=b['slug']
-    assert client.post(url,headers=auth,json={'csv_text':csv_text,'preview':False}).status_code==422
+    dup=client.post(url,headers=auth,json={'csv_text':csv_text,'preview':False})
+    assert dup.status_code==200 and not dup.json()['created'] and dup.json()['errors']
     for record in (a,b):
         p=getprop(client,auth,record['id'])
         assert not p['published'] and not p['is_demo'] and not p['rooms'] and not p['gallery']
