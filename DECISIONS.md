@@ -179,3 +179,19 @@ documentation says what it says rather than something else.
       tests fail with exactly the reported symptom, then restored the fix and confirmed the full suite
       (147 passed, 1 skipped) is green. Full backend suite re-run clean; frontend build unaffected (no
       frontend changes were needed for either fix).
+
+20. **Fixed a real CI regression in `apps/web/qa/editor-browser.mjs` caused by the template's new
+    worked example row (item 16 above).** This browser-QA script downloads the onboarding template and
+    immediately re-uploads it unmodified, expecting the old "Provider requires exactly one row." error
+    (true when the template's every sheet was empty) and a disabled "Create drafts" button. Since the
+    template now ships one valid worked example row on every sheet, that re-upload instead validates
+    cleanly as one property — the old assertion timed out waiting for text that no longer appears,
+    failing the `browser` CI check. Updated the test to assert the new, correct behavior instead (the
+    upload shows "1 valid properties" and the resulting "Create 1 drafts" button is enabled), using the
+    exact strings from `BulkListingWorkspace.tsx`'s `WorkbookImport` component rather than guessing. This
+    is a stronger check than before: it now also verifies, through the real browser UI (not just
+    `bulk_workbook.prepare()` directly, which item 16 already covered), that the downloaded template's
+    worked example is genuinely importable end-to-end. Could not run the full `browser-qa.yml` stack
+    locally (no Docker daemon available in this environment) — verified by reading the exact button/text
+    strings the change produces in `BulkListingWorkspace.tsx` and syntax-checking the script
+    (`node --check`); relying on this PR's own CI re-run as the authoritative check.
