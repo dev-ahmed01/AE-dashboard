@@ -8,6 +8,12 @@ import app as api
 
 def workbook(count=1,broken=False):
     w=load_workbook(io.BytesIO(template()))
+    # The template ships a fictional worked example in row 2 of every sheet (see
+    # bulk_workbook.template); strip it so these fixtures start from a clean sheet.
+    for name in w.sheetnames:
+        if name=='Instructions':continue
+        ws=w[name]
+        while ws.max_row>1:ws.delete_rows(2)
     w['Provider'].append(['provider-a','United Kingdom','GBP','week'])
     start=date(date.today().year+1,9,1)
     for i in range(count):

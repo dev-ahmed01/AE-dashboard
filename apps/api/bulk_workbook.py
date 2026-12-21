@@ -1,6 +1,6 @@
 """Deterministic, bounded workbook ingestion. No network, AI or external keys."""
 import io, zipfile, re
-from datetime import datetime,date
+from datetime import datetime,date,timedelta
 from collections import defaultdict
 from openpyxl import Workbook, load_workbook
 from pydantic import ValidationError
@@ -25,12 +25,102 @@ MAX_BYTES=8*1024*1024
 ID=re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$')
 class WorkbookError(ValueError):pass
 
+def _normalize_header(value):
+    """Case/punctuation-insensitive form used only to line up a column name with a schema field."""
+    return re.sub(r'[^a-z0-9]+','_',str(value or '').strip().lower()).strip('_')
+
+# Explicit, reviewed synonyms only — the same no-fuzzy-matching philosophy as
+# catalogue_vocabulary.py. A column that isn't an exact or listed-alias match
+# is left unmapped for the caller to assign by hand.
+FIELD_ALIASES={
+ 'property_id':{'id','provider_property_id','property_ref','provider_id'},
+ 'room_id':{'id','room_ref'},
+ 'tenancy_id':{'id','tenancy_ref'},
+ 'name':{'property_name','title','listing_name','room_name'},
+ 'postcode':{'postal_code','zip','zip_code'},
+ 'university':{'institution','uni'},
+ 'available_from':{'move_in','move_in_date'},
+ 'rate_checked_at':{'checked_at','rate_checked','price_checked_at'},
+ 'commute_checked_at':{'checked_at','commute_checked'},
+ 'commute_source_url':{'evidence_url','source_url'},
+ 'source_url':{'rate_url','listing_url','evidence_url'},
+ 'size_sqm':{'size','sqm','room_size'},
+ 'weekly':{'weekly_rate','weekly_price'},
+ 'monthly':{'monthly_rate','monthly_price'},
+ 'student_types':{'student_type'},
+ 'accessibility_features':{'accessibility','access_features'},
+ 'cluster_size':{'cluster'},
+ 'max_occupancy':{'occupancy','max_guests'},
+ 'directions_url':{'route_url'},
+ 'distance':{'detail_distance'},
+}
+
+def _safe_load(data):
+    if not data or len(data)>MAX_BYTES:raise WorkbookError('Workbook must be 8 MB or smaller.')
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            entries=z.infolist()
+            if len(entries)>1000 or sum(e.file_size for e in entries)>64*1024*1024:raise WorkbookError('Workbook expands beyond the allowed size.')
+            if any(e.flag_bits&1 or e.filename.lower().endswith('vbaproject.bin') or 'externallinks/' in e.filename.lower() for e in entries):raise WorkbookError('Macros, encrypted entries and external links are not supported.')
+        return load_workbook(io.BytesIO(data),read_only=True,data_only=False,keep_links=False)
+    except WorkbookError:raise
+    except Exception as e:raise WorkbookError('Invalid XLSX workbook.') from e
+
+def detect_mapping(data,schemas=None):
+    """Propose a header→field mapping for an uploaded workbook that doesn't match the
+    template exactly. Never raises on a header mismatch — that's the point of this step;
+    it only raises for a genuinely unreadable/unsafe file or an unknown sheet name."""
+    schemas=SCHEMAS if schemas is None else schemas
+    w=_safe_load(data)
+    try:
+        if set(w.sheetnames)-set(schemas)-{'Instructions'}:raise WorkbookError('Use the supplied workbook sheets.')
+        proposal={};exact=True
+        for name,columns in schemas.items():
+            if name not in w.sheetnames:continue
+            ws=w[name]
+            header=next(ws.iter_rows(max_row=1),())
+            headers=[c.value for c in header if c.value not in (None,'')]
+            if tuple(c.value for c in header)==columns:
+                proposal[name]={h:h for h in headers};continue
+            exact=False
+            used=set();sheet_map={}
+            for h in headers:
+                norm=_normalize_header(h)
+                field=None
+                if h in columns:
+                    field=h
+                else:
+                    for col in columns:
+                        if col in used:continue
+                        if _normalize_header(col)==norm or norm in FIELD_ALIASES.get(col,()):field=col;break
+                if field:used.add(field)
+                sheet_map[h]=field
+            proposal[name]=sheet_map
+        return {'exact':exact,'mapping':proposal}
+    finally:w.close()
+
+def _example_rows():
+    """One realistic, clearly-fictional, cross-linked example row per data sheet."""
+    start=date(date.today().year+1,9,1);end=start+timedelta(weeks=51);checked=date.today().isoformat()
+    return {
+     'Provider':[('example-provider','United Kingdom','GBP','week')],
+     'Properties':[('example-1','Sunrise Court (fictional example)','Manchester','United Kingdom','1 Example Street','M1 1AA','University of Manchester','A fictional, furnished student residence shown only to illustrate the expected columns — delete this row before importing real data.','Town Centre','All included','No','Yes','sunrise-court-example')],
+     'Rooms':[('example-1','studio-1','Example studio','Studio',245,'GBP','week','available',checked,start.isoformat(),22,'https://example.com/example-rates','Private','Private',4,1,'No','Wheelchair accessible')],
+     'Tenancies':[('example-1','studio-1','tenancy-1',51,start.isoformat(),end.isoformat(),245,None,None,'Available')],
+     'Booking options':[('example-1','studio-1','tenancy-1',4,'uk_required','undergraduate','mixed',False)],
+     'Amenities':[('example-1','On-site gym')],
+     'Gallery':[('example-1','https://example.com/example-room.jpg','Example studio bedroom','Rooms','large')],
+     'Landmarks':[('example-1','Example Rail Station','Transport',0.6,'5 minute walk to the city centre.','https://example.com/example-directions','walk',6,checked,'https://example.com/example-commute-evidence')],
+     'Policies':[('example-1','rules','Are pets allowed?','No pets are permitted, in line with this fictional example policy.')],
+    }
+
 def template():
     w=Workbook();w.remove(w.active)
     guide=w.create_sheet('Instructions')
     for line in [
         'Accom bulk onboarding — version 1',
         'Copy this workbook for each provider. Use stable provider and property IDs as text; do not change them between batches.',
+        'Row 2 of every sheet below is a fictional worked example (property_id "example-1", provider_id "example-provider") showing one correctly linked property end to end. Delete these example rows before importing real data.',
         'Provider: exactly one data row; defaults apply only to country, currency and price period.',
         'Properties: one row per accommodation; property_id, name and city required.',
         'Rooms, Tenancies, Booking options: link by exact parent IDs. IDs are case-sensitive.',
@@ -44,27 +134,23 @@ def template():
         'Landmarks: mode walk / cycle / transit; measured minutes, checked date and HTTPS route evidence required for commute filtering.',
         'Policies: kind rules or payments. Existing property IDs, names and slugs cannot be imported again as new drafts.',
         'Maximum 1,000 properties and 30,000 data rows per workbook. Validate before import. All rows create drafts only.',
-        'No formulas, macros, external links, or merged data cells. Leave unconfirmed fields empty.'
+        'No formulas, macros, external links, or merged data cells. Leave unconfirmed fields empty.',
+        'If your own spreadsheet uses different column headers, upload it anyway — the import screen will propose a mapping from your headers to these columns for you to confirm before anything is validated.'
     ]:guide.append([line])
     guide.column_dimensions['A'].width=110
+    examples=_example_rows()
     for name,columns in SCHEMAS.items():
-        ws=w.create_sheet(name);ws.append(columns);ws.freeze_panes='A2'
+        ws=w.create_sheet(name);ws.append(columns)
+        for row in examples.get(name,()):ws.append(row)
+        ws.freeze_panes='A2'
         for cell in ws[1]:cell.font=__import__('openpyxl').styles.Font(bold=True)
         for col in ws.columns:ws.column_dimensions[col[0].column_letter].width=23
     out=io.BytesIO();w.save(out);return out.getvalue()
 
-def read(data,schemas=None,required=None):
+def read(data,schemas=None,required=None,mapping=None):
     schemas=SCHEMAS if schemas is None else schemas
     required={'Provider','Properties'} if required is None else required
-    if not data or len(data)>MAX_BYTES:raise WorkbookError('Workbook must be 8 MB or smaller.')
-    try:
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            entries=z.infolist()
-            if len(entries)>1000 or sum(e.file_size for e in entries)>64*1024*1024:raise WorkbookError('Workbook expands beyond the allowed size.')
-            if any(e.flag_bits&1 or e.filename.lower().endswith('vbaproject.bin') or 'externallinks/' in e.filename.lower() for e in entries):raise WorkbookError('Macros, encrypted entries and external links are not supported.')
-        w=load_workbook(io.BytesIO(data),read_only=True,data_only=False,keep_links=False)
-    except WorkbookError:raise
-    except Exception as e:raise WorkbookError('Invalid XLSX workbook.') from e
+    w=_safe_load(data)
     try:
         if set(w.sheetnames)-set(schemas)-{'Instructions'} or not required<=set(w.sheetnames):raise WorkbookError('Use the supplied workbook sheets.')
         out={name:[] for name in schemas};total=0
@@ -72,14 +158,28 @@ def read(data,schemas=None,required=None):
             if name not in w.sheetnames:continue
             ws=w[name]
             if ws.max_row and ws.max_row>MAX_ROWS+1:raise WorkbookError(name+': too many rows.')
-            if ws.max_column and ws.max_column>len(columns):raise WorkbookError(name+': unexpected columns.')
-            rows=ws.iter_rows(max_col=len(columns))
-            header=next(rows,())
-            if tuple(c.value for c in header)!=columns:raise WorkbookError(name+': header must match template exactly.')
+            sheet_mapping=mapping.get(name) if mapping else None
+            if sheet_mapping is None:
+                if ws.max_column and ws.max_column>len(columns):raise WorkbookError(name+': unexpected columns.')
+                rows=ws.iter_rows(max_col=len(columns))
+                header=next(rows,())
+                if tuple(c.value for c in header)!=columns:raise WorkbookError(name+': header must match template exactly.')
+                fields=columns
+            else:
+                width=max(len(columns)*2,len(columns)+10)
+                if ws.max_column and ws.max_column>width:raise WorkbookError(name+': unexpected columns.')
+                rows=ws.iter_rows(max_col=ws.max_column or len(columns))
+                header=next(rows,())
+                header_values=[c.value for c in header]
+                fields=[sheet_mapping.get(h) for h in header_values]
+                mapped=[f for f in fields if f]
+                if any(f not in columns for f in mapped):raise WorkbookError(name+': mapping references an unknown column.')
+                if len(mapped)!=len(set(mapped)):raise WorkbookError(name+': mapping assigns the same column to more than one source header.')
             for number,cells in enumerate(rows,2):
                 if number>MAX_ROWS+1:raise WorkbookError(name+': too many rows.')
                 row={}
-                for field,cell in zip(columns,cells):
+                for field,cell in zip(fields,cells):
+                    if field is None:continue
                     value=cell.value
                     if cell.data_type in ('f','e'):raise WorkbookError(f'{name} row {number}: formulas and error cells are not allowed.')
                     if value is None:continue
@@ -95,8 +195,8 @@ def read(data,schemas=None,required=None):
         return out
     finally:w.close()
 
-def prepare(data,PropertyInput,RoomInput,TenancyInput,BookingOption,slugify):
-    rows=read(data);errors=[];properties={};rooms={};tenancies={}
+def prepare(data,PropertyInput,RoomInput,TenancyInput,BookingOption,slugify,mapping=None):
+    rows=read(data,mapping=mapping);errors=[];properties={};rooms={};tenancies={}
     def bad(sheet,n,msg):
         if len(errors)<200:errors.append({'sheet':sheet,'row':n,'message':str(msg)[:500]})
     def require_id(v):
