@@ -74,3 +74,81 @@ documentation says what it says rather than something else.
     tenancies) only where another file I did read (docs, `bulk_import_store.py`,
     `AUTOMATIC_CATALOGUE_FILTERS.md`) already named that migration number explicitly, rather than
     opening each migration file to confirm independently.
+
+## Importer extension (column mapping, opt-in partial import, CSV parity, template example)
+
+11. **Column mapping uses exact-or-explicit-alias matching only, never fuzzy string distance.**
+    `bulk_workbook.FIELD_ALIASES` is a small, hand-reviewed synonym table (e.g. `postcode` ↔
+    `postal_code`/`zip`), the same shape and philosophy as the existing `ROOM_ALIASES`/
+    `AMENITY_ALIASES` in `catalogue_vocabulary.py` ("Only explicit, reviewed aliases are accepted.
+    Unknown source labels are returned for staff review"). I treated that as the project's established
+    convention for this exact kind of problem and followed it rather than reaching for a
+    Levenshtein/similarity library, which would be less predictable and harder to review than an
+    explicit table, at the cost of covering fewer real-world header spellings out of the box — an admin
+    can always complete the mapping by hand in the UI for anything the alias table misses.
+
+12. **Column mapping covers only the XLSX onboarding path (`bulk_workbook`/`listing-imports/workbook`),
+    not the inventory-update workbook (`inventory_workbook`/`inventory-updates/workbook`).** The task
+    said explicitly not to touch the inventory-update template, and that workbook is always
+    system-generated and pre-filled with the provider's own current data (not hand-authored by an
+    admin), so there's no realistic "my spreadsheet has different headers" case for it — mapping would
+    be solving a problem that doesn't occur on that path.
+
+13. **Partial import is keyed off the properties that come back from `bulk_workbook.prepare()`/the CSV
+    row loop with zero associated errors, not off a separate "which sheets are clean" calculation.**
+    Row-level failures inside `prepare()` (bad Room/Tenancy/Booking-option/etc. rows) already never
+    made it into the parsed `properties`/`prepared` result even on the existing all-or-nothing default
+    — they were always "the property is created, just without that one bad child row" once the overall
+    batch stopped being rejected. The genuinely new exclusion `allow_partial` needed is at the
+    property-identity level (provider ID / name+city+country / slug collisions), which only runs in the
+    `app.py` route against live DB state, after `prepare()` returns — so that's the one place I added a
+    `skip_pids` set, rather than threading a new concept through `bulk_workbook.py` itself.
+
+14. **The idempotency digest on the onboarding workbook route now also hashes the confirmed mapping**
+    (empty string when none is supplied, to keep the identity-mapping path's digest formula the only
+    one anyone could have depended on — and this repo is pre-launch per README.md, so no live digest
+    values exist to preserve across a deploy). Without this, uploading the same raw bytes twice with
+    two different column mappings would hash to the same digest and the second import would be
+    incorrectly treated as a duplicate of the first.
+
+15. **Changed the Simple CSV path's error response from an HTTP 422 raise to an HTTP 200 with a
+    populated `errors` array**, to genuinely align it with the XLSX paths' "collect up to 200 errors
+    and return them" behavior rather than leaving two different HTTP-level conventions for the same
+    underlying condition ("this batch has an invalid row"). This is a visible behavior change beyond
+    just "collect more than one error" — I judged it necessary because keeping the 422-raise while also
+    collecting multiple errors would mean the response could contain many errors yet the HTTP status
+    would only ever describe the first one, which is misleading. Found exactly one existing test that
+    depended on the old raise (`test_bulk_listing_creation_is_atomic_and_isolated` in
+    `test_listing_scaling.py`, asserting `status_code==422` and `'CSV row 4' in bad.text` on an invalid
+    row, and again implicitly on a same-batch duplicate re-upload) and updated both assertions to match
+    the new 200-with-errors shape, per the task's explicit instruction to do this deliberately rather
+    than leave the inconsistency. The default behavior itself (nothing is written when there's an
+    unaccepted error) is unchanged — only the HTTP status/shape used to report that is.
+
+16. **The onboarding template's example row is a real, line-for-line valid row** (verified by running
+    it through `bulk_workbook.prepare()` directly and asserting zero errors), not placeholder text —
+    because the task asked for "a worked example," and an example that would itself fail validation
+    would teach the wrong lesson. Its property_id (`example-1`) and provider_id (`example-provider`)
+    are distinctive enough that they will not collide with a real import, and the Instructions sheet and
+    the row's own description field both say "fictional"/"delete this row" so an admin doesn't mistake
+    it for real data left over from testing. Adding this row changes `template()`'s sheet shape (row 2
+    is now data, not just the header), which broke the `workbook()` fixture helper in
+    `test_bulk_workbook.py` (it built fixtures by appending rows directly onto `template()`'s sheets,
+    assuming they were empty below the header) — I updated that helper to delete any pre-existing data
+    rows first, rather than leaving the fixture silently shipping two extra "example" rows into every
+    existing test's import.
+
+17. **Clone-compatibility check (task 6): no changes were needed.** Grepped
+    `apps/web/public/accom-template/`, `apps/web/public/accom-live/`, `apps/api/cms_references/`,
+    `apps/api/property_master.html` and `apps/api/property_template.html` for any reference to
+    `bulk_import_store`, `bulk_workbook`, `inventory_workbook`, `listing_import` or `inventory-update`
+    — none exist. This matches the architecture: the importer writes plain `Property`/`Room` ORM rows
+    (via the same `PropertyInput`/`RoomInput` Pydantic models the hand-authored editor already uses) and
+    a separate receipt table; it introduces no new Property/Room **fields**, only new *ways to get
+    existing fields in* (a mapping step, a partial-commit option) plus some import-batch-only JSON
+    (`mapping`, `allow_partial`, `skipped`, `errors`) that lives entirely in
+    `listing_import_batches.receipt` and the admin API response — never in `published_snapshot` or
+    anything the public `/property/<slug>`, `/property-v2/<slug>`, `/listings` or `/site/<slug>`
+    renderers (`property_runtime.py`, `latest_property_runtime.py`, `archive_runtime.py`,
+    `original_runtime.py`) read. Since none of those renderers, nor the Clone-derived template assets in
+    §8, have any awareness of the import pipeline at all, there is nothing for them to desync from.

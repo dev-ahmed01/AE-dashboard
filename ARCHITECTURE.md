@@ -448,6 +448,57 @@ style spec are (1) no column-mapping step — the admin must conform to the exac
 intentional in both the code's error paths and the test names, so changing it is a product decision,
 not a bug fix).
 
+## 7.1 Importer extension — column mapping, opt-in partial import, CSV parity, template example
+
+Added additively on top of §7; every behavior documented in §7 as the pre-existing default still
+holds unless called out below. Source: the same files as §7, plus the new
+`apps/api/tests/test_bulk_import_extensions.py`.
+
+- **Column mapping (XLSX onboarding path only).** `bulk_workbook.detect_mapping(data)` reads an
+  uploaded workbook's headers and proposes a header→field mapping per sheet without ever raising on
+  a mismatch (`WorkbookError` is now reserved for a genuinely unsafe/unreadable file or an unknown
+  sheet name). Matching is **exact or explicit-alias only** — the same deterministic,
+  no-fuzzy-string-distance philosophy `catalogue_vocabulary.py` already uses for room types and
+  amenities — never a Levenshtein/similarity guess. `POST
+  /api/admin/listing-imports/detect-mapping` (staff, read-only, writes nothing) exposes this. The
+  caller (or the UI) can edit the proposal and resubmit it as a `mapping` JSON form field on `POST
+  /api/admin/listing-imports/workbook`; `bulk_workbook.read()`/`prepare()` now take an optional
+  `mapping` argument — one sheet's mapping is a `{uploaded_header: canonical_field_or_null}` dict, and
+  a header mapped to `null` is simply not imported. When no `mapping` is supplied, or a sheet's own
+  header already matches the template exactly, behavior is byte-for-byte identical to the original
+  exact-header path (this is deliberately the "identity mapping," not a special case). The upload's
+  idempotency digest now also hashes the confirmed mapping, so the same file mapped two different ways
+  is never treated as a duplicate of itself.
+- **Partial import (opt-in, both XLSX onboarding and the Simple CSV path).** A new `allow_partial`
+  flag (form field on the workbook route, JSON field `BulkListingInput.allow_partial` on the CSV
+  route) defaults to `false`. The **default behavior is unchanged**: any row-level error still blocks
+  the entire batch, exactly as `test_invalid_workbook_never_creates_partial_batch` asserts. When a
+  caller explicitly sets `allow_partial=true` on a non-preview call, only properties with **no**
+  associated error are committed; properties that collide on provider ID, name/city/country or slug
+  are still reported in `errors` and skipped (each returned row carries a `skipped: true`/absent flag
+  so a receipt or UI can show exactly what was left out and why). Row-level failures that happen
+  *inside* `bulk_workbook.prepare()` (a bad Room/Tenancy/Booking-option/Amenity/etc. row) were already
+  excluded from the parsed result before this change — partial import's new behavior is specifically
+  about the property-level identity/duplicate checks that only run in the API route against live DB
+  state. Rollback (`POST /api/admin/listing-imports/{batch_id}/rollback`) now only ever acts on receipt
+  rows that actually have an `id` (were actually created), so rolling back a partial batch only removes
+  what was created.
+- **CSV path now collects every row's error**, matching the XLSX paths' "validate every row, collect
+  up to 200 errors" behavior instead of raising `HTTPException` on the first bad row. This is a
+  **status-code-visible change**: a commit attempt with invalid rows and no `allow_partial` now returns
+  HTTP 200 with `created: false` and a populated `errors` list (`{sheet: 'Properties', row, message}`),
+  the same shape as the XLSX paths, instead of a bare HTTP 422. One existing test
+  (`test_bulk_listing_creation_is_atomic_and_isolated` in `test_listing_scaling.py`) asserted the old
+  422-on-first-error behavior and was updated accordingly — see DECISIONS.md.
+- **Onboarding template now ships one worked example row** (`bulk_workbook._example_rows()`) —
+  property_id `example-1` / provider_id `example-provider` — cross-linked through every sheet
+  (Properties → Rooms → Tenancies → Booking options, plus one Amenities/Gallery/Landmarks/Policies
+  row), using `example.com` URLs and copy that says "fictional" in both the cell text and the
+  Instructions sheet. It round-trips cleanly through `prepare()` with zero errors, so it is a genuine
+  working example, not just illustrative text. The inventory-update template (prefilled with real
+  current data) is untouched. Any code that builds its own onboarding-workbook fixture from
+  `template()` must strip this row first (see the `workbook()` helper in `test_bulk_workbook.py`).
+
 ## 8. Coupling with the sister `Clone` repository
 
 The Clone repo (`dev-ahmed01/Clone`, local path `/home/user/clone`) contains
@@ -667,11 +718,14 @@ Mined from the test suite and frontend components — treat every line as "must 
 - [x] Unknown/unsupported filter keys rejected (HTTP 422), not silently ignored.
 - [x] Database-backed public archive (`/listings`, `/listings/{city}`) and paginated card API preserve the approved HTML shell/classes.
 
-**Bulk import (see §7 for full detail)**
+**Bulk import (see §7 and §7.1 for full detail)**
 - [x] XLSX onboarding workbook: exact-header validation, per-row error collection, atomic+idempotent create, rollback of untouched drafts, formula/macro rejection, 1,000-property scale.
 - [x] XLSX inventory-update workbook: provider-scoped export, blank-means-unchanged patch semantics, `CLEAR` sentinel, `tenancy_action` keep/replace/clear, immediate-withdrawal + atomic optimistic-concurrency guards, 1,000-property scale.
-- [x] Simple CSV bulk-draft: up to 100 rows, duplicate name/city/country and slug-collision detection, auto-slug-suffixing.
+- [x] Simple CSV bulk-draft: up to 100 rows, duplicate name/city/country and slug-collision detection, auto-slug-suffixing, now with full per-row error collection (§7.1).
 - [x] Import history and JSON receipt download for both workbook paths.
+- [x] (§7.1) Column-mapping detection/confirmation for the onboarding XLSX path (exact/alias matching, no fuzzy guessing).
+- [x] (§7.1) Opt-in `allow_partial` import of only the valid rows, on both the onboarding XLSX and Simple CSV paths, with the strict all-or-nothing default unchanged.
+- [x] (§7.1) Onboarding template ships a cross-linked, fictional worked example row per sheet.
 
 **Enquiries / staff / cashback**
 - [x] Guest enquiries can later be linked to a student account after email verification; duplicates suppressed.
@@ -701,11 +755,14 @@ Mined from the test suite and frontend components — treat every line as "must 
   and no CI check that re-diffs against the live Clone/Netlify source. A Clone restructure (renamed
   CSS classes, renamed `data.js` exports, moved `site.css`) would silently break `property_runtime.py`
   and/or `archive_runtime.py`/`latest_property_runtime.py` with no signal in this repo's CI.
-- **Bulk import has no column-mapping step** and is **strictly all-or-nothing** — both are
-  deliberate current-state decisions per the code and tests, but worth flagging explicitly if a future
-  spec expects either.
-- **Simple CSV bulk-draft path lacks per-row preview-with-errors** (stops at first bad row) and has no
-  dedicated test file of its own (only exercised incidentally).
+- **Bulk import's column mapping and partial-import are opt-in additions, not the default** — see
+  §7.1. The exact-header, all-or-nothing path from §7 is still what happens unless a caller explicitly
+  confirms a mapping and/or sets `allow_partial=true`. Column mapping only covers the XLSX onboarding
+  path, not the inventory-update workbook (deliberately out of scope — see DECISIONS.md).
+- ~~Simple CSV bulk-draft path lacks per-row preview-with-errors~~ — fixed in §7.1: it now collects
+  every row's errors (up to 200) like the XLSX paths, and has its own test file
+  (`test_bulk_import_extensions.py`), though it's still properties-only (no rooms/tenancies/amenities,
+  unchanged from §7).
 - **Duplicate migration number**: `0005_cms_defaults.py` and `0005_editor_seo.py` both exist — Alembic
   resolves this via its revision-graph dependency chain, not the filename number, but it's a readability
   trap for anyone assuming filenames are strictly ordered.
