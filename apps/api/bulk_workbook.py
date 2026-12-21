@@ -74,9 +74,10 @@ def detect_mapping(data,schemas=None):
     w=_safe_load(data)
     try:
         if set(w.sheetnames)-set(schemas)-{'Instructions'}:raise WorkbookError('Use the supplied workbook sheets.')
-        proposal={};exact=True
+        proposal={};fields={};exact=True
         for name,columns in schemas.items():
             if name not in w.sheetnames:continue
+            fields[name]=list(columns)
             ws=w[name]
             header=next(ws.iter_rows(max_row=1),())
             headers=[c.value for c in header if c.value not in (None,'')]
@@ -96,7 +97,7 @@ def detect_mapping(data,schemas=None):
                 if field:used.add(field)
                 sheet_map[h]=field
             proposal[name]=sheet_map
-        return {'exact':exact,'mapping':proposal}
+        return {'exact':exact,'mapping':proposal,'fields':fields}
     finally:w.close()
 
 def _example_rows():
