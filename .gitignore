@@ -4,6 +4,7 @@
 **/.pytest_cache/
 **/node_modules/
 **/dist/
+**/*.tsbuildinfo
 *.pyc
 *.db
 .DS_Store
