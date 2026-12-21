@@ -197,7 +197,7 @@ def read(data,schemas=None,required=None,mapping=None):
     finally:w.close()
 
 def prepare(data,PropertyInput,RoomInput,TenancyInput,BookingOption,slugify,mapping=None):
-    rows=read(data,mapping=mapping);errors=[];properties={};rooms={};tenancies={}
+    rows=read(data,mapping=mapping);errors=[];properties={};rooms={};tenancies={};invalid_pids=set()
     def bad(sheet,n,msg):
         if len(errors)<200:errors.append({'sheet':sheet,'row':n,'message':str(msg)[:500]})
     def require_id(v):
@@ -206,9 +206,16 @@ def prepare(data,PropertyInput,RoomInput,TenancyInput,BookingOption,slugify,mapp
     def string(v):
         if not isinstance(v,str):raise ValueError('Expected text; format identifiers and postcodes as text.')
         return v
-    def checked(sheet,n,fn):
+    def checked(sheet,n,fn,pid=None):
+        before=len(errors)
         try:fn()
         except (ValueError,TypeError,KeyError,ValidationError) as e:bad(sheet,n,e)
+        # A child row (room/tenancy/booking option/amenity/gallery/landmark/policy) that
+        # fails validation must not leave its already-added parent property looking
+        # "fully valid" — otherwise an opt-in partial import would silently commit that
+        # property without the rejected row. Properties-sheet errors need no such
+        # tracking: a property that fails its own row is never added to `properties`.
+        if len(errors)>before and pid in properties:invalid_pids.add(pid)
     if len(rows['Provider'])!=1:raise WorkbookError('Provider requires exactly one row.')
     provider=rows['Provider'][0][1];provider_id=require_id(provider.get('provider_id'))
     country=provider.get('default_country','United Kingdom');currency=provider.get('default_currency','GBP');period=provider.get('default_price_period','week')
@@ -251,7 +258,7 @@ def prepare(data,PropertyInput,RoomInput,TenancyInput,BookingOption,slugify,mapp
             if model.size_sqm is not None and model.size_sqm>10000:raise ValueError('Room size exceeds allowed range.')
             rooms[(pid,rid)]={'row':n,'values':model.model_dump(mode='json'),'tenancies':[]}
             properties[pid]['rooms'].append(rooms[(pid,rid)])
-        checked('Rooms',n,add)
+        checked('Rooms',n,add,pid=row.get('property_id'))
     for n,row in rows['Tenancies']:
         def add():
             v=dict(row);pid=require_id(v.pop('property_id',None));rid=require_id(v.pop('room_id',None));tid=require_id(v.pop('tenancy_id',None))
@@ -270,7 +277,7 @@ def prepare(data,PropertyInput,RoomInput,TenancyInput,BookingOption,slugify,mapp
             if len(rooms[(pid,rid)]['tenancies'])>=12:raise ValueError('Maximum 12 tenancies per room.')
             tenancies[(pid,rid,tid)]=model.model_dump(mode='json')
             rooms[(pid,rid)]['tenancies'].append(tenancies[(pid,rid,tid)])
-        checked('Tenancies',n,add)
+        checked('Tenancies',n,add,pid=row.get('property_id'))
     for n,row in rows['Booking options']:
         def add():
             v=dict(row);ids=tuple(require_id(v.pop(k,None)) for k in ('property_id','room_id','tenancy_id'))
@@ -279,7 +286,7 @@ def prepare(data,PropertyInput,RoomInput,TenancyInput,BookingOption,slugify,mapp
             opts=tenancies[ids]['booking_options']
             if len(opts)>=20:raise ValueError('Maximum 20 booking options per tenancy.')
             opts.append(BookingOption(**v).model_dump(mode='json'))
-        checked('Booking options',n,add)
+        checked('Booking options',n,add,pid=row.get('property_id'))
     for sheet,target in [('Amenities','amenities'),('Gallery','gallery'),('Landmarks','landmarks'),('Policies','policies')]:
         for n,row in rows[sheet]:
             def add():
@@ -300,7 +307,7 @@ def prepare(data,PropertyInput,RoomInput,TenancyInput,BookingOption,slugify,mapp
                 # Reuse the exact existing editor validators; errors point to this row.
                 test=PropertyInput(**{**dest,field:[*dest[field],value]})
                 dest[field]=test.model_dump(mode='json')[field]
-            checked(sheet,n,add)
-    for p in properties.values():
-        if len(p['rooms'])>100:bad('Properties',p['row'],'Maximum 100 rooms per property.')
-    return provider_id,properties,errors
+            checked(sheet,n,add,pid=row.get('property_id'))
+    for pid,p in properties.items():
+        if len(p['rooms'])>100:bad('Properties',p['row'],'Maximum 100 rooms per property.');invalid_pids.add(pid)
+    return provider_id,properties,errors,invalid_pids

@@ -154,6 +154,55 @@ def test_allow_partial_commits_only_the_valid_property(client):
     assert client.get('/api/admin/properties', headers=a).json() == []
 
 
+def property_with_bad_room_workbook():
+    """Two properties with distinct identities; p-1's only room has an
+    unrecognised room_type. prepare() rejects that one room row but (before
+    the invalid_pids fix) left p-1 itself looking "fully valid" for
+    partial-import purposes, so it would be committed anyway, silently
+    missing its room."""
+    w = load_workbook(io.BytesIO(bw.template()))
+    for name in w.sheetnames:
+        if name == 'Instructions':
+            continue
+        ws = w[name]
+        while ws.max_row > 1:
+            ws.delete_rows(2)
+    w['Provider'].append(['provider-room', 'United Kingdom', 'GBP', 'week'])
+    for pid, city, room_type in (('p-0', 'Leeds', 'Studio'), ('p-1', 'Bristol', 'Not A Real Room Type')):
+        w['Properties'].append([pid, f'Residence {pid}', city, None, '1 Example Street', 'LS1',
+                                 'Leeds University', 'A furnished student residence with dedicated study space.',
+                                 'Town Centre', 'All included', 'No', 'Yes'])
+        w['Rooms'].append([pid, 'r-1', 'Classic studio', room_type, 250, None, None, 'available',
+                            date.today().isoformat(), None, 20, 'https://example.com/rates', 'Private', 'Private',
+                            4, 1, 'No', 'Wheelchair accessible'])
+    out = io.BytesIO()
+    w.save(out)
+    return out.getvalue()
+
+
+def test_allow_partial_excludes_a_property_whose_child_row_failed_validation(client):
+    a = sign_in(client)
+    raw = property_with_bad_room_workbook()
+    preview = upload(client, a, raw).json()
+    assert any(e['sheet'] == 'Rooms' for e in preview['errors']), preview
+    skipped = [r for r in preview['rows'] if r['skipped']]
+    assert len(skipped) == 1 and skipped[0]['external_id'] == 'p-1'
+    assert preview['count'] == 1  # only p-0 counts as valid, never p-1 missing its room
+    partial = client.post('/api/admin/listing-imports/workbook', headers=a,
+                           files={'file': ('import.xlsx', raw, XLSX_TYPE)},
+                           data={'preview': 'false', 'validation_digest': preview['validation_digest'], 'allow_partial': 'true'})
+    assert partial.status_code == 200, partial.text
+    result = partial.json()
+    assert result['created'] and result['count'] == 1
+    created = [r for r in result['rows'] if not r['skipped']]
+    assert len(created) == 1 and created[0]['external_id'] == 'p-0'
+    props = client.get('/api/admin/properties', headers=a).json()
+    assert len(props) == 1 and props[0]['name'] == 'Residence p-0' and len(props[0]['rooms']) == 1
+    rollback = client.post('/api/admin/listing-imports/' + result['batch_id'] + '/rollback', headers=a)
+    assert rollback.status_code == 200, rollback.text
+    assert client.get('/api/admin/properties', headers=a).json() == []
+
+
 # --- CSV: collect every row's errors, plus the same partial-import opt-in ---
 
 def test_csv_bulk_draft_collects_every_row_error_not_just_the_first(client):
@@ -187,6 +236,22 @@ def test_csv_bulk_draft_allow_partial_commits_only_valid_rows(client):
     assert len(result['errors']) == 1
 
 
+def test_csv_bulk_draft_a_rejected_rows_identity_does_not_block_a_later_corrected_row(client):
+    """A row that fails slug validation after the duplicate check must not
+    reserve its name+city — otherwise a later, corrected row for the same
+    property is wrongly rejected as a duplicate of a row that was never
+    imported."""
+    a = sign_in(client)
+    csv_text = 'name,city,slug\nValid Residence,Leeds,---\nValid Residence,Leeds,valid-residence'
+    commit = client.post('/api/admin/properties/bulk-draft', headers=a,
+                          json={'csv_text': csv_text, 'preview': False, 'allow_partial': True})
+    assert commit.status_code == 200, commit.text
+    result = commit.json()
+    assert result['created'] and result['count'] == 1, result
+    assert result['rows'][0]['slug'] == 'valid-residence'
+    assert len(result['errors']) == 1 and result['errors'][0]['message'] == 'Invalid URL slug'
+
+
 # --- Template worked example row --------------------------------------------
 
 def test_onboarding_template_ships_a_worked_example_row(client):
@@ -197,6 +262,7 @@ def test_onboarding_template_ships_a_worked_example_row(client):
     assert w['Properties'].max_row == 2  # header row + one example row
     assert w['Properties']['A2'].value == 'example-1'
     assert any('example' in str(c[0].value).lower() for c in w['Instructions'].iter_rows(max_col=1))
-    provider, properties, errors = bw.prepare(resp.content, PropertyInput, RoomInput, TenancyInput, BookingOption, slugify)
+    provider, properties, errors, invalid_pids = bw.prepare(resp.content, PropertyInput, RoomInput, TenancyInput, BookingOption, slugify)
     assert not errors, errors
+    assert not invalid_pids
     assert provider == 'example-provider' and 'example-1' in properties

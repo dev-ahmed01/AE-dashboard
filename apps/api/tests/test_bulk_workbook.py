@@ -65,7 +65,7 @@ def test_invalid_workbook_never_creates_partial_batch(client):
     assert client.get('/api/admin/listing-imports',headers=a).json()==[]
 
 def test_1000_property_workbook_validates_all_links():
-    provider,records,errors=prepare(workbook(1000),PropertyInput,RoomInput,TenancyInput,BookingOption,slugify)
+    provider,records,errors,invalid_pids=prepare(workbook(1000),PropertyInput,RoomInput,TenancyInput,BookingOption,slugify)
     assert provider=='provider-a' and len(records)==1000 and not errors,errors[:5]
     assert sum(len(p['rooms']) for p in records.values())==1000
     assert records['p-999']['rooms'][0]['tenancies'][0]['booking_options'][0]['instalments']==4

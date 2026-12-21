@@ -152,3 +152,30 @@ documentation says what it says rather than something else.
     renderers (`property_runtime.py`, `latest_property_runtime.py`, `archive_runtime.py`,
     `original_runtime.py`) read. Since none of those renderers, nor the Clone-derived template assets in
     §8, have any awareness of the import pipeline at all, there is nothing for them to desync from.
+
+18. **Two real correctness bugs in the partial-import feature itself, found by an automated PR review
+    (Codex) on `#77` and fixed in the same PR rather than left for a follow-up:**
+    - **XLSX**: `allow_partial`'s `skip_pids` only tracked properties rejected by the route's own
+      identity checks (duplicate provider ID / name+city / slug), not properties whose *child* rows
+      (room/tenancy/booking-option/amenity/gallery/landmark/policy) were rejected by
+      `bulk_workbook.prepare()` itself — so a property with, say, an invalid room would stay in the
+      "valid" set and get committed anyway, silently missing that room. Fixed by having `prepare()`
+      additionally track which property IDs had at least one child-row error (`invalid_pids`, the parent
+      property's identifier read from the raw row *before* validation, so it's available even when the
+      row itself fails) and return it as a 4th value; the route now seeds `skip_pids` with it. This
+      changes `prepare()`'s return signature from a 3-tuple to a 4-tuple — updated its 3 call sites
+      (`app.py`, and two direct-call test files) accordingly. No existing test asserted the old 3-tuple
+      shape as a contract in itself (they all destructured it positionally), so this was a mechanical,
+      safe signature change.
+    - **CSV**: the bulk-draft route reserved a row's `(name, city, country)` identity *before* its slug
+      had finished validating, so a row that failed slug validation (e.g. an all-punctuation slug that
+      `slugify()` reduces to an empty string) still permanently blocked a later, corrected row for the
+      same property as a false "duplicate" — even though the first row was never imported. Fixed by
+      moving the `identities.add(...)`/`used.add(...)` reservation to immediately before the row is
+      appended to `prepared`, i.e. only once it's confirmed fully valid.
+    - Added two regression tests (`test_allow_partial_excludes_a_property_whose_child_row_failed_validation`,
+      `test_csv_bulk_draft_a_rejected_rows_identity_does_not_block_a_later_corrected_row`) and verified
+      both actually exercise the bugs: temporarily reverted the fix (`git stash`) and confirmed both
+      tests fail with exactly the reported symptom, then restored the fix and confirmed the full suite
+      (147 passed, 1 skipped) is green. Full backend suite re-run clean; frontend build unaffected (no
+      frontend changes were needed for either fix).

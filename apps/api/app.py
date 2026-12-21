@@ -1568,14 +1568,18 @@ def listing_import_workbook(file:UploadFile=File(...),preview:bool=Form(True),va
             'created':True,'duplicate':True,'batch_id':existing_batch['id'],'status':existing_batch['status'],'validation_digest':digest}
     source=db.get(Property,copy_layout_id) if copy_layout_id else None
     if copy_layout_id and (not source or source.archived):raise HTTPException(404,'Source listing not found')
-    try:provider,prepared,errors=bulk_workbook.prepare(raw,PropertyInput,RoomInput,TenancyInput,BookingOption,slugify,mapping=parsed_mapping)
+    try:provider,prepared,errors,invalid_pids=bulk_workbook.prepare(raw,PropertyInput,RoomInput,TenancyInput,BookingOption,slugify,mapping=parsed_mapping)
     except ValueError as e:raise HTTPException(422,str(e))
     provider=provider.casefold()
     existing=db.execute(select(Property.name,Property.city,Property.country,Property.slug)).all()
     names={(catalogue_key(r.name),catalogue_key(r.city),catalogue_key(r.country)) for r in existing}
     slugs={r.slug for r in existing}
     ext=set(db.scalars(select(identity.c.external_id).where(identity.c.provider_id==provider)))
-    identity_keys={};skip_pids=set()
+    # A property whose own rooms/tenancies/booking-options/amenities/gallery/landmarks/
+    # policies rows failed validation (bulk_workbook.prepare's invalid_pids) must never
+    # count as "valid" either, or an opt-in partial import would silently commit it
+    # without the rejected row(s).
+    identity_keys={};skip_pids=set(invalid_pids)
     for pid,record in prepared.items():
         v=record['values'];name=(catalogue_key(v['name']),catalogue_key(v['city']),catalogue_key(v['country']))
         def bad(message):
@@ -1662,7 +1666,6 @@ def bulk_property_drafts(data:BulkListingInput,user:User=Depends(require_admin),
         if len(name)<3 or len(city)<2:bad(line,'Property name and city are required');continue
         identity=(name.casefold(),city.casefold(),country.casefold())
         if identity in identities:bad(line,'This property already exists or is duplicated in this batch');continue
-        identities.add(identity)
         explicit=values.get('slug','')
         base=slugify(explicit or (name+' '+city))[:220].strip('-')
         if not base:bad(line,'Invalid URL slug');continue
@@ -1671,7 +1674,10 @@ def bulk_property_drafts(data:BulkListingInput,user:User=Depends(require_admin),
         suffix=2
         while candidate in used:
             candidate=base[:213]+'-'+str(suffix);suffix+=1
-        used.add(candidate)
+        # Reserve the identity/slug only once the row is otherwise fully valid — an
+        # earlier row that fails later checks (e.g. an invalid slug) must not block a
+        # later, corrected row for the same name+city under allow_partial.
+        identities.add(identity);used.add(candidate)
         prepared.append({**{k:v for k,v in values.items() if k not in ('slug','country')},'country':country,'slug':candidate})
     # Default is strict all-or-nothing, matching the XLSX workbook paths; allow_partial
     # is an explicit opt-in that commits only the rows with no error.
