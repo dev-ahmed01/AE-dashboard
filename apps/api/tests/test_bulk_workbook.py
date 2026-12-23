@@ -8,6 +8,12 @@ import app as api
 
 def workbook(count=1,broken=False):
     w=load_workbook(io.BytesIO(template()))
+    # The template ships a fictional worked example in row 2 of every sheet (see
+    # bulk_workbook.template); strip it so these fixtures start from a clean sheet.
+    for name in w.sheetnames:
+        if name=='Instructions':continue
+        ws=w[name]
+        while ws.max_row>1:ws.delete_rows(2)
     w['Provider'].append(['provider-a','United Kingdom','GBP','week'])
     start=date(date.today().year+1,9,1)
     for i in range(count):
@@ -59,7 +65,7 @@ def test_invalid_workbook_never_creates_partial_batch(client):
     assert client.get('/api/admin/listing-imports',headers=a).json()==[]
 
 def test_1000_property_workbook_validates_all_links():
-    provider,records,errors=prepare(workbook(1000),PropertyInput,RoomInput,TenancyInput,BookingOption,slugify)
+    provider,records,errors,invalid_pids=prepare(workbook(1000),PropertyInput,RoomInput,TenancyInput,BookingOption,slugify)
     assert provider=='provider-a' and len(records)==1000 and not errors,errors[:5]
     assert sum(len(p['rooms']) for p in records.values())==1000
     assert records['p-999']['rooms'][0]['tenancies'][0]['booking_options'][0]['instalments']==4

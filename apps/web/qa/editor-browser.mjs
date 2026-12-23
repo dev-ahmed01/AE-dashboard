@@ -617,14 +617,17 @@ try {
   await page.getByRole('button',{name:'Excel workbook',exact:true}).click();
   const workbookDownload=page.waitForEvent('download');
   await page.getByRole('button',{name:'Excel template',exact:true}).click();
-  const emptyWorkbook=await workbookDownload;
-  assert.equal(emptyWorkbook.suggestedFilename(),'accom-onboarding.xlsx');
-  const emptyWorkbookPath=await emptyWorkbook.path();
-  assert(emptyWorkbookPath);
-  await page.getByLabel('Upload workbook').setInputFiles({name:'accom-onboarding.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await (await import('node:fs/promises')).readFile(emptyWorkbookPath)});
+  const templateWorkbook=await workbookDownload;
+  assert.equal(templateWorkbook.suggestedFilename(),'accom-onboarding.xlsx');
+  const templateWorkbookPath=await templateWorkbook.path();
+  assert(templateWorkbookPath);
+  // The downloaded template ships one fictional, pre-validated worked example
+  // row (see ARCHITECTURE.md §7.1) — re-uploading it unmodified must validate
+  // cleanly as exactly one property, not show an error.
+  await page.getByLabel('Upload workbook').setInputFiles({name:'accom-onboarding.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await (await import('node:fs/promises')).readFile(templateWorkbookPath)});
   await page.getByRole('button',{name:'Validate workbook',exact:true}).click();
-  await page.getByText('Provider requires exactly one row.',{exact:true}).waitFor({timeout:20000});
-  assert(await page.getByRole('button',{name:'Create drafts',exact:true}).isDisabled());
+  await page.getByText('1 valid properties',{exact:true}).waitFor({timeout:20000});
+  assert(!(await page.getByRole('button',{name:'Create 1 drafts',exact:true}).isDisabled()));
   await page.getByRole('button',{name:'Update inventory',exact:true}).click();
   const inventoryWorkspace=page.getByRole('region',{name:'Offline inventory updates'});
   await inventoryWorkspace.getByRole('heading',{name:'Update existing inventory'}).waitFor();
