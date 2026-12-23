@@ -267,6 +267,24 @@ class Audit(Base):
     reference: Mapped[str] = mapped_column(String(140))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
+class GeneralEnquiry(Base):
+    """A general enquiry from the public marketing/static site, not tied to a
+    specific published listing (unlike Enquiry). Captures contact details, the
+    page it came from (source) for attribution, a GDPR consent timestamp and a
+    status pipeline the team works through in the admin."""
+    __tablename__ = 'general_enquiries'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(160))
+    email: Mapped[str] = mapped_column(String(250), index=True)
+    phone: Mapped[str] = mapped_column(String(50), default='')
+    subject: Mapped[str] = mapped_column(String(180), default='')
+    message: Mapped[str] = mapped_column(Text, default='')
+    source: Mapped[str] = mapped_column(String(250), default='')
+    status: Mapped[str] = mapped_column(String(30), default='new', index=True)
+    assigned_to_id: Mapped[int | None] = mapped_column(ForeignKey('users.id'), nullable=True)
+    consent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True)
+
 
 __all__ = [
     'Base',
@@ -289,6 +307,7 @@ __all__ = [
     'SharedBinding',
     'SeoRedirect',
     'Audit',
+    'GeneralEnquiry',
     'CATALOGUE_INDEX_TABLES',
     'BULK_IMPORT_TABLES',
 ]
