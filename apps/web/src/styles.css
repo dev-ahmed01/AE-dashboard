@@ -1408,3 +1408,18 @@ section.category-split-workspace.category-add-page{
 .accom-editor-form .accom-editor-right-panel .accom-static-row>input{
  right:11px;top:50%;transform:translateY(-50%)
 }
+
+/* General enquiries — expandable section on the All Pages screen */
+.ae-general-enquiries{margin:16px 0;border:1px solid var(--line,#e4e4e7);border-radius:12px;background:#fff}
+.ae-general-enquiries>summary{cursor:pointer;padding:14px 18px;font-weight:600;list-style:none}
+.ae-general-enquiries>summary::-webkit-details-marker{display:none}
+.ae-general-enquiries[open]>summary{border-bottom:1px solid var(--line,#e4e4e7)}
+.ae-ge-empty{padding:16px 18px;color:#6b7280;margin:0}
+.ae-ge-table{padding:8px 10px;overflow-x:auto}
+.ae-ge-head,.ae-ge-row{display:grid;grid-template-columns:150px 140px 180px 120px 1fr 72px 130px;gap:10px;align-items:start;padding:8px 8px}
+.ae-ge-head{font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;color:#6b7280}
+.ae-ge-row{border-top:1px solid #f1f1f4;font-size:.86rem}
+.ae-ge-row span{min-width:0;word-break:break-word}
+.ae-ge-row small{display:block;color:#6b7280}
+.ae-ge-message{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ae-ge-row select{width:100%;padding:4px 6px;border:1px solid var(--line,#d4d4d8);border-radius:7px}

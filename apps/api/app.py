@@ -497,6 +497,17 @@ class EnquiryUpdate(BaseModel):
     booking_reference: str = Field(default='',max_length=120)
     status: Literal['new','contacted','in_progress','applied','booked','closed'] | None = None
     assigned_to_id: int | None = None
+class GeneralEnquiryInput(BaseModel):
+    name: str = Field(min_length=2,max_length=160)
+    email: EmailStr
+    phone: str = Field(default='',max_length=50)
+    subject: str = Field(default='',max_length=180)
+    message: str = Field(default='',max_length=3000)
+    source: str = Field(default='',max_length=250)
+    consent: bool
+class GeneralEnquiryUpdate(BaseModel):
+    status: Literal['new','contacted','in_progress','closed'] | None = None
+    assigned_to_id: int | None = None
 class CashbackInput(BaseModel):
     enquiry_id: int
     amount: Decimal | None = Field(default=None,ge=0)
@@ -804,6 +815,39 @@ def create_enquiry(data:EnquiryInput,request:Request,creds:HTTPAuthorizationCred
     e=Enquiry(property_id=p.id,room_id=data.room_id,student_id=student.id if student else None,name=data.name,email=data.email.lower(),phone=data.phone,university=data.university,move_in_date=data.move_in_date,message=data.message,consent_at=datetime.now(timezone.utc))
     db.add(e);db.commit();db.refresh(e)
     return {'id':e.id,'status':e.status,'message':'Enquiry received; this is not a booking confirmation.'}
+
+def general_enquiry_json(e):
+    return {'id':e.id,'name':e.name,'email':e.email,'phone':e.phone,'subject':e.subject,'message':e.message,'source':e.source,'status':e.status,'assigned_to_id':e.assigned_to_id,'created_at':e.created_at.isoformat()}
+
+@app.post('/api/general-enquiries',status_code=201)
+def create_general_enquiry(data:GeneralEnquiryInput,request:Request,db:Session=Depends(get_db)):
+    _throttle(db,request,'general_enquiry',8,60)
+    if not data.consent:raise HTTPException(422,'Contact consent is required')
+    recent=datetime.now(timezone.utc)-timedelta(minutes=2)
+    existing=db.scalar(select(GeneralEnquiry).where(GeneralEnquiry.email==data.email.lower(),GeneralEnquiry.message==data.message,GeneralEnquiry.created_at>=recent).order_by(GeneralEnquiry.id.desc()).limit(1))
+    if existing:return {'id':existing.id,'status':existing.status,'message':'Enquiry already received.'}
+    e=GeneralEnquiry(name=data.name,email=data.email.lower(),phone=data.phone,subject=data.subject,message=data.message,source=data.source,consent_at=datetime.now(timezone.utc))
+    db.add(e);db.commit();db.refresh(e)
+    return {'id':e.id,'status':e.status,'message':'Enquiry received; we will be in touch.'}
+
+@app.get('/api/admin/general-enquiries')
+def admin_general_enquiries(_:User=Depends(require_admin),db:Session=Depends(get_db)):
+    return [general_enquiry_json(e) for e in db.scalars(select(GeneralEnquiry).order_by(GeneralEnquiry.id.desc())).all()]
+
+@app.patch('/api/admin/general-enquiries/{id}')
+def update_general_enquiry(id:int,data:GeneralEnquiryUpdate,user:User=Depends(require_admin),db:Session=Depends(get_db)):
+    e=db.get(GeneralEnquiry,id)
+    if not e:raise HTTPException(404,'Enquiry not found')
+    changes=data.model_fields_set
+    if 'assigned_to_id' in changes:
+        if data.assigned_to_id is None:e.assigned_to_id=None
+        else:
+            target=db.get(User,data.assigned_to_id)
+            if not target or not target.active or target.role not in ('admin','manager'):raise HTTPException(422,'Assignee must be an active admin or manager')
+            e.assigned_to_id=target.id
+    if 'status' in changes and data.status:e.status=data.status
+    log(db,user,'general_enquiry.update',str(id));db.commit()
+    return general_enquiry_json(e)
 
 @app.get('/api/me/overview')
 def student_overview(user:User=Depends(require_user),db:Session=Depends(get_db)):
